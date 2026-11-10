@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Mic, PanelLeftOpen, Paperclip, SendHorizontal, SquarePen } from 'lucide-react'
 import { api, errorText } from '../api/client'
-import type { UploadResult } from '../api/types'
+import type { Card, UploadResult } from '../api/types'
 import { useLang } from '../i18n'
 import { Icon, type IconName } from '../components/Icon'
 import { FOXY, Foxy } from '../components/Foxy'
@@ -12,7 +12,7 @@ import { ChatHistory } from '../components/ChatHistory'
 import { ReplyText } from '../components/ReplyText'
 import { useAuth } from '../lib/auth'
 import { useChat } from '../lib/chat'
-import { stamp, yuan } from '../lib/format'
+import { seconds, stamp, yuan } from '../lib/format'
 import { prepareUpload } from '../lib/upload'
 
 /** Things to try, one per kind of task, in the words a customer would use. */
@@ -30,6 +30,23 @@ const SUGGESTIONS: [IconName, string, string][] = [
 
 /** Answers whose card holds the details: the chat shows only the reply's first line, its headline. */
 const DATA_CARDS = new Set(['balances', 'transactions', 'spending', 'report', 'anomalies', 'subscriptions', 'cards', 'holdings', 'products', 'compare', 'analysis', 'reservations'])
+
+/** In small type under a reply: who understood the message and how long planning took (a confirm card says it itself). */
+function SourceNote({ cards }: { cards: Card[] }) {
+  const { tr } = useLang()
+  const source = cards.find((c) => c.type === 'source')
+  if (!source || cards.some((c) => c.type === 'approval')) return null
+  const by: Record<string, [string, string]> = {
+    ai: [`AI model (${source.model || 'AI'})`, `AI 模型（${source.model || 'AI'}）`],
+    rules: ['Bank rules, word for word', '银行规则直接识别'],
+    offline: ['Built-in rules (AI off)', '内置规则（未启用 AI）'],
+    offline_fallback: ['Built-in rules (AI unavailable)', '内置规则（AI 暂不可用）'],
+    followup: ['From your previous message', '按上一句补全'],
+  }
+  const label = by[source.by]
+  if (!label) return null
+  return <p className="text-[11px] text-ink2">{tr(label[0], label[1])} · {tr(`${seconds(source.ms)} s`, `用时 ${seconds(source.ms)} 秒`)}</p>
+}
 
 const WIDE = '(min-width: 1024px)'  // from here the chat list sits beside the chat; below, it is a drawer
 const SIDEBAR_KEY = 'chat-history'
@@ -286,6 +303,7 @@ export default function Assistant() {
                   {m.role === 'operator' && <p className="text-xs font-semibold text-ink2">{tr('Bank staff', '人工客服')}</p>}
                   {m.text && <div className="bot-bubble card w-fit max-w-full !rounded-tile !rounded-tl-md px-4 py-2.5"><ReplyText text={m.cards.some((c) => DATA_CARDS.has(c.type)) ? m.text.split('\n')[0].replace(/[:：]\s*$/, '') : m.text} /></div>}
                   {m.cards.filter((card) => card.type !== 'receipt').map((card, i) => <Result key={`${m.id}-${i}`} card={card} />)}
+                  <SourceNote cards={m.cards} />
                 </div>
               </div>
             )

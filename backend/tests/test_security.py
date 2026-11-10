@@ -39,6 +39,15 @@ def test_api_docs_follow_the_demo_tools_switch(tmp_path):
         assert client.get("/api/openapi.json").status_code == 200
 
 
+def test_only_known_host_names_are_answered(tmp_path):
+    # DNS rebinding: another name pointing at this server is refused; the one-click start adds the Wi-Fi address
+    with app_client(tmp_path, extra_hosts="192.168.1.20") as client:
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/health", headers={"Host": "192.168.1.20:8000"}).status_code == 200
+        assert client.get("/api/health", headers={"Host": "evil.example"}).status_code == 400
+        assert client.get("/api/health", headers={"Host": "192.168.1.21:8000"}).status_code == 400
+
+
 def logins(client, count, ip=None):
     headers = {"X-Forwarded-For": ip} if ip else {}
     return [client.post("/api/login", json={"email": f"nobody{i}@example.com", "password": "wrong password!"},

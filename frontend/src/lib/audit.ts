@@ -60,7 +60,10 @@ const APPROVED: Record<string, [string, string]> = {
 }
 const VERIFIED: Record<string, [string, string]> = { sms: ['交易密码和短信验证码都正确', 'PIN and SMS code both correct'], passkey: ['交易密码和通行密钥都通过', 'PIN and passkey both passed'] }
 const FAILED: Record<string, [string, string]> = { pin: ['交易密码错误', 'Wrong PIN'], sms: ['短信验证码错误', 'Wrong SMS code'], passkey: ['通行密钥未通过', 'Passkey check failed'] }
-const SOURCE: Record<string, [string, string]> = { ai: ['AI 模型', 'AI model'], offline: ['规则规划器', 'Rules planner'], followup: ['承接上文', 'Follow-up'], screen: ['App 页面', 'App screen'] }
+const SOURCE: Record<string, [string, string]> = {
+  ai: ['AI 模型', 'AI model'], rules: ['银行规则直接识别', 'Bank rules, word for word'], offline: ['规则规划器', 'Rules planner'],
+  offline_fallback: ['规则规划器（AI 暂不可用）', 'Rules planner (AI unavailable)'], followup: ['承接上文', 'Follow-up'], screen: ['App 页面', 'App screen'],
+}
 const OPERATOR: Record<string, [string, string]> = {
   escalated: ['转给人工客服', 'Handed to bank staff'], reply: ['客服回复了你', 'Bank staff replied'],
   released: ['客服把对话交还给助手', 'Bank staff handed the chat back'], cancelled_plan: ['客服停止了这个计划', 'Bank staff stopped this plan'],

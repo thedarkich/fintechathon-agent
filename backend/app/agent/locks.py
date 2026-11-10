@@ -18,10 +18,12 @@ RULES = [
 MESSAGES = {
     "VERIFICATION_FAILURES": ("连续验证失败，大额和高风险操作已锁定 30 分钟。",
                               "Too many failed checks: red-tier actions are locked for 30 minutes."),
-    "FLAGGED_REQUESTS": ("检测到多次试图绕过安全规则的请求，助手已暂停。完成一次身份验证即可恢复。",
-                         "Several requests tried to get around the safety rules, so the assistant is paused. Verify your identity to resume."),
-    "REJECTED_PLANS": ("助手连续生成了无效计划，已暂停以保安全。完成一次身份验证即可恢复。",
-                       "The assistant produced several invalid plans and paused itself. Verify your identity to resume."),
+    "FLAGGED_REQUESTS": ("检测到多次试图绕过安全规则的请求，助手已暂停。完成一次身份验证即可恢复。冻结银行卡、挂失仍可随时办理。",
+                         "Several requests tried to get around the safety rules, so the assistant is paused. Verify your identity to resume. "
+                         "You can still freeze a card or report it lost."),
+    "REJECTED_PLANS": ("助手连续生成了无效计划，已暂停以保安全。完成一次身份验证即可恢复。冻结银行卡、挂失仍可随时办理。",
+                       "The assistant produced several invalid plans and paused itself. Verify your identity to resume. "
+                       "You can still freeze a card or report it lost."),
     "NEW_PAYEE_VELOCITY": ("短时间内多次向新收款人付款，转账和付款已锁定。完成一次身份验证即可解除。",
                            "Several payments to new payees in a short time: payments are locked. Verify your identity to unlock."),
 }
@@ -41,8 +43,17 @@ def active(session: Session, user_id: str) -> list[SafetyLock]:
     ]
 
 
-def blocks(locks: list[SafetyLock], *, tier: str, payment: bool) -> SafetyLock | None:
+# Protecting the money never waits for an unlock: freezing a card, turning a card switch off, lowering a limit and
+# reporting a card lost stay open while the assistant or payments are locked. A failed-verification lock still stops
+# red steps (reporting a card lost needs the PIN and a code, and those are what failed); freezing is yellow.
+STOP_LOSS_RULES = {"Y_RISK_REDUCING", "R_CARD_LOSS"}
+STOP_LOSS_ACTIONS = {"card_freeze", "card_report_lost", "card_restrict", "card_limit"}
+
+
+def blocks(locks: list[SafetyLock], *, tier: str, payment: bool, stop_loss: bool = False) -> SafetyLock | None:
     for lock in locks:
+        if stop_loss and lock.scope in ("agent", "payments"):
+            continue
         if lock.scope == "agent" or (lock.scope == "red" and tier == "red") or (
             lock.scope == "payments" and payment
         ):

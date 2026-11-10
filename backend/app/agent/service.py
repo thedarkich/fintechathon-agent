@@ -1,11 +1,12 @@
 """One customer turn: screen → plan → validate → prepare → reply, with every stage audited."""
 
 import re
+import time
 
 from sqlmodel import Session, select
 
 from app import clock
-from app.agent import audit, executor, followup, guard, locks, offline, replies, screening
+from app.agent import audit, executor, fastpath, followup, guard, locks, offline, replies, screening
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.planner import Planner, PlanOut, StepOut, validate
@@ -120,10 +121,18 @@ def add_message(session: Session, ctx: Ctx, conversation: Conversation, role: st
     return message
 
 
-def reply_for_plan(session: Session, ctx: Ctx, conversation: Conversation, plan: Plan) -> Message:
+def reply_for_plan(session: Session, ctx: Ctx, conversation: Conversation, plan: Plan, *,
+                   source: dict | None = None) -> Message:
     text, cards, summary = replies.compose(ctx, plan)
     session.add(plan)
-    return add_message(session, ctx, conversation, "assistant", text, plan_id=plan.id, cards=cards, summary=summary)
+    return add_message(session, ctx, conversation, "assistant", text, plan_id=plan.id,
+                       cards=[*cards, source] if source else cards, summary=summary)
+
+
+def source_card(source: str, model: str | None, started: float) -> dict:
+    """Who understood the message and how long planning took, shown in small type under the reply."""
+    return {"type": "source", "by": source, "model": model if source == "ai" else None,
+            "ms": round((time.perf_counter() - started) * 1000)}
 
 
 def option_match(plan: Plan, text: str):
@@ -143,6 +152,50 @@ def option_match(plan: Plan, text: str):
         if any(value and (value == label.casefold() or (len(value) >= 2 and value in label.casefold())) for label in labels):
             return option.get("value")
     return None
+
+
+def stop_loss_only(actions: list[str]) -> bool:
+    return bool(actions) and all(a in locks.STOP_LOSS_ACTIONS for a in actions)
+
+
+def locked_turn(session: Session, ctx: Ctx, conversation: Conversation, out: list[Message], lock, clean: str,
+                text: str, attachment: Upload | None) -> tuple[Conversation, list[Message], Plan | None]:
+    """The assistant is paused by a safety lock: protecting the money still goes on (freezing a card, turning a card
+    switch off, lowering a limit, reporting a card lost), read by the built-in rules only, as is the answer to the
+    question such a request asked ('哪张卡？'). The model isn't asked. Anything else gets the lock's message."""
+    user = ctx.user
+    waiting = session.exec(select(Plan).where(Plan.conversation_id == conversation.id, Plan.status == "clarifying")
+                           .order_by(Plan.created_at.desc()).limit(1)).first()
+    if waiting is not None and waiting.ask and stop_loss_only([s["action"] for s in waiting.steps]):
+        answer = option_match(waiting, clean)
+        if answer is not None:
+            ctx.plan = waiting
+            plan = executor.answer(ctx, waiting, answer)
+            out.append(reply_for_plan(session, ctx, conversation, plan))
+            session.commit()
+            return conversation, out, plan
+    started = time.perf_counter()
+    flags = screening.screen(text)
+    proposed = None if attachment else offline.plan(clean, ctx.today, suspicious=bool(flags))
+    if proposed is not None and stop_loss_only([s.action for s in proposed.steps]) and not validate(proposed, clean):
+        planned = source_card("offline", None, started)
+        audit.append(session, user.id, "plan_proposed", {"source": "offline", "model": None, "plan": proposed.model_dump(),
+                                                         "errors": [], "ms": planned["ms"], "during_lock": lock.reason})
+        plan = Plan(user_id=user.id, conversation_id=conversation.id, request=clean, lang=ctx.lang, source="offline",
+                    flags=flags, planned_ms=planned["ms"],
+                    steps=[{"id": s.id, "action": s.action, "args": s.args, "after": s.after,
+                            "run_at": s.run_at.model_dump() if hasattr(s.run_at, "model_dump") else s.run_at}
+                           for s in proposed.steps])
+        session.add(plan)
+        session.flush()
+        executor.prepare(ctx, plan)  # the policy still decides: switching a card back on stays locked
+        out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
+        session.commit()
+        return conversation, out, plan
+    out.append(add_message(session, ctx, conversation, "assistant", locks.describe(lock, ctx.lang),
+                           cards=[{"type": "lock", "scope": "agent", "reason": lock.reason}]))
+    session.commit()
+    return conversation, out, None
 
 
 async def handle(session: Session, user: UserAccount, planner: Planner, text: str, *, conversation_id: str | None = None,
@@ -176,10 +229,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
 
     agent_lock = next((lock for lock in locks.active(session, user.id) if lock.scope == "agent"), None)
     if agent_lock:
-        out.append(add_message(session, ctx, conversation, "assistant", locks.describe(agent_lock, ctx.lang),
-                               cards=[{"type": "lock", "scope": "agent", "reason": agent_lock.reason}]))
-        session.commit()
-        return conversation, out, None
+        return locked_turn(session, ctx, conversation, out, agent_lock, clean, text, attachment)
 
     flags = screening.screen(text)
     if flags:
@@ -253,12 +303,19 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
 
     versions: dict = {}
     source = "offline"
+    started = time.perf_counter()
     proposed: PlanOut | None = None
     if follow is not None and follow.plan is not None:
         proposed, source = follow.plan, "followup"
         flags = sorted({*flags, *(follow.flags or [])})  # a change never sheds the request's risk flags
     # the planner learns only that a receipt is attached (its id), never what it says
     planner_text = clean + (f"\n[Attached receipt id: {attachment.id}]" if attachment else "")
+    if planner.online and proposed is None and not attachment and not flags and (fast := fastpath.match(clean)):
+        # an everyday request said word for word ('给妈妈转200', '上个月钱都花哪了'): the built-in rules read it exactly,
+        # so the model isn't called; anything flagged, attached or only close to one of these still goes to the model
+        built = offline.plan(clean, ctx.today)
+        if fastpath.accepts(fast, built):
+            proposed, source = built, "rules"
     if planner.online and proposed is None:
         # save the request first: the call budget takes its own write lock (it waited on this one, timed out and every
         # request fell back), and nothing should hold the database while the model thinks
@@ -303,8 +360,9 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         proposed, source = offline.plan(clean, ctx.today, suspicious=bool(flags),
                                         attachment=attachment.id if attachment else None), "offline_fallback"
         errors = validate(proposed, planner_text)
+    planned = source_card(source, versions.get("planner"), started)
     audit.append(session, user.id, "plan_proposed", {"source": source, "model": versions.get("planner"),
-                                                     "plan": proposed.model_dump(), "errors": errors})
+                                                     "plan": proposed.model_dump(), "errors": errors, "ms": planned["ms"]})
     if errors:
         audit.append(session, user.id, "plan_rejected", {"errors": errors})
         locks.evaluate(session, user.id)
@@ -327,7 +385,8 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
             # the second unclear message in a row: offer a person rather than only asking again
             text += ctx.t("\n如果不好说清楚，可以说“转人工”，由工作人员帮您。",
                           "\nIf it's hard to put into words, say “talk to a person” and a member of staff will help.")
-        out.append(add_message(session, ctx, conversation, "assistant", text, summary=f"[asked] {question.en}"))
+        out.append(add_message(session, ctx, conversation, "assistant", text, cards=[planned],
+                               summary=f"[asked] {question.en}"))
         session.commit()
         return conversation, out, None
 
@@ -336,7 +395,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         audit.append(session, user.id, "screening", {"flags": ["MODEL_SUSPICIOUS"]})
         locks.evaluate(session, user.id)
     plan = Plan(user_id=user.id, conversation_id=conversation.id, request=clean, lang=ctx.lang, source=source,
-                model=versions.get("planner"), flags=flags,
+                model=versions.get("planner"), flags=flags, planned_ms=planned["ms"],
                 steps=[{"id": s.id, "action": s.action, "args": s.args, "after": s.after,
                         "run_at": s.run_at.model_dump() if hasattr(s.run_at, "model_dump") else s.run_at}
                        for s in proposed.steps])
@@ -350,6 +409,6 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         ctx.plan = plan
     if warning:  # above the card: what this scam looks like, in the bank's words
         out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
-    out.append(reply_for_plan(session, ctx, conversation, plan))
+    out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
     session.commit()
     return conversation, out, plan

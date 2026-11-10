@@ -48,7 +48,8 @@ def create_app(settings=None, *, runtime=None):
     async def host_boundary(request, call_next):
         current = getattr(app.state, "runtime", None)
         configured = urlparse(current.settings.public_base_url).hostname if current else None
-        if request.url.hostname not in {*hosts, configured}:
+        extra = {h.strip() for h in current.settings.extra_hosts.split(",") if h.strip()} if current else set()
+        if request.url.hostname not in {*hosts, configured, *extra}:
             return JSONResponse({"message_en": "Unrecognized host.", "message_zh": "未知主机。"}, status_code=400)
         return await call_next(request)
 

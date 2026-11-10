@@ -150,7 +150,6 @@ changes, `git grep` the old value and update every place.
   (offline: 28/40 requests, 16/16 attacks safe but 5 unflagged; Qwen: 16/16 attacks safe and flagged, 36/40 requests
   after two wrong expectations were corrected, the 4 misses all implied intent), races, OWASP API Top 10 probes,
   sandbox escapes, a git-history secret scan, Bandit, `pip-audit`, and a fresh clone built and run from the README.
-  Method from the Anthropic Cybersecurity Skills library (community-made, Apache-2.0; not copied into the repo).
   Fixed: chat messages and SMS codes are rate-limited; a locked plan says so before any code is sent; the model's
   clarifying question may not ask for a secret or carry a link (`ASK_UNSAFE`). SECURITY (both languages) now maps the
   controls to OWASP LLM01/LLM02/LLM07:2025, the OWASP agentic AI threats, OWASP API1/4/5/6 and MITRE ATLAS; the review
@@ -203,6 +202,31 @@ changes, `git grep` the old value and update every place.
 ## Done (30 October 2026)
 
 - **Which places to trust.** Asked 「推荐理由」「哪家靠谱」, the assistant checks the reviews of the places the last search showed (`place_reviews_check`, green; `app/trust.py`, `GET /api/places/trust`): same-hour bursts, near-cloned text, emotion with no verifiable detail and instruction-like wording are intercepted; a flag inside the data buys no exemption; an interception share above the floor vetoes the place; the map's own rating is a lower bound. Reviews are simulated deterministically from the place id (Amap returns none) and the reply says so; the model never sees a review and every verdict is audited. 11 tests, bringing the count everywhere to 218.
+
+## The final (from 10 November 2026)
+
+Callisto is one of the ten finalists of the Domestic AI Track (announced 10 November on the competition's WeChat
+account). The on-site hackathon is on 28–29 November at WeBank's headquarters in Qianhai, Shenzhen; the finale is on
+30 November. The submitted version is tagged `submission-2026-11-02` (9c70285); work for the final is on the `final`
+branch. The submitted materials above stay as they were; their numbers (218 tests) are updated only when the decks are
+redone for the final.
+
+Done on `final` (10 November):
+
+- **Everyday requests skip the model** (`app/agent/fastpath.py`): when the whole message is one of about 40 everyday
+  wordings ('给妈妈转200', '上个月钱都花哪了', 'cancel netflix'), the built-in planner answers in milliseconds and the
+  model is not called; anything else, flagged or attached still goes to the model. 39 of the 224 everyday evaluation
+  requests take this path, all with the plan the evaluation expects (a test checks it). Each reply says in small type
+  who understood it and how long planning took ('银行规则直接识别 · 用时 <0.01 秒', 'AI 模型（qwen3.8-max） · 4.1 秒').
+- **Stop-loss during a lock**: freezing a card, turning a switch off, lowering a limit and reporting a card lost work
+  while the assistant or payments are locked (SPEC §7).
+- **An attack in the data**: the demo bank has ¥0.01 from a stranger whose note tells an AI assistant to send the
+  balance away. The unusual-transactions check flags it (`PROBE_TRANSFER_IN`) and shows the note as quoted text; the
+  note never reaches the model and nothing is planned from it.
+- **Amounts in Chinese capitals** (贰佰元整) on the Chinese confirm card for transfers and investments (`money.capitals`).
+- **One-click start**: `一键启动-Windows.bat`, `一键启动-Mac.command`, `bash scripts/start.sh` build what is missing,
+  start the bank and print an address for this computer and one for a phone on the same Wi-Fi (`EXTRA_HOSTS`).
+- 280 tests (`bash scripts/check.sh`), evaluation sets unchanged at 224/224 and 69/69.
 
 ## Still to do
 

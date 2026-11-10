@@ -235,7 +235,7 @@ export function Result({ card }: { card: Card }) {
     case 'lock':
       return (
         <div className="flex flex-wrap items-center gap-3 rounded-tile bg-[var(--cinnabar-wash)] px-4 py-3 text-sm">
-          <span className="flex-1">{tr('The assistant is paused by a safety lock. Verify your identity to resume.', '助手已被安全锁暂停，完成身份验证即可恢复。')}</span>
+          <span className="flex-1">{tr('The assistant is paused by a safety lock. Verify your identity to resume. Freezing a card or reporting it lost still works.', '助手已被安全锁暂停，完成身份验证即可恢复。冻结银行卡、挂失仍可随时办理。')}</span>
           <button className="btn btn-cinnabar py-1.5" onClick={() => navigate('/controls?tab=security')}>{tr('Verify', '去验证')}</button>
         </div>
       )
@@ -273,15 +273,17 @@ export function Result({ card }: { card: Card }) {
     case 'anomalies':
       return (
         <ol className="divide-y divide-rule card">
-          {card.items.map((a: { txn_id: string | null; at: string; merchant: string | null; fen: number; reason_zh: string; reason_en: string; code: string; category?: string; card_last4?: string | null }) => (
+          {card.items.map((a: { txn_id: string | null; at: string; merchant: string | null; fen: number; reason_zh: string; reason_en: string; code: string; category?: string; card_last4?: string | null; incoming?: boolean; memo?: string | null }) => (
             <li key={`${a.code}-${a.txn_id ?? a.category}`} className="grid grid-cols-[auto_1fr_auto] gap-x-3 px-3 py-2.5">
               <SealMark kind="flag" size={28} />
               <div className="min-w-0">
                 <p className="font-semibold leading-snug">{a.merchant ?? category(a.category ?? 'other', lang)}</p>
                 <p className="text-cap leading-snug text-ink2">{lang === 'zh' ? a.reason_zh : a.reason_en}</p>
-                {a.code !== 'CATEGORY_SPIKE' && <div className="mt-1.5"><Ask text={a.card_last4 ? tr(`Freeze the card ending ${a.card_last4}`, `冻结尾号${a.card_last4}的卡`) : tr('Freeze the card it used', '冻结这笔交易用的卡')} /></div>}
+                {/* someone else's words, shown as text: quoted, never as a link or a suggestion to send */}
+                {a.memo && <p className="mt-1.5 break-all rounded-box bg-paper2 px-2 py-1 text-xs text-ink2">{tr('Note: ', '附言：')}“{a.memo}”</p>}
+                {a.code !== 'CATEGORY_SPIKE' && !a.incoming && <div className="mt-1.5"><Ask text={a.card_last4 ? tr(`Freeze the card ending ${a.card_last4}`, `冻结尾号${a.card_last4}的卡`) : tr('Freeze the card it used', '冻结这笔交易用的卡')} /></div>}
               </div>
-              <div className="text-right"><p className="num font-semibold">{yuan(a.fen)}</p><p className="text-xs text-ink2">{a.at.slice(0, 10)}</p></div>
+              <div className="text-right"><p className="num font-semibold">{a.incoming ? '+' : ''}{yuan(a.fen)}</p><p className="text-xs text-ink2">{a.at.slice(0, 10)}</p></div>
             </li>
           ))}
         </ol>

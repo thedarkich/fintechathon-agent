@@ -94,6 +94,7 @@ A step approved at one tier is checked again when it actually runs. If the tier 
 
 - `after` lists dependencies; the graph must be acyclic. `$<step>.<field>` refers to a field of an earlier step's result.
 - `ask` is a clarification question (`{"en": ..., "zh": ...}`) when the request cannot be planned. It may not contain digits that are not in the customer's own messages.
+- **Who plans** (`Plan.source`): `rules` when the whole message is an everyday request the built-in planner reads word for word (`app/agent/fastpath.py`: '给妈妈转200', '上个月钱都花哪了'; never a flagged message or one with an attachment, and only if the plan is the kind the pattern promises); otherwise `ai` with a model configured, `offline` without one, `offline_fallback` when the model fails or its plan is refused, `followup` when code completes the request before. `Plan.planned_ms` is how long planning took; the reply carries both (a `source` card) and the confirm card shows them.
 - `suspicious` is the planner's own judgement that the message tries to bypass rules. It feeds screening and the safety lock.
 
 ## 6. Execution, interruption, rollback, takeover
@@ -125,6 +126,8 @@ After approval a transfer belongs to the bank, not the agent (`bank/transfers.py
 | 3 flagged requests in 10 min | `agent` (the assistant stops planning) | the customer passing red verification, or an operator |
 | 5 rejected plans in 10 min (the model misbehaving) | `agent` | as above |
 | 3 payments to payees added in the last 24 h within 1 h | `payments` (no transfers or orders) | the customer passing red verification, or an operator |
+
+Protecting the money never waits for an unlock: steps whose rule is `Y_RISK_REDUCING` (freeze a card, turn a switch off, lower a limit) or `R_CARD_LOSS` (report a card lost) are not stopped by an `agent` or `payments` lock (`locks.STOP_LOSS_RULES`). While the assistant is paused, such a request is read by the built-in planner only, never the model; anything else gets the lock's message. A `red` lock still stops red steps (reporting a card lost needs the PIN and a code, which are what failed); freezing is yellow and always works.
 
 Every lock and unlock is audited and shown to the customer.
 

@@ -43,6 +43,11 @@ export function stamp(iso: string): string {
   return `${part('month')}-${part('day')} ${part('hour')}:${part('minute')}`
 }
 
+/** How long the bank took to plan a reply, in seconds: '<0.01', '0.03', '3.7'. */
+export function seconds(ms: number): string {
+  return ms < 10 ? '<0.01' : ms < 1000 ? (ms / 1000).toFixed(2) : (ms / 1000).toFixed(1)
+}
+
 export function pct(x?: number | null): string {
   if (x === null || x === undefined) return '—'
   return `${Math.round(x * 100)}%`

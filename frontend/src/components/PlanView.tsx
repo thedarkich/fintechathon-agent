@@ -8,7 +8,7 @@ import { useLang } from '../i18n'
 import type { Strings } from '../i18n/strings'
 import { useOverview } from '../lib/bank'
 import { useChat } from '../lib/chat'
-import { stamp, yuan } from '../lib/format'
+import { seconds, stamp, yuan } from '../lib/format'
 import { Notice, TierTag } from './bits'
 import { ShopPicker } from './Places'
 import { Decision } from './Decision'
@@ -270,17 +270,22 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
   )
 }
 
-/** Who understood the request: the AI model, or the bank's built-in rules when the model is off or didn't answer. The tier is always the rules'. */
+/**
+ * Who understood the request: the AI model, the bank's rules for an everyday request said word for word, or the
+ * built-in rules when the model is off or didn't answer; and how long planning took. The tier is always the rules'.
+ */
 function PlannedBy({ plan: p }: { plan: Plan }) {
   const { tr } = useLang()
   const text = p.source === 'ai'
     ? tr(`Understood and planned by the AI model (${p.model || 'AI'}); the bank's rules set the tier`, `由 AI 模型（${p.model || 'AI'}）理解并拟定计划，等级由银行规则决定`)
+    : p.source === 'rules' ? tr('An everyday request the bank’s rules recognise word for word, so the AI model wasn’t needed', '常用说法，由银行规则直接识别，无需调用 AI 模型')
     : p.source === 'offline_fallback' ? tr('The AI model wasn’t available, so the built-in rules planned this', 'AI 模型暂时不可用，这次由内置规则拟定')
     : p.source === 'offline' ? tr('Planned by the built-in rules (the AI model is off)', '由内置规则拟定（未启用 AI 模型）')
     : p.source === 'followup' ? tr('Completed from your previous request by the bank’s code', '按你上一句话，由银行代码补全')
     : null
   if (!text) return null
-  return <p className="mt-3 flex items-start gap-1.5 text-xs text-ink2"><Sparkles size={13} className={`mt-0.5 shrink-0 ${p.source === 'ai' ? 'text-[var(--action)]' : ''}`} aria-hidden />{text}</p>
+  const took = p.planned_ms != null ? tr(` · planned in ${seconds(p.planned_ms)} s`, ` · 用时 ${seconds(p.planned_ms)} 秒`) : ''
+  return <p className="mt-3 flex items-start gap-1.5 text-xs text-ink2"><Sparkles size={13} className={`mt-0.5 shrink-0 ${p.source === 'ai' ? 'text-[var(--action)]' : ''}`} aria-hidden />{text}{took}</p>
 }
 
 /** Kept for older call sites: the plan is shown as its confirmation card. */

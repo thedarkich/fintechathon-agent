@@ -5,7 +5,7 @@ from app.agent.core import Ctx
 from app.agent.policy import PURPOSES, explain, explain_signal, purpose_options
 from app.bank import transfers
 from app.models import Message, Plan
-from app.money import yuan
+from app.money import capitals, yuan
 
 
 def message_view(m: Message) -> dict:
@@ -40,6 +40,8 @@ def details(ctx: Ctx, action: str, r: dict | None) -> list[dict]:
             rows.append(row("户名核验", "Name check", "一致" if zh else "Matches the account holder"))
         same = ("（与上次房租相同）" if zh else " (same as the last rent)") if r.get("amount_basis") == "last_rent" else ""
         rows.append(row("金额", "Amount", yuan(r["fen"]) + same))
+        if zh:  # as a Chinese bank slip prints it, so the figure can't be misread
+            rows.append(row("大写", "In words", capitals(r["fen"])))
         if r.get("purpose") in PURPOSES:
             label_zh, label_en, warn_zh, warn_en = PURPOSES[r["purpose"]]
             rows += [row("用途", "For", label_zh if zh else label_en), row("风险提示", "Warning", warn_zh if zh else warn_en)]
@@ -85,6 +87,8 @@ def details(ctx: Ctx, action: str, r: dict | None) -> list[dict]:
         return rows
     if action in ("wealth_subscribe", "wealth_redeem"):
         rows = [row("产品", "Product", r["product"] if zh else r["product_en"]), row("金额", "Amount", yuan(r["fen"]))]
+        if zh:
+            rows.append(row("大写", "In words", capitals(r["fen"])))
         if r.get("arrives_on"):
             rows.append(row("到账", "Arrives", r["arrives_on"]))
         return rows
@@ -145,6 +149,7 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
             "booking": action.card(ctx, resolved, s["result"]) if s["action"] == "book_table" and s.get("status") == "done"
             and s.get("result") else None,
         })
-    return {"id": plan.id, "status": plan.status, "tier": plan.tier, "source": plan.source, "model": plan.model, "flags": plan.flags,
+    return {"id": plan.id, "status": plan.status, "tier": plan.tier, "source": plan.source, "model": plan.model,
+            "planned_ms": plan.planned_ms, "flags": plan.flags,
             "approval_hash": plan.approval_hash if plan.status == "awaiting_approval" else None,
             "ask": plan.ask, "steps": steps, "created_at": plan.created_at, "request": plan.request}

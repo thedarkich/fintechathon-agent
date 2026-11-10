@@ -370,7 +370,8 @@ class Plan(SQLModel, table=True):
     status: str = Field(default="clarifying", index=True)
     request: str
     lang: str = "zh"
-    source: str = "offline"  # ai | offline | operator | suggestion
+    source: str = "offline"  # ai | rules | offline | offline_fallback | followup | screen | operator
+    planned_ms: int | None = None  # how long planning took, shown under the reply
     model: str | None = None
     steps: list = json_list()
     ask: dict | None = json_optional()

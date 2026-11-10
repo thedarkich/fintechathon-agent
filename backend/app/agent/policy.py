@@ -101,8 +101,8 @@ def decide(ctx: Ctx, action: Action, resolved: dict, *, pay_day: date, earlier_s
     if resolved.get("content_flags") and tier != "green":
         signals.append("S_FLAGGED_CONTENT")
         tier = "red"
-    lock = locks.blocks(locks.active(ctx.session, ctx.user.id), tier=tier, payment=bool(payment)) \
-        if tier != "green" else None
+    lock = locks.blocks(locks.active(ctx.session, ctx.user.id), tier=tier, payment=bool(payment),
+                        stop_loss=rule in locks.STOP_LOSS_RULES) if tier != "green" else None
     return {"tier": tier, "rule": rule, "signals": signals, "day_total_fen": day_total,
             "payment_fen": payment, "blocked_by": lock.reason if lock else None}
 

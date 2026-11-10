@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     session_ttl_hours: int = Field(default=168, ge=1, le=720)
     ip_hash_salt: SecretStr = Field(default=SecretStr(""), repr=False)
     public_base_url: str = "http://localhost:8000"
+    # Other host names the app answers to, comma-separated: the one-click start adds this computer's Wi-Fi address so a
+    # phone on the same network can open it. Any other host is refused (DNS rebinding).
+    extra_hosts: str = ""
     # Passkeys are bound to this host name; it must match the address people open.
     passkey_rp_id: str = "localhost"
     data_dir: Path = ROOT / "data"

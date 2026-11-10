@@ -129,6 +129,7 @@ export interface Plan {
   tier: Tier
   source: string
   model?: string | null // the AI model that planned it, when one did
+  planned_ms?: number | null // how long planning took
   flags: string[]
   approval_hash: string | null
   ask: { field: string; zh: string; en: string; options: any[] } | null // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -231,6 +232,8 @@ export interface Anomaly {
   card_last4?: string | null
   category?: string
   average_fen?: number
+  incoming?: boolean // money in (a stranger's tiny test payment)
+  memo?: string | null // its note, someone else's words: shown as text only
 }
 
 export interface Subscription {

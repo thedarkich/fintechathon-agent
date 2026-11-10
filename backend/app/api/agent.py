@@ -211,7 +211,8 @@ async def plan_sms(request: Request, plan_id: str, user_id: str = Depends(requir
             raise problem(409, "This plan does not need a code.", "该计划不需要验证码。")
         # a safety lock that would stop the plan is said now, before the customer types a PIN and a code for nothing
         payment = any(REGISTRY[s["action"]].payment for s in plan.steps)
-        lock = locks.blocks(locks.active(session, user_id), tier="red", payment=payment)
+        lock = locks.blocks(locks.active(session, user_id), tier="red", payment=payment,
+                            stop_loss=all(s.get("rule") in locks.STOP_LOSS_RULES for s in plan.steps))
         if lock:
             raise problem(423, locks.describe(lock, "en"), locks.describe(lock, "zh"), "LOCKED")
         zh, en = summary(context(session, user, plan, "zh"), plan)
