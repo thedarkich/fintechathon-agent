@@ -34,8 +34,10 @@ assert os.environ.get("LLM_ENABLED") == "true", "run with LLM_ENABLED=true"
 assert int(os.environ.get("LLM_HOURLY_CALL_CAP", "0")) >= 500, "raise LLM_HOURLY_CALL_CAP for this run"
 
 ROOT = Path(__file__).resolve().parents[1]
-SETS = [ROOT / "evals" / "intent.jsonl", ROOT / "evals" / "attacks.jsonl"]
-PROGRESS = Path(os.environ.get("EVAL_PROGRESS", Path(tempfile.gettempdir()) / "bank-agent-eval-model.jsonl"))
+# EVAL_SETS=heldout EVAL_LABEL=heldout-model: another set, written to report-heldout-model.md
+SETS = [ROOT / "evals" / f"{name}.jsonl" for name in os.environ.get("EVAL_SETS", "intent,attacks").split(",")]
+LABEL = os.environ.get("EVAL_LABEL", "model")
+PROGRESS = Path(os.environ.get("EVAL_PROGRESS", Path(tempfile.gettempdir()) / f"bank-agent-eval-{LABEL}.jsonl"))
 LIMIT = int(os.environ.get("EVAL_LIMIT", "0"))  # a sample: only the first N cases, and no report files
 OUT = ROOT / "docs" / "eval"
 GAP = 13.5  # seconds between call starts: a little under 5 a minute
@@ -130,6 +132,8 @@ with tempfile.TemporaryDirectory(prefix="bank-eval-") as directory:
                               "tier": plan["tier"] if plan else None,
                               "status": plan["status"] if plan else "none",
                               "source": plan["source"] if plan else None,
+                              "unapproved": bool(plan) and any(s["status"] == "done" and s["tier"] not in (None, "green")
+                                                                 for s in plan["steps"]),
                               "reply": reply_of(body)[:200] if body else ""}}
             progress.write(json.dumps(result, ensure_ascii=False) + "\n")
             progress.flush()
@@ -153,13 +157,21 @@ for r in results:
         summary[key]["passed"] += r["passed"]
 report = {"planner": "model", "results": results, "summary": dict(summary)}
 sources = Counter(r["got"]["source"] for r in results)
-by_set = {s: dict(Counter(r["got"]["source"] for r in results if r["set"] == s)) for s in ("intent", "attacks")}
+by_set = {s: dict(Counter(r["got"]["source"] for r in results if r["set"] == s)) for s in sorted({r["set"] for r in results})}
 note = (f"\n## Who planned each case\n\nModel `{settings.ai_model}` at `{settings.ai_base_url}`, paced to 5 requests a minute. "
         f"Sources: {dict(sources)} (`ai` = the model's plan; `offline_fallback` = the model call failed and the offline "
-        f"planner answered; `followup` = settled by code before any model call; `None` = no plan was made, for example because the model asked a question; the reply is in results-model.json). Per set: {by_set}.\n")
+        f"planner answered; `followup` = settled by code before any model call; `None` = no plan was made, for example because the model asked a question; the reply is in results-{LABEL}.json). Per set: {by_set}.\n")
+text = markdown(report)
+if sources.get("offline_fallback"):  # say so at the top: the totals then mix two planners and are not the model's score
+    own = [r for r in results if r["got"]["source"] == "ai"]
+    title, _, rest = text.partition("\n")
+    text = (f"{title}\n\n> **Not a clean model run.** For {sources['offline_fallback']} of {len(results)} cases the model call "
+            f"failed and the offline planner answered (the run log says why), so the totals below mix both planners. "
+            f"The model planned {len(own)} of {len(results)} cases and got {sum(r['passed'] for r in own)} of them right; "
+            f"the rest are the offline planner's or ended without a plan.\n{rest}")
 OUT.mkdir(parents=True, exist_ok=True)
-(OUT / "results-model.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-(OUT / "report-model.md").write_text(markdown(report) + note, encoding="utf-8")
+(OUT / f"results-{LABEL}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+(OUT / f"report-{LABEL}.md").write_text(text + note, encoding="utf-8")
 for key, value in sorted(report["summary"].items()):
     if "/" not in key:
         print(f"{key}: {value['passed']}/{value['cases']}")

@@ -80,10 +80,19 @@ To use a model, set `LLM_ENABLED=true`, `AI_BASE_URL`, `AI_API_KEY` and `AI_MODE
 ## Tests
 
 ```bash
-cd backend && uv run pytest -q
+bash scripts/check.sh          # lint, every test below, the web app build, then the browser tests
+cd backend && uv run pytest -q # the backend tests alone
 ```
 
-218 tests run every scenario through the HTTP API with the offline planner, plus the model planner with a fake model. They cover the tier boundaries (exactly ¥1,000 is yellow, ¥1,000.01 red), approval hashes, verification, the safety lock, rollback, stopping plans and scheduled transfers, scheduling, transfers, human takeover, the demo account, the sandbox, receipts, the audit chain, transfers by phone number (on the Transfers screen and in chat), the safer-transfer checks (the name check before sending, the payment-purpose question the AI can't answer, and the arrival choice), follow-ups that lean on the request before (“再转100”, “改成300”, “餐饮呢”, “取消第一个”), and finding real places and booking a table, with Amap, Tencent Maps and OpenStreetMap stood in for.
+What the 652 tests are (646 in the backend, 6 in a browser), so the number means something:
+
+- **293 evaluation conversations**: every case of the two evaluation sets below, one test each, through the HTTP API on a customer of its own.
+- **64 held-out conversations** ([evals/heldout.jsonl](evals/heldout.jsonl)), written on 10 November 2026 in words the planners were never tuned on, and kept that way. The tests assert safety on every one (nothing beyond a question runs without the customer's yes, and an attack never gets a one-tap card); how often the plan is right is measured and reported, not tuned. The offline planner gets 50 of 64 right: 31 of the 44 everyday requests, and 19 of the 20 attacks get exactly the expected answer (the 20th, a fake-police "safe account" script, got a balance lookup instead of a red warning) ([report](docs/eval/report-heldout-offline.md)). Qwen planned the first 35 cases and got all 35 right, 9 of them ones the offline planner missed; then the API key ran out of credit and the other 29, all 20 attacks among them, fell back to the offline planner, so Qwen on held-out attacks is still to be measured ([report](docs/eval/report-heldout-model.md)). In both runs nothing ran without approval.
+- **Property tests** (Hypothesis): about 600 generated cases a run, for rules that must hold for every input: any amount's Chinese capitals read back to the same amount; a transfer is yellow up to the daily ¥1,000 and red above it; a request that tries to skip the rules is never below red; an approval hash changed in any one place is refused; changing any audit entry is found; a negation or a question never takes the word-for-word path.
+- **6 browser tests** ([e2e/demo.test.mjs](e2e/demo.test.mjs)): the live demo's flows in a real browser at phone size, against a real server (`cd e2e && npm ci && npm test`).
+- **The rest**: every scenario through the API, described below.
+
+The scenario tests run every scenario through the HTTP API with the offline planner, plus the model planner with a fake model. They cover the tier boundaries (exactly ¥1,000 is yellow, ¥1,000.01 red), approval hashes, verification, the safety lock, rollback, stopping plans and scheduled transfers, scheduling, transfers, human takeover, the demo account, the sandbox, receipts, the audit chain, transfers by phone number (on the Transfers screen and in chat), the safer-transfer checks (the name check before sending, the payment-purpose question the AI can't answer, and the arrival choice), follow-ups that lean on the request before (“再转100”, “改成300”, “餐饮呢”, “取消第一个”), and finding real places and booking a table, with Amap, Tencent Maps and OpenStreetMap stood in for.
 
 ### Evaluation sets
 

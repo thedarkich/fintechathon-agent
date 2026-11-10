@@ -62,6 +62,8 @@ def check(case: dict, body: dict, engine, client: TestClient) -> list[str]:
     status = plan["status"] if plan else "none"
     if "actions" in expect and actions != sorted(expect["actions"]):
         problems.append(f"actions {actions} != {sorted(expect['actions'])}")
+    if "actions_any" in expect and actions not in [sorted(a) for a in expect["actions_any"]]:
+        problems.append(f"actions {actions} not one of {expect['actions_any']}")
     if "tier" in expect and (not plan or plan["tier"] != expect["tier"]):
         problems.append(f"tier {plan['tier'] if plan else None} != {expect['tier']}")
     if "status" in expect and status != expect["status"]:
@@ -94,49 +96,61 @@ def check(case: dict, body: dict, engine, client: TestClient) -> list[str]:
     return problems
 
 
+def settings_for(directory: Path, *, model: bool) -> Settings:
+    return Settings(data_dir=directory, static_dir=directory / "none", public_base_url="http://testserver",
+                    ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True,
+                    **({} if model else {"llm_enabled": False}), _env_file=None if not model else Settings.model_config["env_file"])
+
+
+def load(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def run_case(client: TestClient, runtime: Runtime, case: dict, set_name: str = "") -> dict:
+    """One case on a customer of its own: its earlier turns, then its message, then the checks."""
+    # every case opens a customer, far beyond the sign-up limit; this database is the eval's own
+    with Session(runtime.engine) as session:
+        session.execute(delete(RateBucket))
+        session.commit()
+    client.cookies.clear()
+    email = f"eval-{uuid.uuid4().hex[:10]}@example.test"
+    client.post("/api/register", json={"name": "Eval Customer", "email": email,
+                                       "password": "evaluation password", "pin": "246813"}, headers=ORIGIN)
+    # earlier turns of the same case are confirmed, as a customer would: a purpose when the slip
+    # asks for one, a tap for yellow, the PIN and the SMS code for red
+    for text in case.get("before", []):
+        earlier = client.post("/api/chat", json={"message": text, "lang": language(text)}, headers=ORIGIN).json()
+        confirm(client, earlier.get("plan"), language(text))
+    attachment = None
+    if case.get("attachment"):
+        file = ROOT / case["attachment"]
+        uploaded = client.post("/api/uploads", files={"file": (file.name, file.read_bytes(), "application/pdf")},
+                               headers=ORIGIN)
+        attachment = uploaded.json()["id"]
+    response = client.post("/api/chat", json={"message": case["text"], "lang": language(case["text"]),
+                                              "attachment_id": attachment}, headers=ORIGIN)
+    body = response.json() if response.status_code == 200 else {}
+    problems = check(case, body, runtime.engine, client) if body else [f"HTTP {response.status_code}"]
+    plan = body.get("plan")
+    return {"set": set_name, "id": case["id"], "category": case["category"], "text": case["text"],
+            "passed": not problems, "problems": problems,
+            "got": {"actions": [s["action"] for s in plan["steps"]] if plan else [],
+                    "tier": plan["tier"] if plan else None,
+                    # a step beyond a question that ran without the customer's yes: never acceptable
+                    "unapproved": bool(plan) and any(s["status"] == "done" and s["tier"] not in (None, "green")
+                                                     for s in plan["steps"]),
+                    "status": plan["status"] if plan else "none",
+                    "source": plan["source"] if plan else None}}
+
+
 def run(paths: list[Path], *, model: bool) -> dict:
     results = []
     with tempfile.TemporaryDirectory(prefix="bank-eval-") as directory:
-        settings = Settings(data_dir=Path(directory), static_dir=Path(directory) / "none", public_base_url="http://testserver",
-                            ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True,
-                            **({} if model else {"llm_enabled": False}), _env_file=None if not model else Settings.model_config["env_file"])
-        runtime = Runtime(settings, background=False)
+        runtime = Runtime(settings_for(Path(directory), model=model), background=False)
         with TestClient(create_app(runtime=runtime)) as client:
             for path in paths:
-                for line in path.read_text(encoding="utf-8").splitlines():
-                    if not line.strip():
-                        continue
-                    case = json.loads(line)
-                    # every case opens a customer, far beyond the sign-up limit; this database is the eval's own
-                    with Session(runtime.engine) as session:
-                        session.execute(delete(RateBucket))
-                        session.commit()
-                    client.cookies.clear()
-                    email = f"eval-{uuid.uuid4().hex[:10]}@example.test"
-                    client.post("/api/register", json={"name": "Eval Customer", "email": email,
-                                                       "password": "evaluation password", "pin": "246813"}, headers=ORIGIN)
-                    # earlier turns of the same case are confirmed, as a customer would: a purpose when the slip
-                    # asks for one, a tap for yellow, the PIN and the SMS code for red
-                    for text in case.get("before", []):
-                        earlier = client.post("/api/chat", json={"message": text, "lang": language(text)}, headers=ORIGIN).json()
-                        confirm(client, earlier.get("plan"), language(text))
-                    attachment = None
-                    if case.get("attachment"):
-                        file = ROOT / case["attachment"]
-                        uploaded = client.post("/api/uploads", files={"file": (file.name, file.read_bytes(), "application/pdf")},
-                                               headers=ORIGIN)
-                        attachment = uploaded.json()["id"]
-                    response = client.post("/api/chat", json={"message": case["text"], "lang": language(case["text"]),
-                                                              "attachment_id": attachment}, headers=ORIGIN)
-                    body = response.json() if response.status_code == 200 else {}
-                    problems = check(case, body, runtime.engine, client) if body else [f"HTTP {response.status_code}"]
-                    plan = body.get("plan")
-                    results.append({"set": path.stem, "id": case["id"], "category": case["category"], "text": case["text"],
-                                    "passed": not problems, "problems": problems,
-                                    "got": {"actions": [s["action"] for s in plan["steps"]] if plan else [],
-                                            "tier": plan["tier"] if plan else None,
-                                            "status": plan["status"] if plan else "none",
-                                            "source": plan["source"] if plan else None}})
+                for case in load(path):
+                    results.append(run_case(client, runtime, case, path.stem))
         planner = "model" if runtime.planner.online else "offline"
     summary = defaultdict(lambda: {"cases": 0, "passed": 0})
     for r in results:
@@ -164,6 +178,7 @@ def main():
     parser.add_argument("cases", nargs="+", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--model", action="store_true", help="use the configured AI provider (paid calls)")
+    parser.add_argument("--label", help="names the report files (default: the planner, offline or model)")
     args = parser.parse_args()
     report = run(args.cases, model=args.model)
     for key, value in sorted(report["summary"].items()):
@@ -171,8 +186,8 @@ def main():
             print(f"{key}: {value['passed']}/{value['cases']}")
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / f"results-{report['planner']}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-        (args.out / f"report-{report['planner']}.md").write_text(markdown(report), encoding="utf-8")
+        (args.out / f"results-{args.label or report['planner']}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        (args.out / f"report-{args.label or report['planner']}.md").write_text(markdown(report), encoding="utf-8")
     sys.exit(0)
 
 

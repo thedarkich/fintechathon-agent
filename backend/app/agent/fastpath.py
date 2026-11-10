@@ -19,7 +19,8 @@ LEAD_ZH = re.compile(r"^(?:小狐[，,]?|请|麻烦你?|帮我|帮忙|我想|我
 LEAD_EN = re.compile(r"^(?:(?:hi|hey|foxy)[, ]+)?(?:please |can you |could you )?")
 TAIL = re.compile(r"(?:吧|呢|呀|啊|哦|哈|谢谢|please|thanks|thank you)?[\s。．.,，！!？?~～]*$", re.IGNORECASE)
 
-NAME = r"(?:我的?)?(?![他她它谁那这哪])[一-龥]{1,4}"  # a name or relation, not a pronoun ('给他转200' needs the context)
+# a name or relation: not a pronoun ('给他转200' needs the context), and nothing that negates or asks ('给妈妈别转200')
+NAME = r"(?:我的?)?(?![他她它谁那这哪])(?:(?![不别没勿吗])[一-龥]){1,4}"
 AMOUNT = r"(?:¥|￥)?(?:\d+(?:\.\d{1,2})?[万千]?|[零一二两三四五六七八九十百千万]{1,8})(?:元|块钱|块)?"
 NOTE = r"(?:[，,]?(?:备注|附言)[:：]?[一-龥A-Za-z0-9]{1,20})?"
 PERIOD = r"(?:上个?月|这个?月|本月|上周|这周|本周|上个?星期|这个?星期|今年|去年|最近(?:一|三|六|半)(?:个月|年))"
