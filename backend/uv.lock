@@ -49,6 +49,7 @@ dependencies = [
     { name = "sqlmodel" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "webauthn" },
+    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
@@ -72,6 +73,7 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.47" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
     { name = "webauthn", specifier = ">=2.0.0" },
+    { name = "websockets", specifier = ">=15.0.1" },
 ]
 
 [package.metadata.requires-dev]

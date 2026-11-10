@@ -371,6 +371,14 @@ export interface WechatLink {
   linked_at?: string
 }
 
+/** The real WeCom assistant: whether the bank's bot is connected, and whether a WeCom account is linked. */
+export interface WecomLink {
+  bot: 'off' | 'connecting' | 'online' | 'reconnecting' | 'auth_failed' | 'replaced' | 'stopped'
+  linked: boolean
+  userid?: string
+  linked_at?: string
+}
+
 export type WechatReply =
   | { kind: 'text'; text: string }
   | { kind: 'link'; text: string; url: string }

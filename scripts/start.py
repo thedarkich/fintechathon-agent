@@ -128,6 +128,8 @@ def main() -> None:
     print(flush=True)
 
     env = {**os.environ, "PUBLIC_BASE_URL": local, "EXTRA_HOSTS": phone or ""}
+    if phone and not env.get("WECOM_APP_URL"):  # the WeCom bot's confirm links open on a phone on the same Wi-Fi
+        env["WECOM_APP_URL"] = f"http://{phone}:{port}"
     threading.Thread(target=open_when_ready, args=(local,), daemon=True).start()
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", host, "--port", str(port)],
                               cwd=BACKEND, env=env)

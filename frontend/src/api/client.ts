@@ -31,6 +31,7 @@ import type {
   Lock,
   WechatLink,
   WechatReply,
+  WecomLink,
 } from './types'
 import { getDeviceId } from '../lib/device'
 
@@ -140,7 +141,11 @@ export const api = {
   wechatLink: () => request<WechatLink>('/api/wechat/link'),
   linkWechat: (pin: string) => post<WechatLink & { token: string }>('/api/wechat/link', { pin }),
   unlinkWechat: () => post<WechatLink>('/api/wechat/unlink'),
-  health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean }>('/api/health'),
+  // the real WeCom assistant: the app hands out a one-time code (for the PIN) that the customer sends to the bot
+  wecomLink: () => request<WecomLink>('/api/wecom/link'),
+  wecomCode: (pin: string) => post<{ code: string; expires_at: number }>('/api/wecom/code', { pin }),
+  unlinkWecom: () => post<WecomLink>('/api/wecom/unlink'),
+  health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; wecom: WecomLink['bot'] }>('/api/health'),
 
   // the assistant
   conversation: (id?: string | null) => request<ChatResult>(`/api/conversation${id ? `?conversation_id=${id}` : ''}`),

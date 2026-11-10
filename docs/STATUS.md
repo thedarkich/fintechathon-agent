@@ -253,6 +253,25 @@ Tests, so the count means something (10 November, `final`):
   headless Chrome the demo-video tools fetched; elsewhere set `CHROME` or run `npx playwright install chromium`.
 - 652 tests: 646 in the backend (`uv run pytest`) and 6 in a browser; `bash scripts/check.sh` runs them all (about 6 minutes).
 
+The real WeCom assistant (10 November, `final`; ARCHITECTURE §3.12, SECURITY risk 15):
+
+- `app/channels/wecom.py` speaks WeCom's long connection directly (frames from Tencent's SDK
+  `@wecom/aibot-node-sdk` 1.0.7, read but not used): subscribe with `WECOM_BOT_ID` / `WECOM_BOT_SECRET`, ping every
+  30 s, reconnect with back-off, stop on five refusals of the secret or when another connection takes the bot over.
+  Same pipeline and reply rules as the simulated channel; answers are markdown stream messages with links into the app
+  at `WECOM_APP_URL` (the one-click start sets the Wi-Fi address). `/api/health` reports the bot's state.
+- Linking: the 微信助手 page shows a WeCom section when the bot is on; a one-time code (PIN, 10 minutes, once, hashed,
+  guesses limited) is sent to the bot as `绑定 123456`. Group chats get no account answers; voice messages are read.
+- `tests/test_wecom.py` (14 tests) runs it against a stand-in server with the same frames. Now 666 tests: 660 in
+  the backend and 6 in a browser, all passing (10 November). Tried by hand the same way
+  (launch config `cub-wecom-fake`, script in the session's scratchpad): code, link, balance, transfer link, confirm card.
+- **Not yet tried against the real WeCom**: the user can't register a WeCom enterprise (it needs Chinese real-name
+  verification); a Chinese teammate is registering it (enterprise name suggested: 卡利斯托金融科技工作室) and creating
+  the bot. Then put the two values in `.env`, start the bank, and check: the bot comes online (`/api/health`), a code
+  links, a balance and a transfer link come back, and the markdown link opens on a phone. Unknowns to watch: whether
+  each stream frame replaces the previous text (assumed, as in WeCom's docs as we read them) and whether markdown links
+  render in the chat.
+
 ## Still to do
 
 1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel

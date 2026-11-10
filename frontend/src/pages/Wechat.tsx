@@ -26,6 +26,85 @@ function drop(key: string) {
 }
 
 /**
+ * The real WeCom assistant, shown only when the bank's bot is switched on: the app hands out a one-time code for the
+ * PIN, the customer sends it to the bot in WeCom, and from then on that WeCom account can ask and plan (the yes is
+ * still given here, in the app).
+ */
+function WecomSection() {
+  const { tr, lang } = useLang()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [code, setCode] = useState<{ code: string; expires_at: number } | null>(null)
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  // while a code is out, look every few seconds whether it has been used in WeCom
+  const link = useQuery({ queryKey: ['wecom-link'], queryFn: api.wecomLink, refetchInterval: code ? 3000 : false })
+  const data = link.data
+  useEffect(() => { if (data?.linked) setCode(null) }, [data?.linked])
+  if (!data || data.bot === 'off') return null
+
+  async function getCode(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setMessage('')
+    try {
+      setCode(await api.wecomCode(pin)); setPin('')
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function unlink() {
+    setBusy(true); setMessage('')
+    try {
+      await api.unlinkWecom()
+      void qc.invalidateQueries({ queryKey: ['wecom-link'] })
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const state = data.bot === 'online' ? <Badge tone="green">{tr('Bot online', '机器人在线')}</Badge>
+    : data.bot === 'auth_failed' ? <Badge tone="red">{tr('Bot ID or Secret refused', 'Bot ID 或 Secret 不对')}</Badge>
+      : <Badge tone="grey">{tr('Bot connecting', '机器人连接中')}</Badge>
+  const until = code ? new Date(code.expires_at * 1000).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+
+  return (
+    <Section title={tr('WeCom assistant (real)', '企业微信助手（真实）')} aside={state}>
+      <div className="card space-y-3 p-5 max-sm:p-4">
+        {data.linked ? <>
+          <p className="text-sm">{tr(`Linked to WeCom account ${data.userid}, ${data.linked_at?.slice(0, 10)}. Message Foxy there: questions are answered in the chat, and anything that needs your OK comes with a link back to this app.`,
+            `已绑定企业微信账号 ${data.userid}（${data.linked_at?.slice(0, 10)}）。在企业微信里直接给小狐发消息：查询在聊天里回答，需要确认的操作会给你一个链接回到 App。`)}</p>
+          <button type="button" className="btn btn-line text-cinnabar" disabled={busy} onClick={() => void unlink()}>{tr('Unlink', '解除绑定')}</button>
+        </> : code ? <>
+          <p className="text-sm">{tr('In WeCom, open “中联银行小狐” and send:', '在企业微信里打开「中联银行小狐」，发送：')}</p>
+          <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-2xl font-semibold tracking-[0.2em]">{tr('bind', '绑定')} {code.code}</p>
+          <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
+          <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
+        </> : <form onSubmit={getCode} className="grid gap-2">
+          <p className="text-sm text-ink2">{tr('Talk to Foxy in WeCom for real. Get a one-time code here, which takes your transaction PIN, then send it to the bot.',
+            '在企业微信里和小狐真实对话。先在这里获取一次性绑定码（需要交易密码），再发给企业微信里的机器人。')}</p>
+          <input className="field num tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN for WeCom', '企业微信绑定用的交易密码')} />
+          {user?.demo_pin && (
+            <p className="flex items-center justify-between gap-2 text-xs text-ink2">
+              {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
+              <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
+            </p>
+          )}
+          <button className="btn btn-ink" disabled={busy || pin.length !== 6}>{busy ? tr('Getting a code…', '获取中…') : tr('Get a link code', '获取绑定码')}</button>
+        </form>}
+        {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
+      </div>
+    </Section>
+  )
+}
+
+/**
  * The WeChat assistant, simulated: the chat on the left stands in for the WeChat Mini Program, the panel on the right
  * is the bank app. "IM 里说，App 里确认": the chat holds only its own token, so it can ask and plan; every yes is
  * given in the app, on the same confirm card as everywhere else.
@@ -163,6 +242,7 @@ export default function Wechat() {
         </section>
 
         <div className={`space-y-8 ${ready ? '' : 'max-lg:order-first'}`}>
+          <WecomSection />
           <Section title={tr('Link WeChat (in the bank app)', '绑定微信（在银行 App 里）')}
             aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Linked', '已绑定') : tr('Not linked', '未绑定')}</Badge>}>
             <div className="card space-y-3 p-5 max-sm:p-4">

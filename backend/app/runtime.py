@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.agent import scheduler
 from app.agent.planner import Planner
+from app.channels.wecom import WecomBot
 from app.db import make_engine
 from app.llm import ModelGateway
 from app.model_budget import ModelCallBudget
@@ -36,6 +37,7 @@ class Runtime:
         self.gateway = gateway
         self.planner = Planner(gateway, settings.ai_model)
         self.places = Places(settings)
+        self.wecom = WecomBot(self)
         self.background = background
         self.tasks: list[asyncio.Task] = []
         self.lease = None
@@ -52,11 +54,14 @@ class Runtime:
             raise RuntimeError("Only one backend process may own this data directory") from None
         if self.background:
             self.tasks.append(asyncio.create_task(self.scheduler_loop()))
+            if self.wecom.configured:
+                self.tasks.append(asyncio.create_task(self.wecom.run()))
 
     async def stop(self):
         for task in self.tasks:
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
+        await self.wecom.stop()
         if self.lease:
             self.lease.close()
         await self.places.close()
@@ -84,4 +89,4 @@ class Runtime:
 
     def health(self) -> dict:
         return {"ok": True, "planner": "ai" if self.planner.online else "offline",
-                "demo_tools": self.settings.demo_tools_enabled}
+                "demo_tools": self.settings.demo_tools_enabled, "wecom": self.wecom.status}

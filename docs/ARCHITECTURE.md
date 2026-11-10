@@ -172,6 +172,14 @@ The brief asks for channels such as apps and IM. The 微信助手（模拟） pa
 
 A real Mini Program or Official Account would call the same endpoint, with WeChat's signature check in place of the simulated credential.
 
+**The real WeCom (企业微信) assistant** (`app/channels/wecom.py`, `app/api/wecom.py`) is the same channel in a real chat app. It runs as a WeCom 智能机器人 in API mode on WeCom's long connection: the server dials out to `wss://openws.work.weixin.qq.com`, subscribes with the bot's id and secret (`WECOM_BOT_ID`, `WECOM_BOT_SECRET`), sends a ping every 30 seconds and reconnects with back-off, so it needs no public address or callback URL. The frames follow Tencent's official SDK (`@wecom/aibot-node-sdk` 1.0.7). Each message goes through `service.handle` with `channel: wecom` and the simulated channel's reply rules, and comes back as one markdown stream message: a "working on it" frame at once, then the answer. Voice messages arrive already transcribed by WeCom.
+
+- **Linking is a one-time code for the PIN.** In the app the customer asks for a code (`POST /api/wecom/code`, with the transaction PIN, refused under a safety lock) and sends `绑定 123456` to the bot. The code is six digits, lives ten minutes, works once and is stored as a hash; guesses are limited per WeCom account and overall. One WeCom account per customer and one customer per WeCom account; `解绑` in the chat or Unlink in the app ends it. All of it is audited.
+- **Until then, nothing.** A WeCom account that isn't linked is told how to link and nothing else.
+- **One-to-one only.** Account answers are never given in a group chat.
+- **The yes is in the app.** Anything that needs approval is a link to `/#/confirm/{plan}` at `WECOM_APP_URL` (the one-click start sets it to the computer's Wi-Fi address, so a phone can open it).
+- **Tested without WeCom.** `tests/test_wecom.py` runs the bot against a stand-in server that speaks the same frames: subscribe and refusal, pings, a takeover by another connection, repeated pushes, linking, group chats, voice, unlinking from either side.
+
 ### 3.13 Real places and bookings
 
 Asked for “hot pot nearby”, the planner proposes only `places_search` (green). The places card fetches the places itself (`POST /api/places/search`), so neither the places nor the customer's location pass through the model: a restaurant's name can't become an instruction to it.

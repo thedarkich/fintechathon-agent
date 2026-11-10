@@ -120,7 +120,11 @@ def view(user: UserAccount) -> AccountView:
 def throttle(request: Request, limits, *, count: bool = True):
     """Durable fixed-window counters. Identities are stored hashed. With count=False the limits are only checked
     (the attempt is counted later, e.g. only if it fails)."""
-    runtime = request.app.state.runtime
+    limit(request.app.state.runtime, limits, count=count)
+
+
+def limit(runtime, limits, *, count: bool = True):
+    """throttle() for callers without an HTTP request (the WeCom bot)."""
     salt = runtime.settings.ip_hash_salt.get_secret_value() or runtime.fallback_salt
     count_attempt = count
     now = int(time.time())

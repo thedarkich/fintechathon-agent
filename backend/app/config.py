@@ -56,3 +56,12 @@ class Settings(BaseSettings):
     qqmap_sk: SecretStr = Field(default=SecretStr(""), repr=False)
     places_osm: bool = True
     nominatim_url: str = "https://nominatim.openstreetmap.org"
+
+    # The real WeCom (企业微信) assistant (app/channels/wecom.py): a 智能机器人 created in API mode with "use the long
+    # connection". Set both to switch it on; the bank dials out, so it needs no public address.
+    wecom_bot_id: str = ""
+    wecom_bot_secret: SecretStr = Field(default=SecretStr(""), repr=False)
+    wecom_ws_url: str = "wss://openws.work.weixin.qq.com"
+    # The address a phone opens the bank app at, for the confirm links in the chat; empty = public_base_url
+    # (the one-click start sets it to this computer's Wi-Fi address).
+    wecom_app_url: str = ""

@@ -34,8 +34,14 @@ class MessageIn(BaseModel):
     lang: Literal["zh", "en"] = "zh"
 
 
+def links(session: Session, user_id: str) -> list[ChannelLink]:
+    """The customer's live links to the simulated WeChat (a WeCom link is a separate thing, see api/wecom.py)."""
+    return list(session.exec(select(ChannelLink).where(ChannelLink.user_id == user_id, ChannelLink.channel == "wechat",
+                                                       ChannelLink.revoked_at.is_(None))))
+
+
 def active_link(session: Session, user_id: str) -> ChannelLink | None:
-    return session.exec(select(ChannelLink).where(ChannelLink.user_id == user_id, ChannelLink.revoked_at.is_(None))).first()
+    return next(iter(links(session, user_id)), None)
 
 
 def link_view(link: ChannelLink | None) -> dict:
@@ -63,7 +69,7 @@ async def link(request: Request, body: LinkIn, user_id: str = Depends(require_us
             verify.check_pin(session, user, body.pin, None)
         except VerifyError as exc:
             raise problem(exc.status, exc.en, exc.zh, exc.code) from None
-        for old in session.exec(select(ChannelLink).where(ChannelLink.user_id == user_id, ChannelLink.revoked_at.is_(None))):
+        for old in links(session, user_id):
             old.revoked_at = now_iso()
             session.add(old)
         token = secrets.token_urlsafe(32)
@@ -79,7 +85,7 @@ async def link(request: Request, body: LinkIn, user_id: str = Depends(require_us
 async def unlink(request: Request, user_id: str = Depends(require_user)):
     with Session(request.app.state.runtime.engine) as session:
         removed = 0
-        for link in session.exec(select(ChannelLink).where(ChannelLink.user_id == user_id, ChannelLink.revoked_at.is_(None))):
+        for link in links(session, user_id):
             link.revoked_at = now_iso()
             session.add(link)
             removed += 1
@@ -94,7 +100,7 @@ def channel_link(request: Request, session: Session) -> ChannelLink:
     link = None
     if scheme.lower() == "bearer" and 20 <= len(token) <= 128:
         link = session.exec(select(ChannelLink).where(ChannelLink.token_hash == verify.digest(token),
-                                                      ChannelLink.revoked_at.is_(None))).first()
+                                                      ChannelLink.channel == "wechat", ChannelLink.revoked_at.is_(None))).first()
     if link is None:
         raise problem(401, "This chat account isn't linked to a bank account. Link it in the bank app first.",
                       "这个微信还没有绑定银行账户，请先在银行 App 里绑定。", "NOT_LINKED")

@@ -46,8 +46,8 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   unlock: { mark: 'change', zh: '安全锁解除', en: 'Safety lock lifted', group: 'security' },
   operator: { mark: 'change', zh: '人工客服', en: 'Operator', group: 'security' },
   model_unavailable: { mark: 'error', zh: '模型不可用', en: 'Model unavailable', group: 'security' },
-  channel_linked: { mark: 'done', zh: '绑定微信助手', en: 'WeChat linked', group: 'security' },
-  channel_unlinked: { mark: 'change', zh: '解除微信绑定', en: 'WeChat unlinked', group: 'security' },
+  channel_linked: { mark: 'done', zh: '绑定聊天助手', en: 'Chat app linked', group: 'security' },
+  channel_unlinked: { mark: 'change', zh: '解除聊天助手绑定', en: 'Chat app unlinked', group: 'security' },
 }
 
 export const auditKind = (kind: string) => KINDS[kind] ?? { mark: 'change' as MarkKind, zh: kind, en: kind, group: 'actions' as const }
@@ -97,7 +97,7 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
   }
 
   switch (e.kind) {
-    case 'request': return { text: `${d.channel === 'wechat' ? tr('WeChat: ', '微信：') : ''}“${s(d.text)}”`, codes: '' }
+    case 'request': return { text: `${d.channel === 'wechat' ? tr('WeChat: ', '微信：') : d.channel === 'wecom' ? tr('WeCom: ', '企业微信：') : ''}“${s(d.text)}”`, codes: '' }
     case 'plan_proposed': {
       const actions = ((d.plan as { steps?: { action: string }[] } | undefined)?.steps ?? []).map((x) => x.action)
       const errors = list(d.errors)
@@ -142,8 +142,8 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'cancelled': return { text: `${tr('stopped', '停止')} ${s(d.stopped)} · ${tr('undone', '撤销')} ${s(d.compensated)}`, codes: '' }
     case 'operator': return { text: pick(OPERATOR[s(d.event)], s(d.event)), codes: '' }
     case 'model_unavailable': return { text: tr("The AI model didn't answer; the rules planner answered instead", 'AI 模型没有回应，改由规则规划器回答'), codes: s(d.error) }
-    case 'channel_linked': return { text: tr(`WeChat ID ${s(d.openid)}`, `微信号 ${s(d.openid)}`), codes: '' }
-    case 'channel_unlinked': return { text: tr('This WeChat can no longer reach the account', '这个微信不能再访问账户'), codes: '' }
+    case 'channel_linked': return { text: d.channel === 'wecom' ? tr(`WeCom account ${s(d.openid)}`, `企业微信账号 ${s(d.openid)}`) : tr(`WeChat ID ${s(d.openid)}`, `微信号 ${s(d.openid)}`), codes: '' }
+    case 'channel_unlinked': return { text: d.channel === 'wecom' ? tr('This WeCom account can no longer reach the account', '这个企业微信不能再访问账户') : tr('This WeChat can no longer reach the account', '这个微信不能再访问账户'), codes: '' }
     case 'passkey_added': return { text: s(d.label), codes: '' }
     case 'notification': {
       const [kind, , extra] = s(d.key).split(':')
