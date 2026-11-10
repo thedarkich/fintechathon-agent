@@ -240,6 +240,10 @@ async def plan_verify(request: Request, plan_id: str, body: VerifyIn, user_id: s
         user, plan = load(session, user_id, plan_id)
         if plan.status != "awaiting_approval":
             raise problem(409, "This plan is not waiting for approval.", "该计划不在待确认状态。", "NOT_AWAITING")
+        try:  # before the PIN and the code are used up
+            executor.check_cooling(plan)
+        except PlanError as exc:
+            raise plan_error(exc) from None
         try:
             verify.check_pin(session, user, body.pin, plan.id)
             if body.method == "sms":

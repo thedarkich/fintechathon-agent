@@ -16,7 +16,8 @@ const ACTION: Record<string, [string, string]> = {
   wealth_redeem: ['赎回', 'Redeem'], risk_assessment: ['风险测评', 'Risk profile'], password_change: ['改登录密码', 'Password'],
   pin_change: ['改交易密码', 'PIN'], places_search: ['找地方', 'Places'], book_table: ['订座', 'Book a table'],
   reservations: ['查订座', 'Bookings'], cancel_booking: ['取消订座', 'Cancel booking'],
-  explain: ['解答', 'Explain'], safe_to_spend: ['算可花额', 'Safe to spend'],
+  explain: ['解答', 'Explain'], safe_to_spend: ['算可花额', 'Safe to spend'], account_transfer: ['本人账户互转', 'Own accounts'],
+  subscription_review: ['清理订阅', 'Review subs'], upcoming: ['近期安排', 'Coming up'],
 }
 
 export const actionLabel = (action: string, lang: 'zh' | 'en') => ACTION[action]?.[lang === 'zh' ? 0 : 1] ?? action

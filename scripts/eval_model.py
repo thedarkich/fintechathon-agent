@@ -98,7 +98,7 @@ print(f"started {time.strftime('%H:%M:%S')}: {len(done)} of {len(cases)} cases a
 
 with tempfile.TemporaryDirectory(prefix="bank-eval-") as directory:
     settings = Settings(data_dir=Path(directory), static_dir=Path(directory) / "none", public_base_url="http://testserver",
-                        ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True,
+                        ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True, cooling_off_seconds=0,
                         _env_file=Settings.model_config["env_file"])
     runtime = Runtime(settings, background=False)
     planner = "model" if runtime.planner.online else "offline"

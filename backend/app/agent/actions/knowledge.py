@@ -2,6 +2,7 @@
 
 explain: a written answer with its source (app/agent/knowledge.py); the model only picks the topic.
 safe_to_spend: what is left to spend until the next salary, after the payments already arranged before then.
+upcoming: what is coming up that the customer may want to arrange, each with what to say to do it.
 """
 
 from datetime import date, timedelta
@@ -13,7 +14,7 @@ from app import clock
 from app.agent import knowledge
 from app.agent.core import Action, Args, Ctx, register
 from app.bank import ledger
-from app.models import Payee, ScheduledTransfer, Subscription, Txn
+from app.models import Payee, ScheduledTransfer, Subscription, Transfer, Txn
 from app.money import yuan
 
 # --- explain ---
@@ -120,4 +121,75 @@ register(Action(
     describe=lambda ctx, r: ctx.t("算一算到发工资前还能花多少", "Work out what's safe to spend until payday"),
     reply=safe_reply, card=lambda ctx, r, res: {"type": "safe_to_spend", **res},
     examples=["这个月还能花多少", "how much can I spend until payday"],
+))
+
+
+# --- what is coming up ---
+
+RELATION_SAY = {"mother": ("妈妈", "my mom"), "father": ("爸爸", "my dad"), "spouse": ("爱人", "my partner")}
+BIRTHDAY_DAYS = 40  # as far ahead as the birthday reminder on Home (agent/scheduler.reminders)
+
+
+def upcoming_run(ctx: Ctx, r: dict) -> dict:
+    """Family birthdays in the next 40 days, renewals and scheduled transfers in the next 7, and transfers still on
+    their way: things the customer may want to arrange, each with the words that would do it."""
+    items = []
+    week = ctx.today + timedelta(days=7)
+    for p in ctx.session.exec(select(Payee).where(Payee.user_id == ctx.user.id, Payee.birthday.is_not(None))):
+        day = clock.next_birthday(p.birthday, ctx.today)
+        if p.relationship in RELATION_SAY and (day - ctx.today).days <= BIRTHDAY_DAYS:
+            zh, en = RELATION_SAY[p.relationship]
+            # the same words as the reminder on Home, which the birthday plan understands
+            items.append({"kind": "birthday", "on": day.isoformat(), "who": p.name, "who_en": p.name_en or p.name,
+                          "say": ctx.t(f"{zh}生日快到了，帮我预留1000元，提前两天订花和蛋糕",
+                                       f"It's {en}'s birthday soon: set aside 1000 and order flowers and a cake two days before")})
+    for s in ctx.session.exec(select(Subscription).where(Subscription.user_id == ctx.user.id, Subscription.status == "active")):
+        day = date.fromisoformat(s.next_charge_on[:10])
+        if ctx.today <= day <= week:
+            items.append({"kind": "renewal", "on": day.isoformat(), "what": s.merchant, "fen": s.amount_fen,
+                          "say": ctx.t(f"取消{s.merchant}", f"Cancel {s.merchant}")})
+    names = {p.id: (p.name, p.name_en or p.name) for p in ctx.session.exec(select(Payee).where(Payee.user_id == ctx.user.id))}
+    for row in ctx.session.exec(select(ScheduledTransfer).where(ScheduledTransfer.user_id == ctx.user.id,
+                                                                ScheduledTransfer.status == "scheduled")):
+        day = clock.to_date(row.run_at)
+        if ctx.today <= day <= week:
+            zh, en = names.get(row.payee_id, ("?", "?"))
+            items.append({"kind": "scheduled", "on": day.isoformat(), "who": zh, "who_en": en, "fen": row.amount_fen,
+                          "say": ctx.t("我有哪些预约转账", "Show my scheduled transfers")})
+    for row in ctx.session.exec(select(Transfer).where(Transfer.user_id == ctx.user.id, Transfer.status == "accepted")):
+        items.append({"kind": "on_its_way", "on": row.arrive_at[:16], "who": row.payee_name, "who_en": row.payee_name_en,
+                      "fen": row.amount_fen, "say": ctx.t("撤销刚才的转账", "Undo the last transfer")})
+    items.sort(key=lambda i: i["on"])
+    return {"items": items}
+
+
+def upcoming_line(ctx: Ctx, i: dict) -> str:
+    on = i["on"][5:10].replace("-", "/")
+    if i["kind"] == "birthday":
+        return ctx.t(f"· {on} {i['who']}生日：可以说“{i['say']}”", f"· {on} {i['who_en']}'s birthday: say “{i['say']}”")
+    if i["kind"] == "renewal":
+        return ctx.t(f"· {on} {i['what']}自动续费 {yuan(i['fen'])}：不要了可以说“{i['say']}”",
+                     f"· {on} {i['what']} renews for {yuan(i['fen'])}: if you don't want it, say “{i['say']}”")
+    if i["kind"] == "scheduled":
+        return ctx.t(f"· {on} 预约给{i['who']}转 {yuan(i['fen'])}", f"· {on} scheduled transfer of {yuan(i['fen'])} to {i['who_en']}")
+    return ctx.t(f"· 给{i['who']}的 {yuan(i['fen'])} 预计 {i['on'][5:16].replace('T', ' ')} 到账，到账前可以说“{i['say']}”",
+                 f"· {yuan(i['fen'])} to {i['who_en']} arrives around {i['on'][5:16].replace('T', ' ')}; until then you can say “{i['say']}”")
+
+
+def upcoming_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    if not res["items"]:
+        return ctx.t("最近没有需要安排的事：40 天内没有家人生日，7 天内没有续费或预约转账。",
+                     "Nothing to arrange: no family birthdays in the next 40 days, and no renewals or scheduled transfers this week.")
+    return "\n".join([ctx.t(f"最近有 {len(res['items'])} 件事：", f"{len(res['items'])} things coming up:"),
+                      *(upcoming_line(ctx, i) for i in res["items"][:10])])
+
+
+register(Action(
+    name="upcoming", args=Args,
+    help="What is coming up that the customer may want to arrange: family birthdays in the next 40 days, renewals and scheduled "
+         "transfers in the next 7, transfers still on their way ('最近有什么需要我安排的吗', 'anything coming up?').",
+    resolve=lambda ctx, a: {}, run=upcoming_run,
+    describe=lambda ctx, r: ctx.t("看看最近有什么需要安排", "See what's coming up"),
+    reply=upcoming_reply, card=lambda ctx, r, res: {"type": "upcoming", **res},
+    examples=["最近有什么需要我安排的吗", "anything coming up?"],
 ))

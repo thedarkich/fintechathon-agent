@@ -224,10 +224,82 @@ function BuyButton({ name }: { name: string }) {
   return <button type="button" className="btn btn-ink px-4 text-sm" disabled={!!pending} onClick={() => void send(tr(`Buy 5000 of ${name}`, `申购${name}5000元`))}>{tr('Buy ¥5,000', '申购 ¥5,000')}</button>
 }
 
+type ReviewItem = { id: string; merchant: string; fen: number; cycle: string; monthly_fen: number; suggested: boolean; reasons: { code: string }[] }
+
+/** Subscriptions you may not need, ticked by the bank's reasons: the ones left ticked go on one card to cancel,
+ * through the chat, so the rules and the confirmation apply as always. */
+function SubscriptionReview({ card }: { card: Card }) {
+  const { tr, lang } = useLang()
+  const { send, pending } = useChat()
+  const items = card.items as ReviewItem[]
+  const [picked, setPicked] = useState<string[]>(() => items.filter((i) => i.suggested).map((i) => i.id))
+  const chosen = items.filter((i) => picked.includes(i.id))
+  const saving = chosen.reduce((sum, i) => sum + i.monthly_fen, 0)
+  const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]))
+  const why: Record<string, [string, string]> = { DUPLICATE: ['Overlaps', '重复'], NEW: ['Rolled over from a trial?', '试用后续费？'],
+    YEARLY_SOON: ['Yearly fee soon', '年费将扣'], BIGGEST: ['Most expensive', '最贵'] }
+  if (!items.length) return null
+  return (
+    <div className="card p-3">
+      <ul className="divide-y divide-[var(--rule)]">
+        {items.map((i) => (
+          <li key={i.id}>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 py-2">
+              <input type="checkbox" className="h-4 w-4 accent-[var(--action)]" checked={picked.includes(i.id)} onChange={() => toggle(i.id)} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-body">{i.merchant}</span>
+                {i.reasons.length > 0 && <span className="text-xs text-ink2">{i.reasons.map((r) => why[r.code]?.[lang === 'zh' ? 1 : 0] ?? r.code).join(' · ')}</span>}
+              </span>
+              <span className="num shrink-0 font-semibold">{yuan(i.fen)}<span className="text-xs font-normal text-ink2">{i.cycle === 'yearly' ? tr('/yr', '/年') : tr('/mo', '/月')}</span></span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn btn-ink mt-2 w-full" disabled={!chosen.length || !!pending}
+        onClick={() => void send(chosen.length === 1 ? tr(`Cancel ${chosen[0].merchant}`, `取消${chosen[0].merchant}`)
+          : tr(`Cancel these subscriptions: ${chosen.map((i) => i.merchant).join(', ')}`, `取消订阅：${chosen.map((i) => i.merchant).join('、')}`))}>
+        {chosen.length ? tr(`Cancel ${chosen.length} (saves about ${yuan(saving)} a month)`, `取消这 ${chosen.length} 项（每月约省 ${yuan(saving)}）`) : tr('Tick the ones to cancel', '勾选要取消的')}
+      </button>
+    </div>
+  )
+}
+
+type UpcomingItem = { kind: string; on: string; who?: string; who_en?: string; what?: string; fen?: number; say: string }
+
+/** What is coming up, each with the request that would arrange it, sent through the chat like any other. */
+function Upcoming({ card }: { card: Card }) {
+  const { tr } = useLang()
+  const { send, pending } = useChat()
+  const items = card.items as UpcomingItem[]
+  if (!items.length) return null
+  const label = (i: UpcomingItem) => i.kind === 'birthday' ? tr(`${i.who_en}'s birthday`, `${i.who}生日`)
+    : i.kind === 'renewal' ? tr(`${i.what} renews`, `${i.what}续费`)
+      : i.kind === 'scheduled' ? tr(`Scheduled to ${i.who_en}`, `预约转给${i.who}`) : tr(`On its way to ${i.who_en}`, `正在转给${i.who}`)
+  return (
+    <ul className="divide-y divide-[var(--rule)] card">
+      {items.map((i, n) => (
+        <li key={n} className="flex items-center gap-3 px-3 py-2.5">
+          <span className="num w-12 shrink-0 text-sm text-ink2">{i.on.slice(5, 10).replace('-', '/')}</span>
+          <span className="min-w-0 flex-1 truncate text-body">{label(i)}{i.fen ? <span className="num text-ink2"> {yuan(i.fen)}</span> : null}</span>
+          {i.kind !== 'scheduled' && (
+            <button type="button" className="btn btn-line shrink-0 px-3 py-1 text-xs" disabled={!!pending} onClick={() => void send(i.say)}>
+              {i.kind === 'birthday' ? tr('Get ready', '去准备') : i.kind === 'renewal' ? tr('Cancel it', '取消') : tr('Undo', '撤销')}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function Result({ card }: { card: Card }) {
   const { lang, tr } = useLang()
   const navigate = useNavigate()
   switch (card.type) {
+    case 'subscription_review':
+      return <SubscriptionReview card={card} />
+    case 'upcoming':
+      return <Upcoming card={card} />
     case 'approval':
       return <ConfirmCard planId={card.plan_id} />
     case 'question':

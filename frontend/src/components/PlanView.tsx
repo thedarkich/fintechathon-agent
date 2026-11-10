@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, Sparkles } from 'lucide-react'
@@ -115,6 +115,22 @@ function title(p: Plan, tr: (en: string, zh: string) => string) {
  * The rows to check come first; account numbers fold under "More details". A name that doesn't match and the
  * warning for a payment's purpose stand out as notices. How the request was checked is one tap away.
  */
+/** Seconds until a time the server gave (a scam-like payment's cooling-off), counting down; 0 once it has passed. */
+function useCountdown(until: string | null | undefined): number {
+  const [, setTick] = useState(0)
+  const end = until ? Date.parse(until) : 0
+  useEffect(() => {
+    if (!end || end <= Date.now()) return
+    const tick = setInterval(() => {
+      setTick((n) => n + 1)  // a new render, which reads the clock again
+      if (Date.now() >= end) clearInterval(tick)
+    }, 500)
+    return () => clearInterval(tick)
+  }, [end])
+  const left = end ? Math.ceil((end - Date.now()) / 1000) : 0
+  return left > 0 ? left : 0
+}
+
 export function ConfirmCard({ planId, showRequest = false }: { planId: string; showRequest?: boolean }) {
   const { tr, lang } = useLang()
   const { apply } = useChat()
@@ -124,6 +140,7 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
   const [error, setError] = useState('')
   const [verifying, setVerifying] = useState(false)
   const p = plan.data
+  const cooling = useCountdown(p?.cooling_until)
   if (!p) return <div className="h-40 animate-pulse rounded-box bg-paper2" aria-hidden />
   const total = p.steps.filter((s) => s.fen && MONEY.includes(s.action)).reduce((sum, s) => sum + (s.fen ?? 0), 0)
   const single = p.steps.length === 1 ? p.steps[0] : null
@@ -247,10 +264,11 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
         {waiting && (
           <div className="confirm-actions mt-4 flex flex-wrap items-center gap-2">
             {p.tier === 'red'
-              ? <button type="button" className="btn bg-cinnabar px-5 text-white hover:brightness-110 max-sm:flex-1" disabled={busy || needsPurpose} onClick={() => setVerifying(true)}>{tr('Verify and confirm', '验证并确认')}</button>
-              : <button type="button" className="btn btn-ink px-6 max-sm:flex-1" disabled={busy || needsPurpose} onClick={() => void act(() => api.approve(p.id, p.approval_hash!, lang))}>{tr('Confirm', '确认')}</button>}
+              ? <button type="button" className="btn bg-cinnabar px-5 text-white hover:brightness-110 max-sm:flex-1" disabled={busy || needsPurpose || cooling > 0} onClick={() => setVerifying(true)}>{cooling > 0 ? tr(`Verify (${cooling} s)`, `验证并确认（${cooling} 秒）`) : tr('Verify and confirm', '验证并确认')}</button>
+              : <button type="button" className="btn btn-ink px-6 max-sm:flex-1" disabled={busy || needsPurpose || cooling > 0} onClick={() => void act(() => api.approve(p.id, p.approval_hash!, lang))}>{cooling > 0 ? tr(`Confirm (${cooling} s)`, `确认（${cooling} 秒）`) : tr('Confirm', '确认')}</button>}
             <button type="button" className="btn btn-line px-5" disabled={busy} onClick={() => void act(() => api.cancel(p.id, false, lang))}>{tr('Cancel', '取消')}</button>
             {needsPurpose && <span className="w-full text-sm font-semibold text-[var(--amber-ink)] sm:w-auto">{tr('Choose what it is for first.', '请先选择用途。')}</span>}
+            {!needsPurpose && cooling > 0 && <span role="status" className="w-full text-sm font-semibold text-cinnabar sm:w-auto">{tr('This looks like a scam. Read the warning above before you go on.', '这像是诈骗，请先看清上面的提醒再继续。')}</span>}
           </div>
         )}
         {p.status === 'scheduled' && <button type="button" className="btn btn-line mt-3" disabled={busy} onClick={() => void act(() => api.cancel(p.id, true, lang))}>{tr('Stop and undo', '停止并撤销')}</button>}

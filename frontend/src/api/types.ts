@@ -132,6 +132,7 @@ export interface Plan {
   planned_ms?: number | null // how long planning took
   flags: string[]
   approval_hash: string | null
+  cooling_until?: string | null // a scam-like payment can be confirmed only after this
   ask: { field: string; zh: string; en: string; options: any[] } | null // eslint-disable-line @typescript-eslint/no-explicit-any
   steps: PlanStep[]
   created_at: string

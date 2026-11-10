@@ -16,7 +16,7 @@ MAX_LINES = 12
 PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "anomalies": "/bills", "analysis": "/bills",
          "balances": "/home", "notifications": "/home", "cards": "/controls", "subscriptions": "/subscriptions",
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
-         "collections": "/send", "safe_to_spend": "/home"}
+         "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home"}
 
 
 def mask(text: str) -> str:

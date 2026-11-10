@@ -9,7 +9,7 @@ import time
 
 from sqlmodel import Session, select
 
-from app.agent import scheduler
+from app.agent import executor, scheduler
 from app.agent.planner import Planner
 from app.channels.wecom import WecomBot
 from app.db import make_engine
@@ -36,6 +36,7 @@ class Runtime:
                 budget=ModelCallBudget(self.engine, settings.llm_hourly_call_cap))
         self.gateway = gateway
         self.planner = Planner(gateway, settings.ai_model)
+        executor.COOLING_OFF_SECONDS = settings.cooling_off_seconds  # one server process, one setting
         self.places = Places(settings)
         self.wecom = WecomBot(self)
         self.background = background

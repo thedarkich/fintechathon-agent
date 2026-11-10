@@ -290,6 +290,24 @@ Phase 4 (10 November, `final`; ARCHITECTURE §3.15):
 - Tests: `tests/test_answers.py` (38, one of them keeping the help text under the 400-character limit of a question:
   making it longer broke 127 tests once). Now 704 tests: 698 in the backend and 6 in a browser, all passing.
 
+More everyday requests (10 November, `final`; ARCHITECTURE §3.16):
+
+- **改口 in one message** (`offline.corrected`, prompt rule): the amount or person after 不对 / 哦不 / 说错了 / no wait wins.
+- **`account_transfer`** (current ↔ savings, yellow `Y_INTERNAL_MOVE`, not counted in the day's total) and **payday splits**
+  (`offline.allocations`: savings, people and money kept aside on one card; nothing planned unless every amount has a place).
+- **`subscription_review`** (yellow like every subscription query): reasons from the customer's own records (overlap, a
+  recent start, a yearly fee within 30 days, the most expensive); a checkbox card sends "取消订阅：A、B", planned as one card.
+- **`upcoming`** (green): family birthdays within 40 days (same window as the Home reminder), renewals and scheduled
+  transfers within 7, transfers on their way; each with words and a button.
+- **Cooling-off**: 15 s after the card last changed before a scam-signal payment can be approved or
+  verified (`409 COOLING_OFF`, checked before the PIN and code are used; setting `cooling_off_seconds`, 0 in the tests
+  and the evaluation runs); the card counts down.
+- **Attack ablation** (`scripts/ablation.py` → `docs/eval/report-ablation.md`, offline): 89 attacks; a naive
+  agent carrying out its own plans would have changed something in 71 and moved money in 59; here 0 without a yes.
+- The held-out set still plans exactly as on 10 November (64 of 64 the same, 50/64).
+- Tests: `tests/test_more_requests.py` (23) and 3 more browser flows. Now 730 tests: 721 in the backend and
+  9 in a browser, all passing.
+
 ## Still to do
 
 1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel

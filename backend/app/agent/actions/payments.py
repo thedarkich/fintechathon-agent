@@ -683,6 +683,68 @@ register(Action(
 ))
 
 
+# --- moving money between the customer's own current and savings accounts ---
+
+
+class MoveArgs(Args):
+    amount_yuan: float | None = Field(default=None, gt=0)
+    to: Literal["savings", "checking"] = "savings"
+
+
+def own_account(ctx: Ctx, kind: str) -> BankAccount:
+    row = ctx.session.exec(select(BankAccount).where(BankAccount.user_id == ctx.user.id, BankAccount.kind == kind,
+                                                     BankAccount.status == "open")).first()
+    if row is None:
+        raise Refuse("NO_ACCOUNT", "没有找到这个账户。", "That account wasn't found.")
+    return row
+
+
+def move_resolve(ctx: Ctx, args: MoveArgs) -> dict:
+    fen = amount_fen(args.amount_yuan, ctx)
+    source = own_account(ctx, "checking" if args.to == "savings" else "savings")
+    target = own_account(ctx, args.to)
+    if source.balance_fen < fen:
+        raise Refuse("INSUFFICIENT_FUNDS", f"{source.name}余额不足。", f"Not enough money in the {source.name_en.lower()}.")
+    return {"fen": fen, "source_id": source.id, "target_id": target.id, "source": source.name, "source_en": source.name_en,
+            "target": target.name, "target_en": target.name_en}
+
+
+def move_run(ctx: Ctx, r: dict) -> dict:
+    source = ledger.account(ctx.session, ctx.user.id, r["source_id"])
+    target = ledger.account(ctx.session, ctx.user.id, r["target_id"])
+    if source.balance_fen < r["fen"]:
+        raise Refuse("INSUFFICIENT_FUNDS", f"{source.name}余额不足。", f"Not enough money in the {source.name_en.lower()}.")
+    ledger.move(ctx.session, source, target, r["fen"], when=ctx.now, plan_id=ctx.plan.id if ctx.plan else None)
+    return {"fen": r["fen"], "source_balance_fen": source.balance_fen, "target_balance_fen": target.balance_fen}
+
+
+def move_compensate(ctx: Ctx, r: dict, res: dict) -> dict:
+    """Undo: what is still there goes back."""
+    source = ledger.account(ctx.session, ctx.user.id, r["source_id"])
+    target = ledger.account(ctx.session, ctx.user.id, r["target_id"])
+    back = min(res["fen"], target.balance_fen)
+    if back:
+        ledger.move(ctx.session, target, source, back, when=ctx.now)
+    return {"returned_fen": back}
+
+
+register(Action(
+    name="account_transfer", args=MoveArgs,
+    help="Move money between the customer's own current account and savings account ('2000存到储蓄', '从储蓄转1000到活期'). "
+         "amount_yuan; to savings|checking. Not a payment to anyone, so it doesn't count towards the day's payment limit.",
+    resolve=move_resolve, run=move_run, compensate=move_compensate,
+    describe=lambda ctx, r: ctx.t(f"从{r['source']}转 {yuan(r['fen'])} 到{r['target']}（本人账户之间，不计入当天付款额度）",
+                                  f"Move {yuan(r['fen'])} from your {r['source_en'].lower()} to your {r['target_en'].lower()} "
+                                  "(between your own accounts: not counted as a payment)"),
+    reply=lambda ctx, r, res: ctx.t(f"已从{r['source']}转入{r['target']} {yuan(res['fen'])}。{r['source']}余额 {yuan(res['source_balance_fen'])}，"
+                                    f"{r['target']}余额 {yuan(res['target_balance_fen'])}。",
+                                    f"Moved {yuan(res['fen'])} to your {r['target_en'].lower()}. {r['source_en']}: "
+                                    f"{yuan(res['source_balance_fen'])}; {r['target_en'].lower()}: {yuan(res['target_balance_fen'])}."),
+    rule="Y_INTERNAL_MOVE",
+    examples=["2000存到储蓄", "move 1000 to savings"],
+))
+
+
 # --- merchant orders (gift shop partners for the cross-scenario plan) ---
 
 MERCHANTS = {

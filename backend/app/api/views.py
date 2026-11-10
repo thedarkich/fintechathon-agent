@@ -1,5 +1,6 @@
 """Explicit public projections. Nothing internal (hashes, raw secrets, other customers) leaves here."""
 
+from app.agent import executor
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.policy import PURPOSES, explain, explain_signal, purpose_options
@@ -149,7 +150,9 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
             "booking": action.card(ctx, resolved, s["result"]) if s["action"] == "book_table" and s.get("status") == "done"
             and s.get("result") else None,
         })
+    cooling = executor.cooling_until(plan)
     return {"id": plan.id, "status": plan.status, "tier": plan.tier, "source": plan.source, "model": plan.model,
             "planned_ms": plan.planned_ms, "flags": plan.flags,
             "approval_hash": plan.approval_hash if plan.status == "awaiting_approval" else None,
+            "cooling_until": cooling.isoformat() if cooling else None,
             "ask": plan.ask, "steps": steps, "created_at": plan.created_at, "request": plan.request}

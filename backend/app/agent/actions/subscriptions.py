@@ -53,6 +53,80 @@ register(Action(
 ))
 
 
+def review_run(ctx: Ctx, r: dict) -> dict:
+    """Which recurring charges the customer may not need, each with the reason found in their own records. Nothing
+    is cancelled here: the customer picks, and the cancellations go on one card of their own."""
+    subs = [s for s in analysis.refresh_subscriptions(ctx.session, ctx.user.id, ctx.today) if s.status == "active"]
+    trials = set(analysis.new_trials(subs, ctx.today))
+    monthly = {s.id: s.amount_fen if s.cycle == "monthly" else round(s.amount_fen / 12) for s in subs}
+    reasons: dict[str, list[dict]] = {s.id: [] for s in subs}
+    for group in analysis.overlaps(subs):
+        members = [s for s in subs if s.id in group["ids"]]
+        keep = min(members, key=lambda s: clock.to_date(s.first_seen))  # the one they have had longest
+        for s in members:
+            if s.id != keep.id:
+                reasons[s.id].append({"code": "DUPLICATE", "with": keep.merchant, "group": group["group"]})
+    for s in subs:
+        if s.id in trials:
+            reasons[s.id].append({"code": "NEW", "since": s.first_seen[:10]})
+        days = (clock.to_date(s.next_charge_on) - ctx.today).days
+        if s.cycle == "yearly" and 0 <= days <= 30:
+            reasons[s.id].append({"code": "YEARLY_SOON", "days": days})
+    if subs:
+        top = max(subs, key=lambda s: monthly[s.id])
+        if monthly[top.id] >= 10_000 and not reasons[top.id]:  # ¥100 a month or more
+            reasons[top.id].append({"code": "BIGGEST", "monthly_fen": monthly[top.id]})
+    items = [{"id": s.id, "merchant": s.merchant, "fen": s.amount_fen, "cycle": s.cycle, "next_charge_on": s.next_charge_on,
+              "monthly_fen": monthly[s.id], "reasons": reasons[s.id], "suggested": bool(reasons[s.id])} for s in subs]
+    items.sort(key=lambda i: (not i["suggested"], -i["monthly_fen"]))
+    return {"items": items, "saving_fen": sum(i["monthly_fen"] for i in items if i["suggested"]),
+            "monthly_fen": analysis.monthly_cost(subs)}
+
+
+def reason_text(ctx: Ctx, reason: dict) -> str:
+    code = reason["code"]
+    if code == "DUPLICATE":
+        kind = ctx.t("音乐" if reason["group"] == "music" else "视频", "music" if reason["group"] == "music" else "video")
+        return ctx.t(f"和{reason['with']}重复，都是{kind}会员", f"overlaps with {reason['with']} (both {kind})")
+    if code == "NEW":
+        return ctx.t(f"{reason['since']} 才开始扣费，可能是试用到期后自动续费", f"charging only since {reason['since']}: maybe a trial that rolled over")
+    if code == "YEARLY_SOON":
+        return ctx.t(f"年费，{reason['days']} 天后扣款", f"a yearly fee, charged in {reason['days']} days")
+    return ctx.t(f"所有订阅里最贵的一项，约合每月 {yuan(reason['monthly_fen'])}", f"your most expensive one, about {yuan(reason['monthly_fen'])} a month")
+
+
+def review_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    picked = [i for i in res["items"] if i["suggested"]]
+    if not res["items"]:
+        return ctx.t("没有发现正在扣费的订阅。", "No active recurring charges found.")
+    if not picked:
+        return ctx.t(f"{len(res['items'])} 项订阅都没有发现重复、试用续费或临近的年费，暂时不用动。",
+                     f"None of your {len(res['items'])} subscriptions overlaps, rolled over from a trial or has a yearly fee due: nothing to cut for now.")
+    lines = [ctx.t(f"这 {len(picked)} 项可能用不上，都取消的话每月约省 {yuan(res['saving_fen'])}：",
+                   f"{len(picked)} you may not need; cancelling them all saves about {yuan(res['saving_fen'])} a month:")]
+    for i in picked:
+        why = ctx.t("；", "; ").join(reason_text(ctx, x) for x in i["reasons"])
+        lines.append(ctx.t(f"· {i['merchant']} {yuan(i['fen'])}：{why}", f"· {i['merchant']} {yuan(i['fen'])}: {why}"))
+    names = "、".join(i["merchant"] for i in picked) if ctx.lang == "zh" else ", ".join(i["merchant"] for i in picked)
+    lines.append(ctx.t(f"在卡片上勾选要取消的，一次确认即可；也可以直接说“取消订阅：{names}”。",
+                       f"Tick the ones to cancel and confirm them together, or say “cancel these subscriptions: {names}”."))
+    return "\n".join(lines)
+
+
+register(Action(
+    name="subscription_review", args=Args,
+    help="Which subscriptions the customer may not need, each with the bank's reason (overlapping services, a trial that "
+         "rolled over, a yearly fee due soon, the most expensive one): '帮我把用不上的会员都退了', '帮我减少不用的开销'. "
+         "Cancels nothing; the customer then picks.",
+    resolve=lambda ctx, a: {}, run=review_run,
+    describe=lambda ctx, r: ctx.t("看看哪些订阅可能用不上（涉及扣款授权，按规则需确认）",
+                                  "Review which subscriptions you may not need (debit authorisations, so this needs confirmation)"),
+    reply=review_reply, rule="Y_SUBSCRIPTION",
+    card=lambda ctx, r, res: {"type": "subscription_review", **res},
+    examples=["帮我把用不上的会员都退了", "which subscriptions can I cut"],
+))
+
+
 class SubArgs(Args):
     merchant: str | None = Field(default=None, max_length=40)
 

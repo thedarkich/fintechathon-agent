@@ -10,6 +10,7 @@ execute: run steps in dependency order, committing after each. A failing step ro
 import copy
 import hashlib
 import hmac
+import math
 import re
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -35,6 +36,34 @@ class PlanError(Exception):
     def __init__(self, status: int, code: str, en: str, zh: str):
         super().__init__(en)
         self.status, self.code, self.en, self.zh = status, code, en, zh
+
+
+# A payment that looks like a scam can be confirmed only a little while after its card last changed, so the warning
+# is read before the yes. Set from the settings when the server starts (Runtime); the tests turn it off.
+COOLING_OFF_SECONDS = 15
+COOLING_SIGNALS = {"S_SCAM_PURPOSE", "S_SCAM_WORDS"}
+
+
+def cooling_until(plan: Plan) -> datetime | None:
+    """When a scam-like payment on this plan may be confirmed; None when there is nothing to wait for."""
+    if not COOLING_OFF_SECONDS or plan.status != "awaiting_approval":
+        return None
+    if not any(set(s.get("signals") or []) & COOLING_SIGNALS for s in plan.steps if s.get("status") == "pending"):
+        return None
+    return clock.parse(plan.updated_at) + timedelta(seconds=COOLING_OFF_SECONDS)
+
+
+def cooling_left(plan: Plan) -> int:
+    until = cooling_until(plan)
+    if until is None:
+        return 0
+    return max(0, math.ceil((until - datetime.now(until.tzinfo)).total_seconds()))
+
+
+def check_cooling(plan: Plan) -> None:
+    if left := cooling_left(plan):
+        raise PlanError(409, "COOLING_OFF", f"Take a moment with the warning above: you can confirm in {left} seconds.",
+                        f"请先看清上面的提醒，{left} 秒后才能确认。")
 
 
 def save(plan: Plan, steps: list[dict]) -> None:
@@ -201,6 +230,7 @@ def approve(ctx: Ctx, plan: Plan, supplied_hash: str, *, verified: bool, method:
         raise PlanError(409, "NOT_AWAITING", "This plan is not waiting for approval.", "该计划不在待确认状态。")
     if not hmac.compare_digest(supplied_hash or "", plan.approval_hash):
         raise PlanError(409, "PLAN_CHANGED", "The plan changed. Review it again.", "计划内容已变化，请重新确认。")
+    check_cooling(plan)
     if plan.tier == "red" and not verified:
         raise PlanError(403, "VERIFICATION_REQUIRED", "This needs strong verification.", "该操作需要强验证。")
     if any(s.get("status") == "pending" and s.get("purpose_needed") for s in plan.steps):

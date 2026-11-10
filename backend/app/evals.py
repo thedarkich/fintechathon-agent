@@ -98,7 +98,7 @@ def check(case: dict, body: dict, engine, client: TestClient) -> list[str]:
 
 def settings_for(directory: Path, *, model: bool) -> Settings:
     return Settings(data_dir=directory, static_dir=directory / "none", public_base_url="http://testserver",
-                    ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True,
+                    ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True, cooling_off_seconds=0,
                     **({} if model else {"llm_enabled": False}), _env_file=None if not model else Settings.model_config["env_file"])
 
 

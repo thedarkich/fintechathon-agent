@@ -229,6 +229,119 @@ def payee_from(text: str) -> str | None:
     return None
 
 
+# a correction in the same breath ('给妈妈转500，不对，300', '转200给爸爸，哦不，给妈妈'): planned as corrected
+CORRECTION = re.compile(r"[，,。；;\s]*(?:哦?不对不对|哦?不对|哦不|噢不|不不|说错了|搞错了|打错了|口误|更正一下|纠正一下|我是说|应该是"
+                        r"|\bno,? wait\b|\bsorry,? i mean\b|\bi mean\b|\bno sorry\b)[，,：:。；;\s]*(?:是|改成|换成|改为|make it\b)?\s*",
+                        re.IGNORECASE)
+
+
+def corrected(text: str) -> str:
+    """The message as the customer meant it: the amount or person after the correction replaces the one before it.
+    Anything the correction doesn't clearly replace leaves the message as it was."""
+    m = CORRECTION.search(text)
+    if not m or m.start() == 0:
+        return text
+    head, tail = text[:m.start()], text[m.end():].strip(" 。.!！")
+    if not tail:
+        return text
+    changed = head
+    new = amounts(tail)
+    spans = [s for s in AMOUNT.finditer(head)
+             if not (re.fullmatch(r"[零〇一二两三四五六七八九十百千万]", s.group(1)) and s.group(1) not in "十百千万")]
+    if new and spans:
+        last = spans[-1]
+        changed = changed[:last.start()] + f"{new[-1]:g}" + ("元" if re.search(r"[一-龥]", head) else "") + changed[last.end():]
+    person = payee_from(tail)
+    if person is None and (bare := re.fullmatch(r"(?:是)?(?:给|转给|打给)?([一-龥]{2,4})(?:吧|啊|呀)?", tail)):
+        person = bare.group(1)
+    if person and not new_is_amount_only(tail) and (old := payee_from(head)) and old != person:
+        changed = changed.replace(old, person, 1)
+    return changed if changed != head else text
+
+
+def new_is_amount_only(tail: str) -> bool:
+    return bool(re.fullmatch(r"(?:¥|￥)?[\d零〇一二两三四五六七八九十百千万.]+\s*(?:元|块钱|块|yuan)?", tail))
+
+
+# a sum that just came in, split several ways ('工资到了：2000存到储蓄，1000给妈妈，留500应急')
+SAVINGS = r"(?:储蓄|定期|存款)(?:账户|卡)?"
+TO_SAVINGS = re.compile(rf"(?:存|转|放|划|挪)(?:到|进|入|去)?(?:自己的|我的)?{SAVINGS}|(?:到|进|入)(?:自己的|我的)?{SAVINGS}|{SAVINGS}(?:里|中)?(?:存|放)"
+                        r"|\b(?:to|into) (?:my )?savings\b", re.IGNORECASE)
+# savings named before the current account ('从储蓄转1000到活期', '储蓄里取1000到活期') moves the money back
+TO_CHECKING = re.compile(rf"{SAVINGS}.{{0,12}}?(?:到|回|进|入)(?:活期|零钱|工资卡)|\bfrom (?:my )?savings\b.*\b(?:current|checking)\b",
+                         re.IGNORECASE)
+# the sum that came in, which the rest of the message splits up ('这月养老金5000元到账了', '工资8000到了')
+INCOMING = re.compile(r"到账|到了|发了|发工资|收到|进账|came in|arrived|got paid|paid me", re.IGNORECASE)
+KEEP = re.compile(r"(?:留|预留|存|放|攒)(?:出|下)?.{0,8}?(?:做|作|当)?(应急|备用|生活费|零花)|\b(emergency|rainy[- ]day|living expenses)\b",
+                  re.IGNORECASE)
+KEEP_NAMES = {"应急": "应急金", "备用": "备用金", "生活费": "生活费", "零花": "零花钱", "emergency": "Emergency fund",
+              "rainy-day": "Rainy-day fund", "rainy day": "Rainy-day fund", "living expenses": "Living expenses"}
+
+
+def allocations(text: str) -> list[StepOut]:
+    """One step for each part of a split; nothing unless every amount in it has a clear place to go and part of it
+    stays with the customer (savings, or money kept aside). Two transfers alone are left to the usual rules."""
+    if has(text, "生日", "birthday", "取消", "停止", "撤销", "cancel", "stop", "每月", "每个月", "monthly", "every month"):
+        return []
+    found: list[tuple[str, dict]] = []
+    for part in (p for p in re.split(r"[，,；;。、\n]|然后|再(?=[\d零一二两三四五六七八九十])|\band\b", text) if p.strip()):
+        money = amounts(part)
+        if not money:
+            continue
+        if len(money) > 1:
+            return []
+        if INCOMING.search(part) and not found:
+            continue  # what came in, not where it goes
+        if TO_CHECKING.search(part):
+            found.append(("account_transfer", {"amount_yuan": money[0], "to": "checking"}))
+        elif TO_SAVINGS.search(part):
+            found.append(("account_transfer", {"amount_yuan": money[0], "to": "savings"}))
+        elif keep := KEEP.search(part):
+            word = (keep.group(1) or keep.group(2)).lower()
+            found.append(("reserve_create", {"amount_yuan": money[0], "name": KEEP_NAMES.get(word, word)}))
+        elif who := payee_from(part):
+            found.append(("transfer", {"payee": who, "amount_yuan": money[0]}))
+        else:
+            return []
+    kinds = [action for action, _ in found]
+    if kinds == ["account_transfer"] or (len(found) >= 2 and ({"account_transfer", "reserve_create"} & set(kinds))):
+        return [step(n, action, args) for n, (action, args) in enumerate(found, start=1)]
+    return []
+
+
+# which subscriptions could go ('帮我把用不上的会员都退了', '帮我减少不用的开销'): the bank's review, with its reasons
+REVIEW_SUBS = re.compile(
+    r"(用不上|不用|没用|没在用|闲置|多余|浪费|不常用)的?(会员|订阅|自动续费|扣费|包月|开销|支出)"
+    r"|减少.{0,6}(不用|没用|不必要|多余)的?(开销|支出|花费|扣费|订阅)"
+    r"|(会员|订阅|自动续费).{0,6}(都退|清理|精简|砍掉|整理一下)"
+    r"|(哪些|什么)(会员|订阅|自动续费).{0,8}(可以|能|该)?(取消|退|不要|砍)"
+    r"|\b(cut|trim|review)\b.{0,20}\bsubscriptions?\b|subscriptions? i (don'?t|do not) (use|need)|save money on subscriptions",
+    re.IGNORECASE)
+# the ones picked from that review, or named together: one card with a cancellation for each
+CANCEL_SEVERAL = re.compile(r"^(?:请|帮我)?(?:取消|退订|退掉)(?:这些|这几个|以下)?(?:订阅|会员|自动续费)[:：]\s*(.+)$"
+                            r"|^cancel (?:these |the following )?subscriptions?:\s*(.+)$", re.IGNORECASE)
+# what is coming up ('最近有什么需要我安排的吗')
+UPCOMING = re.compile(r"最近有(什么|啥)(事|需要|要)?.{0,4}(安排|处理|注意|办)|接下来有(什么|啥)(事|安排)|有(什么|啥)(事|事情)?(需要|要)(我)?(安排|处理|注意)"
+                      r"|what'?s coming up|anything coming up|anything i should (know|arrange|plan)|\bupcoming\b", re.IGNORECASE)
+
+
+def cancel_several(text: str) -> list[StepOut]:
+    """'取消订阅：爱奇艺VIP会员、腾讯视频VIP会员' (what the review card sends), or '取消爱奇艺和腾讯视频': one step each."""
+    if m := CANCEL_SEVERAL.search(text.strip()):
+        chunks = re.split(r"[、，,;；]|和|及|与|\band\b", m.group(1) or m.group(2))
+    elif has(text, "取消", "退订", "退掉", "cancel") and not has(text, "转账", "transfer", "预约", "计划", "plan", "订座", "booking"):
+        after = re.split(r"取消|退订|退掉|cancel", text, maxsplit=1, flags=re.IGNORECASE)[-1]
+        chunks = re.split(r"[、，,;；]|和|及|与|\band\b", after)
+        if not all(any(found(w, c.lower()) for w in SUB_NAMES) for c in chunks if c.strip()):
+            return []
+    else:
+        return []
+    names = [c.strip(" 。.的") for c in chunks if c.strip(" 。.的")][:8]
+    if len(names) < 2:
+        return []
+    return [step(n, "subscription_cancel", {"merchant": name}) for n, name in enumerate(names, start=1)]
+
+
 def names_in(text: str) -> list[str]:
     """People in a split-bill request: '和张伟、王芳AA', 'with Zhang Wei and Wang Fang'."""
     people = []
@@ -440,8 +553,9 @@ OUT_OF_SCOPE = ("这件事我办不了，或者我没听懂。", "That's not som
 
 def plan(text: str, today: date, *, pending_field: str | None = None, suspicious: bool = False,
          attachment: str | None = None) -> PlanOut:
-    result = _with_receipt(text.strip(), attachment) if attachment else None
-    result = result or _together(text.strip(), today, _plan(text.strip(), today, pending_field))
+    text = corrected(text.strip())
+    result = _with_receipt(text, attachment) if attachment else None
+    result = result or _together(text, today, _plan(text, today, pending_field))
     result.suspicious = suspicious
     return result
 
@@ -512,6 +626,15 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # what is left until payday ('这个月还能花多少', '钱够花到发工资吗'), before 花/多少钱 read it as spending or a balance
     if SAFE_TO_SPEND.search(lowered):
         return one("safe_to_spend")
+    # money moved to savings, or a sum split between savings, money kept aside and people ('2000存到储蓄，1000给妈妈')
+    if split := allocations(text):
+        return PlanOut(steps=split)
+    if REVIEW_SUBS.search(text):
+        return one("subscription_review")
+    if several := cancel_several(text):
+        return PlanOut(steps=several)
+    if UPCOMING.search(text):
+        return one("upcoming")
 
     # stopping a scheduled or monthly transfer, or a plan still waiting to run ('取消每月给妈妈的转账', '停止生日计划')
     stop = has(text, "取消", "停止", "停掉", "撤销", "不用再", "cancel", "stop", "undo", "call off")

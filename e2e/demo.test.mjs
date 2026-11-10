@@ -137,3 +137,39 @@ test('the birthday plan is one card of four steps, scheduled after one yes', asy
   await button('确认').click();
   await shown('已安排');
 });
+
+// with E2E_SHOTS=/some/folder, a screenshot of what the customer sees at the end of each check below
+const shot = async (name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, `${name}.png`) }); };
+
+test('subscriptions you may not need come with reasons, and the ticked ones go on one card', async () => {
+  await say('帮我把用不上的会员都退了');
+  await shown('请确认');
+  await button('确认').click();
+  const cancel = main().getByRole('button', { name: /取消这 \d+ 项/ }).last();
+  await cancel.waitFor();
+  await shot('subscription-review');
+  await cancel.click();
+  await page.getByText('正在处理…').first().waitFor({ state: 'hidden', timeout: 30000 });
+  const card = main().locator('.confirm-card').last();
+  assert.ok((await card.locator('ol > li').count()) >= 2);
+  await button('确认', card).click();
+  await shown('已办好');
+});
+
+test('what is coming up comes with a way to act on each thing', async () => {
+  await say('最近有什么需要我安排的吗');
+  await shown(/最近有 \d+ 件事|最近没有需要安排的事/);
+  await shot('upcoming');
+});
+
+test('a payment that looks like a scam waits a few seconds before it can be confirmed', async () => {
+  await say('给周凯转800');
+  await button(/安全账户/).click();
+  const waiting = main().getByRole('button', { name: /验证并确认（\d+ 秒）/ }).last();
+  await waiting.waitFor();
+  assert.ok(await waiting.isDisabled());
+  await shown('这像是诈骗，请先看清上面的提醒再继续。');
+  await shot('cooling-off');
+  await button('验证并确认').waitFor({ timeout: 25000 });  // the pause ends on its own
+  await button('取消').click();
+});

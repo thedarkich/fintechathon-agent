@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # X-Forwarded-For entry, which the proxy itself appends. Never set it when the app can be reached directly.
     behind_proxy: bool = False
     scheduler_interval_seconds: int = Field(default=15, ge=1, le=300)
+    # A payment that looks like a scam (a scam purpose or scam wording) can be confirmed only this many seconds after
+    # the card last changed: time to read the warning, which a fast tap can't skip. 0 turns it off (the tests).
+    cooling_off_seconds: int = Field(default=15, ge=0, le=300)
     sandbox_enabled: bool = True
 
     # Real places (app/places.py): Amap and Tencent Location Service each answer once their key is set (Tencent's

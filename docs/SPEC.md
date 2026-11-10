@@ -38,9 +38,9 @@ The thresholds match the brief exactly. **Today's agent payments** = transfers +
 | `payees`, `cards`, `scheduled`, `collections`, `reserves`, `notifications` | green | `G_QUERY` |
 | `wealth_holdings`, `wealth_products`, `wealth_compare`, `wealth_recommend` | green | `G_QUERY` |
 | `contact_lookup`, `read_receipt` | green | `G_QUERY` |
-| `explain` (a written answer with its source, `app/agent/knowledge.py`; the model only picks the topic), `safe_to_spend` (what is left until payday after the payments already arranged) | green | `G_QUERY` |
+| `explain` (a written answer with its source, `app/agent/knowledge.py`; the model only picks the topic), `safe_to_spend` (what is left until payday after the payments already arranged), `upcoming` (family birthdays in the next 40 days, renewals and scheduled transfers in the next 7, transfers on their way) | green | `G_QUERY` |
 | `places_search` (real places from Amap, Tencent Maps and OpenStreetMap), `reservations`, `place_reviews_check` (which of those places' reviews to trust) | green | `G_QUERY` |
-| `subscriptions` (query) | yellow | `Y_SUBSCRIPTION` (the brief lists subscription queries as yellow) |
+| `subscriptions` (query), `subscription_review` (which ones may not be needed, each with a reason; cancels nothing) | yellow | `Y_SUBSCRIPTION` (the brief lists subscription queries as yellow) |
 | `subscription_cancel`, `subscription_remind` | yellow | `Y_SUBSCRIPTION` |
 | `transfer`, `schedule_transfer`, `merchant_order` with today's agent payments ≤ ¥1,000 | yellow | `Y_SMALL_PAYMENT` |
 | same with today's agent payments > ¥1,000 | red | `R_LARGE_PAYMENT` |
@@ -49,7 +49,7 @@ The thresholds match the brief exactly. **Today's agent payments** = transfers +
 | `card_freeze`, `card_restrict` turning something **off**, `card_limit` **lower** | yellow | `Y_RISK_REDUCING` |
 | `card_unfreeze`, `card_restrict` turning something **on**, `card_limit` **higher** | red | `R_RISK_INCREASING` |
 | `card_report_lost` | red | `R_CARD_LOSS` |
-| `reserve_create`, `reserve_release` | yellow | `Y_INTERNAL_MOVE` |
+| `reserve_create`, `reserve_release`, `account_transfer` (between the customer's own current and savings accounts; not a payment, so not counted in the day's total) | yellow | `Y_INTERNAL_MOVE` |
 | `wealth_redeem` | yellow | `Y_WEALTH_REDEEM` |
 | `risk_assessment` | yellow | `Y_PROFILE_CHANGE` |
 | `payee_add` | yellow | `Y_PAYEE_ADD` |
@@ -77,6 +77,7 @@ A step approved at one tier is checked again when it actually runs. If the tier 
 - **Yellow**: the client shows the confirmation card (every step, every resolved detail, every tier) and sends back the plan's `approval_hash`. A changed plan has a different hash, so an old confirmation cannot approve it.
 - **Red**: confirmation plus the 6-digit transaction PIN plus a second factor: an SMS code (simulated; delivered to the in-app phone panel with the operation details in the text) or a passkey (WebAuthn: device face/fingerprint unlock or a security key). Codes and PINs go to a separate endpoint and are never shown to the AI or written to the audit log.
 - Codes expire after 5 minutes and allow 3 attempts.
+- **Cooling-off**: a plan with a pending step carrying `S_SCAM_PURPOSE` or `S_SCAM_WORDS` can be neither approved nor verified until `COOLING_OFF_SECONDS` (15, setting `cooling_off_seconds`) after it last changed: the server answers `409 COOLING_OFF`, checked before the PIN and code are used, and the plan view carries `cooling_until` for the card's countdown.
 
 ## 5. Plan format (planner output)
 
