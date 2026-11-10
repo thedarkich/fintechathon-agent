@@ -207,6 +207,18 @@ class Transfer(SQLModel, table=True):
     events: list = json_list()
     plan_id: str | None = None
     scheduled_id: str | None = None
+    # the plan step's own order number at the bank: sending the same request again finds this transfer instead of
+    # making a second one, and an answer that never came back is looked up by it
+    request_id: str | None = Field(default=None, index=True)
+
+
+class DemoFault(SQLModel, table=True):
+    """A fault the demo tools arm for the customer's next transfer from the assistant: the request never reaches the
+    bank (lost_request), or the bank makes the transfer and its answer is lost (lost_answer)."""
+
+    user_id: str = Field(primary_key=True)
+    kind: str
+    created_at: str = Field(default_factory=now_iso)
 
 
 class PayeeMessage(SQLModel, table=True):

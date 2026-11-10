@@ -20,6 +20,7 @@ export function DemoDock() {
   const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
   const [open, setOpen] = useState(false)
   const clock = useQuery({ queryKey: ['clock'], queryFn: api.clock, enabled: open })
+  const fault = useQuery({ queryKey: ['demo-fault'], queryFn: api.demoFaultStatus, enabled: open })
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -87,6 +88,14 @@ export function DemoDock() {
           {steps.map(([d, h, label]) => (
             <button key={label} type="button" className="btn btn-line whitespace-nowrap px-1 py-1.5 text-sm" disabled={busy} onClick={() => void run(() => api.advance(d, h, lang), tr('Time moved forward.', '时间已前进。'))}>{label}</button>
           ))}
+        </div>
+
+        <p className="mt-4 border-t border-rule pt-4 text-xs text-ink2">{tr('Next transfer from the assistant times out:', '让助手的下一笔转账超时：')}{fault.data?.armed ? tr(' (armed)', '（已设置）') : ''}</p>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button type="button" className="btn btn-line py-1.5 text-sm" disabled={busy} aria-pressed={fault.data?.armed === 'lost_answer'}
+            onClick={() => void run(() => api.demoFault('lost_answer'), tr('The bank will make the next transfer and its answer will be lost.', '下一笔转账银行会办成，但应答会丢失。'))}>{tr('Answer lost', '应答丢失')}</button>
+          <button type="button" className="btn btn-line py-1.5 text-sm" disabled={busy} aria-pressed={fault.data?.armed === 'lost_request'}
+            onClick={() => void run(() => api.demoFault('lost_request'), tr('The next transfer will never reach the bank.', '下一笔转账不会送到银行。'))}>{tr('Request lost', '请求丢失')}</button>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-1.5 border-t border-rule pt-4">

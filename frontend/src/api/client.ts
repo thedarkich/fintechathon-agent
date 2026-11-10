@@ -221,6 +221,8 @@ export const api = {
   clock: () => request<{ now: string; offset_seconds: number }>('/api/demo/clock'),
   advance: (days: number, hours: number, lang: Lang) => post<{ now: string }>('/api/demo/advance', { days, hours, lang }),
   reset: () => post('/api/demo/reset'),
+  demoFault: (kind: 'lost_request' | 'lost_answer' | 'none') => post<{ armed: string | null }>('/api/demo/fault', { kind }),
+  demoFaultStatus: () => request<{ armed: 'lost_request' | 'lost_answer' | null }>('/api/demo/fault'),
   demoTransfer: (id: string, outcome: 'next' | 'return', lang: Lang) =>
     post<Transfer>(`/api/demo/transfers/${id}`, { outcome, reason: 'NAME_MISMATCH', lang }),
 

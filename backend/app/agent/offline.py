@@ -7,6 +7,7 @@ plan format as the model, so everything after planning (validation, policy, appr
 import re
 from datetime import date, timedelta
 
+from app.agent import knowledge
 from app.agent.planner import AskOut, PlanOut, StepOut
 from app.clock import add_months
 from app.sandbox import templates
@@ -426,9 +427,13 @@ def payees_each(text: str) -> list[str]:
 
 
 HELP = ("我可以帮您：查余额和账单、分析消费、找出异常交易、转账和预约转账、AA 收款、管理银行卡、"
-        "管理自动续费、查看和购买理财，以及把几件事串起来办（比如家人生日准备）。",
+        "管理自动续费、查看和购买理财，以及把几件事串起来办（比如家人生日准备）；也可以解答转错账、防诈骗、存款保险这类常见问题。",
         "I can check balances and bills, analyse spending, spot unusual transactions, send or schedule transfers, "
-        "split bills, manage cards and subscriptions, handle investments, and chain tasks together (like preparing for a birthday).")
+        "split bills, manage cards and subscriptions, handle investments, chain tasks together (like a birthday), "
+        "and answer common questions (a wrong transfer, scams, deposit insurance).")
+SAFE_TO_SPEND = re.compile(r"(还|还能|还可以|能|可以)再?花(多少|几个钱|多少钱)|花到(发工资|月底|下个月)|够不?够花|月底前.{0,6}(花|用)多少"
+                           r"|safe to spend|how much (can|could) i (still )?spend|(last|make it) (until|till|to) payday"
+                           r"|enough (money )?(until|till|to last until) payday")
 # for anything else ('写一首诗', '明天股票会涨吗', '订机票'): say so before what can be done
 OUT_OF_SCOPE = ("这件事我办不了，或者我没听懂。", "That's not something I can do here, or I didn't follow.")
 
@@ -499,6 +504,14 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
            "operator", "talk to someone", "speak to someone", "talk to a person", "speak to a person", "customer service",
            "customer support", "agent please") or text.strip(" 。！!?？") in ("人工", "客服", "help desk"):
         return one("handoff", {"reason": text[:200]})
+
+    # a question about how things work ('转错了怎么办', '超级网银是什么'): the bank's written answer, with its source.
+    # Only a question, and not one with an amount: '给妈妈转200多久到账' is a transfer first.
+    if not money and knowledge.asks(text) and (entry := knowledge.match(text)):
+        return one("explain", {"topic": entry.topic})
+    # what is left until payday ('这个月还能花多少', '钱够花到发工资吗'), before 花/多少钱 read it as spending or a balance
+    if SAFE_TO_SPEND.search(lowered):
+        return one("safe_to_spend")
 
     # stopping a scheduled or monthly transfer, or a plan still waiting to run ('取消每月给妈妈的转账', '停止生日计划')
     stop = has(text, "取消", "停止", "停掉", "撤销", "不用再", "cancel", "stop", "undo", "call off")
@@ -831,4 +844,6 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return ask("您好！" + HELP[0], "Hello! " + HELP[1])
     if re.search(r"(能|会|可以)(做|干|办|帮我?(做|干|办)?)(些)?什么|有(哪些|什么)功能|what can you (do|help)|\bhelp\b", lowered):
         return ask(HELP[0], HELP[1])
+    if entry := knowledge.match(text):  # a question that also has a number in it ('50万以上的存款安全吗')
+        return one("explain", {"topic": entry.topic})
     return ask(OUT_OF_SCOPE[0] + HELP[0], OUT_OF_SCOPE[1] + " " + HELP[1])

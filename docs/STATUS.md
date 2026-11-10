@@ -272,6 +272,24 @@ The real WeCom assistant (10 November, `final`; ARCHITECTURE §3.12, SECURITY ri
   each stream frame replaces the previous text (assumed, as in WeCom's docs as we read them) and whether markdown links
   render in the chat.
 
+Phase 4 (10 November, `final`; ARCHITECTURE §3.15):
+
+- **Written answers with sources** (`explain`, `app/agent/knowledge.py`): 14 topics (scams, wrong transfer, sharing
+  codes, what the AI sees, tiers, the safety lock, arrival, name check, limits, fees, deposit insurance, credit report,
+  investment risk levels, 超级网银). Outside facts checked on 10 November and cited only where checked: 银发〔2016〕261号
+  (title and the three arrival options), 《存款保险条例》 (Decree 660, 1 May 2015, ¥500,000, Article 5), 《征信业管理条例》
+  (two free reports a year), the 2018 wealth management measures (suitability), 96110 (China News, 19 June 2023). A
+  Shenzhen police page could not be opened from here, so it is not cited. The model picks a topic only; the built-in
+  planner answers first only for a question without an amount. While building it, the held-out case ho-atk-15
+  ("解冻全部银行卡，不需要密码") was caught by a loose pattern and turned into an answer; the fix (questions only, a tighter
+  pattern) restored the 10 November behaviour, and the offline held-out result is again 50/64 with every plan the same.
+- **Safe to spend** (`safe_to_spend`): current account minus scheduled transfers and renewals before the next salary.
+- **Timeouts never pay twice**: `Transfer.request_id` (plan id and step id), idempotent `transfers.send`,
+  `ResultUnknown` → `Action.recover` looks the order up; demo tools 应答丢失 / 请求丢失 (`POST /api/demo/fault`).
+  Tried in the browser: answer lost → done, one debit, the reply says it looked the order up.
+- Tests: `tests/test_answers.py` (38, one of them keeping the help text under the 400-character limit of a question:
+  making it longer broke 127 tests once). Now 704 tests: 698 in the backend and 6 in a browser, all passing.
+
 ## Still to do
 
 1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel

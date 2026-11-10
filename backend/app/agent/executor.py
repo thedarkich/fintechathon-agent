@@ -22,6 +22,7 @@ from app.agent import audit, policy, screening
 from app.agent.actions import REGISTRY
 from app.agent.core import TIERS, Ask, Ctx, Refuse
 from app.bank.ledger import BankError
+from app.bank.transfers import ResultUnknown
 from app.clock import CST
 from app.models import Conversation, Notification, Plan, now_iso
 
@@ -274,8 +275,24 @@ def execute(ctx: Ctx, plan: Plan) -> Plan:
         audit.append(ctx.session, ctx.user.id, "step_started", {"step": step["id"], "action": step["action"]}, plan_id)
         save(plan, steps)
         ctx.session.commit()
+        step_ctx = replace(step_ctx, request=f"{plan_id}:{step['id']}")
         try:
             step["result"] = action.run(step_ctx, resolved)
+        except ResultUnknown:
+            # the bank's answer never came: look the order up by its number, never send it a second time
+            ctx.session.rollback()
+            plan = ctx.session.get(Plan, plan_id)
+            ctx.plan = plan
+            step_ctx = replace(step_ctx, plan=plan)
+            found = action.recover(step_ctx, resolved) if action.recover else None
+            audit.append(ctx.session, ctx.user.id, "step_unknown", {"step": step["id"], "action": step["action"],
+                                                                    "request": step_ctx.request, "found": found is not None}, plan_id)
+            if found is None:
+                fail_step(ctx, plan, step, "NOT_RECEIVED", "银行没有收到这笔转账，钱没有扣。可以放心重新发起。",
+                          "The bank never received this transfer, and no money left your account. It's safe to try again.")
+                failure = step
+                break
+            step["result"] = found
         except (BankError, Refuse) as exc:
             ctx.session.rollback()
             plan = ctx.session.get(Plan, plan_id)

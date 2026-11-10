@@ -32,6 +32,8 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   step_started: { mark: 'pending', zh: '开始执行', en: 'Step started', group: 'actions' },
   step_done: { mark: 'done', zh: '步骤完成', en: 'Step done', group: 'actions' },
   step_failed: { mark: 'refused', zh: '步骤未完成', en: 'Step failed', group: 'actions' },
+  step_unknown: { mark: 'pending', zh: '应答超时，按订单号查询', en: 'Timed out: looked up by order number', group: 'actions' },
+  demo_fault: { mark: 'change', zh: '演示：模拟超时', en: 'Demo: timeout armed', group: 'actions' },
   compensated: { mark: 'undone', zh: '已撤销', en: 'Undone', group: 'actions' },
   scheduled_check: { mark: 'scheduled', zh: '预约复核', en: 'Scheduled re-check', group: 'actions' },
   scheduled_run: { mark: 'scheduled', zh: '预约执行', en: 'Scheduled run', group: 'actions' },
@@ -113,6 +115,8 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'purpose': return { text: `${step(d.step)} · ${tr('what it is for', '用途')}${zh ? '：' : ': '}${word('purpose', d.purpose)}`, codes: `${s(d.step)} · ${s(d.purpose)}` }
     case 'resolution': case 'step_started': case 'step_done': case 'step_failed': case 'compensated':
       return { text: `${step(d.step)} · ${actionLabel(s(d.action), lang)}`, codes: `${s(d.step)} · ${s(d.action)}${d.code ? ` · ${s(d.code)}` : ''}` }
+    case 'step_unknown':
+      return { text: `${step(d.step)} · ${d.found ? tr('the bank had made it: not sent again', '银行已经办成，没有重复提交') : tr('the bank never got it: no money moved', '银行没有收到，钱没有动')}`, codes: `${s(d.step)} · ${s(d.request)}` }
     case 'clarification':
       return { text: `${step(d.step)} · ${d.answered ? tr('your answer was used', '已用上你的回答') : tr('asked you for a detail', '向你询问细节')}`, codes: `${s(d.step)} · ${s(d.field)}` }
     case 'edited': return { text: `${step(d.step)} · ${tr('details changed before approval', '确认前修改了内容')}`, codes: `${s(d.step)} · ${list(d.fields).join(', ')}` }
@@ -162,6 +166,7 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
       return { text: hours % 24 === 0 ? tr(`${hours / 24} day(s) forward`, `前进 ${hours / 24} 天`) : tr(`${hours} hour(s) forward`, `前进 ${hours} 小时`), codes: '' }
     }
     case 'demo_reset': return { text: tr('Every simulated record back to the start', '所有模拟数据回到初始状态'), codes: '' }
+    case 'demo_fault': return { text: d.kind === 'lost_answer' ? tr('the next transfer\'s answer is lost', '下一笔转账的应答丢失') : d.kind === 'lost_request' ? tr('the next transfer never reaches the bank', '下一笔转账送不到银行') : tr('turned off', '已关闭'), codes: '' }
     case 'account_opened': return { text: d.demo ? tr('demo account with its own simulated bank', '演示账户，自带模拟银行') : tr('simulated bank opened', '模拟银行已开通'), codes: '' }
     default: return { text: '', codes: JSON.stringify(d).slice(0, 140) }
   }

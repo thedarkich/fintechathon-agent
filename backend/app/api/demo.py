@@ -11,7 +11,7 @@ from app.agent import audit, scheduler
 from app.api.security import problem, require_user
 from app.bank import transfers
 from app.bank.seed import remind_now, reset_customer, seed_customer
-from app.models import Transfer, UserAccount
+from app.models import DemoFault, Transfer, UserAccount
 
 router = APIRouter(prefix="/api/demo", dependencies=[Depends(require_user)])
 
@@ -66,6 +66,34 @@ async def transfer_step(request: Request, transfer_id: str, body: TransferStepIn
         audit.append(session, user_id, "demo_transfer", {"transfer": row.id, "outcome": body.outcome})
         session.commit()
         return transfers.view(row, body.lang, now)
+
+
+class FaultIn(BaseModel):
+    kind: Literal["lost_request", "lost_answer", "none"]
+
+
+@router.post("/fault")
+async def fault(request: Request, body: FaultIn, user_id: str = Depends(require_user)):
+    """Stage control for a demo of error recovery: the next transfer from the assistant times out, either before the
+    bank gets it (lost_request) or after the bank has made it (lost_answer). 'none' disarms it."""
+    enabled(request)
+    with Session(request.app.state.runtime.engine) as session:
+        current = session.get(DemoFault, user_id)
+        if current is not None:
+            session.delete(current)
+            session.flush()
+        if body.kind != "none":
+            session.add(DemoFault(user_id=user_id, kind=body.kind))
+        audit.append(session, user_id, "demo_fault", {"kind": body.kind})
+        session.commit()
+        return {"armed": None if body.kind == "none" else body.kind}
+
+
+@router.get("/fault")
+async def fault_status(request: Request, user_id: str = Depends(require_user)):
+    with Session(request.app.state.runtime.engine) as session:
+        current = session.get(DemoFault, user_id)
+        return {"armed": current.kind if current else None}
 
 
 @router.post("/reset")

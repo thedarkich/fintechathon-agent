@@ -179,14 +179,25 @@ def directory_payee(ctx: Ctx, r: dict) -> Payee:
     return payee
 
 
+def transfer_result(ctx: Ctx, r: dict, row) -> dict:
+    source = ledger.account(ctx.session, ctx.user.id, r["source_id"])
+    return {"transfer_id": row.id, "status": row.status, "reason": row.reason, "fen": row.amount_fen, "payee": row.payee_name,
+            "balance_fen": source.balance_fen, "at": row.created_at, "arrive_at": row.arrive_at, "route": row.route}
+
+
 def transfer_run(ctx: Ctx, r: dict) -> dict:
     payee = ctx.session.get(Payee, r["payee_id"]) if r.get("payee_id") else directory_payee(ctx, r)
     source = ledger.account(ctx.session, ctx.user.id, r["source_id"])
     row = transfers.send(ctx.session, ctx.user, payee, source, r["fen"], now=ctx.now, memo=r["memo"],
                          arrival=r.get("arrival", "instant"), arrival_reason=r.get("arrival_reason"),
-                         plan_id=ctx.plan.id if ctx.plan else None)
-    return {"transfer_id": row.id, "status": row.status, "reason": row.reason, "fen": r["fen"], "payee": payee.name,
-            "balance_fen": source.balance_fen, "at": row.created_at, "arrive_at": row.arrive_at, "route": row.route}
+                         plan_id=ctx.plan.id if ctx.plan else None, request_id=ctx.request)
+    return transfer_result(ctx, r, row)
+
+
+def transfer_recover(ctx: Ctx, r: dict) -> dict | None:
+    """The bank's answer was lost: what it has under this step's order number. Never a second send."""
+    row = transfers.by_request(ctx.session, ctx.user.id, ctx.request) if ctx.request else None
+    return {**transfer_result(ctx, r, row), "looked_up": True} if row is not None else None
 
 
 def arrival_text(ctx: Ctx, r: dict) -> str:
@@ -208,6 +219,15 @@ def transfer_describe(ctx: Ctx, r: dict) -> str:
 
 
 def transfer_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    text = transfer_outcome(ctx, r, res)
+    if res.get("looked_up"):
+        return ctx.t("银行的应答超时了。为了不重复扣款，我没有重新提交，而是用原订单号查询了结果：",
+                     "The bank's answer timed out. So as not to pay twice, I didn't send it again; I looked up the "
+                     "original order instead: ") + text
+    return text
+
+
+def transfer_outcome(ctx: Ctx, r: dict, res: dict) -> str:
     balance = ctx.t(f"{r['source']}余额 {yuan(res['balance_fen'])}。", f"{r['source_en']} balance: {yuan(res['balance_fen'])}.")
     status = res.get("status", "arrived")
     if status == "returned":
@@ -229,7 +249,7 @@ register(Action(
     help="Send money now. payee = name, alias, relationship (妈妈/landlord), phone number or note; amount_yuan; optional memo; "
          "from_account checking|savings; arrival instant|standard (2 hours later, can be cancelled until then)|next_day.",
     resolve=transfer_resolve, run=transfer_run, describe=transfer_describe, reply=transfer_reply,
-    rule="PAYMENT", payment=lambda r: r["fen"], schedulable=True,
+    rule="PAYMENT", payment=lambda r: r["fen"], schedulable=True, recover=transfer_recover,
     card=lambda ctx, r, res: {"type": "receipt", "action": "transfer", **res},
     examples=["给妈妈转200", "send 3000 to my landlord", "转500给13912345678"],
 ))
@@ -264,7 +284,7 @@ register(Action(
     name="phone_transfer", args=PhoneTransferArgs,
     help="Send money to a phone number; the bank's phone directory finds the account and shows a masked name.",
     resolve=phone_transfer_resolve, run=transfer_run, describe=phone_transfer_describe, reply=transfer_reply,
-    rule="PAYMENT", payment=lambda r: r["fen"], screen_only=True,
+    rule="PAYMENT", payment=lambda r: r["fen"], screen_only=True, recover=transfer_recover,
     card=lambda ctx, r, res: {"type": "receipt", "action": "transfer", **res},
 ))
 

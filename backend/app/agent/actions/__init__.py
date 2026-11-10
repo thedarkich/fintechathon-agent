@@ -4,6 +4,7 @@ from app.agent.actions import (  # noqa: F401
     analysis,
     cards,
     control,
+    knowledge,
     payments,
     places,
     queries,

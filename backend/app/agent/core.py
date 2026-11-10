@@ -38,6 +38,7 @@ class Ctx:
     lang: str = "zh"
     plan: Plan | None = None
     services: object | None = None
+    request: str | None = None  # the running step's order number at the bank (plan id and step id)
 
     @property
     def today(self) -> date:
@@ -79,6 +80,8 @@ class Action:
     schedulable: bool = False
     examples: list[str] = field(default_factory=list)
     screen_only: bool = False  # started from a screen (transfer by phone number), never from a chat plan
+    # after a timeout: the step's result from what the bank already has under its order number (None: nothing there)
+    recover: Callable[[Ctx, dict], dict | None] | None = None
 
     @property
     def query(self) -> bool:

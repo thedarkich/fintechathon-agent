@@ -29,7 +29,7 @@ const SUGGESTIONS: [IconName, string, string][] = [
 ]
 
 /** Answers whose card holds the details: the chat shows only the reply's first line, its headline. */
-const DATA_CARDS = new Set(['balances', 'transactions', 'spending', 'report', 'anomalies', 'subscriptions', 'cards', 'holdings', 'products', 'compare', 'analysis', 'reservations'])
+const DATA_CARDS = new Set(['balances', 'transactions', 'spending', 'report', 'anomalies', 'subscriptions', 'cards', 'holdings', 'products', 'compare', 'analysis', 'reservations', 'safe_to_spend'])
 
 /** In small type under a reply: who understood the message and how long planning took (a confirm card says it itself). */
 function SourceNote({ cards }: { cards: Card[] }) {

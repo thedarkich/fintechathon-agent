@@ -29,7 +29,16 @@ from app.agent import audit
 from app.bank import ledger
 from app.bank.ledger import BankError
 from app.clock import CST
-from app.models import BankAccount, Payee, PayeeMessage, SmsMessage, Transfer, Txn, UserAccount
+from app.models import (
+    BankAccount,
+    DemoFault,
+    Payee,
+    PayeeMessage,
+    SmsMessage,
+    Transfer,
+    Txn,
+    UserAccount,
+)
 
 OWN_BANK = "中联银行"
 BANK_EN = {"中联银行": "Central Union Bank", "中国工商银行": "ICBC", "中国农业银行": "Agricultural Bank of China",
@@ -101,10 +110,37 @@ def _when_zh(when: datetime) -> str:
     return f"{local.month}月{local.day}日{local:%H:%M}"
 
 
+class ResultUnknown(Exception):
+    """The bank's answer never came back, so whether the transfer was made is unknown. Never send it again: look the
+    original order up by its request id (by_request) and go by what the bank has."""
+
+
+def by_request(session: Session, user_id: str, request_id: str) -> Transfer | None:
+    return session.exec(select(Transfer).where(Transfer.user_id == user_id, Transfer.request_id == request_id)).first()
+
+
+def take_fault(session: Session, user_id: str) -> str | None:
+    fault = session.get(DemoFault, user_id)
+    if fault is None:
+        return None
+    session.delete(fault)
+    return fault.kind
+
+
 def send(session: Session, user: UserAccount, payee: Payee, source: BankAccount, fen: int, *, now: datetime,
          memo: str | None = None, arrival: str = "instant", arrival_reason: str | None = None,
-         plan_id: str | None = None, scheduled_id: str | None = None) -> Transfer:
-    """Accept a transfer: the money leaves now; an instant transfer also clears and arrives now."""
+         plan_id: str | None = None, scheduled_id: str | None = None, request_id: str | None = None) -> Transfer:
+    """Accept a transfer: the money leaves now; an instant transfer also clears and arrives now. With a request id the
+    call is idempotent (the same request returns the transfer it already made), and a fault the demo tools armed
+    can lose the request or the answer on the way, as a timeout would."""
+    fault = None
+    if request_id:
+        if (made := by_request(session, user.id, request_id)) is not None:
+            return made
+        fault = take_fault(session, user.id)
+        if fault == "lost_request":
+            session.commit()  # the fault is used up; nothing reached the bank
+            raise ResultUnknown("the request was lost")
     debit = ledger.debit(session, source, fen, when=now, kind="transfer_out", counterparty=payee.name, payee=payee,
                          memo=memo, plan_id=plan_id)
     route = route_for(payee.bank)
@@ -112,13 +148,16 @@ def send(session: Session, user: UserAccount, payee: Payee, source: BankAccount,
                    bank=payee.bank, account_tail=payee.account_no[-4:], source_id=source.id, amount_fen=fen, memo=memo,
                    route=route, arrival=arrival, arrival_reason=arrival_reason, created_at=clock.iso(now),
                    arrive_at=clock.iso(arrive_time(arrival, now)), debit_txn_id=debit.id, plan_id=plan_id,
-                   scheduled_id=scheduled_id)
+                   scheduled_id=scheduled_id, request_id=request_id)
     _event(row, "accepted", now, ARRIVALS[arrival][0], ARRIVALS[arrival][1])
     session.add(row)
     session.flush()
     _audit(session, row)
     if arrival == "instant":
         advance(session, row, now)
+    if fault == "lost_answer":
+        session.commit()  # the bank has made the transfer...
+        raise ResultUnknown("the answer was lost")  # ...and its answer never arrives
     return row
 
 

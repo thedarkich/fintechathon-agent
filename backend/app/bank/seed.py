@@ -18,6 +18,7 @@ from app.models import (
     Collection,
     Conversation,
     DemoClock,
+    DemoFault,
     Holding,
     Message,
     Notification,
@@ -112,7 +113,7 @@ def reset_customer(session: Session, user_id: str) -> None:
     """Remove the customer's bank and conversation data (the audit log is kept)."""
     for table in (Txn, Payee, Card, BankAccount, Subscription, ScheduledTransfer, Collection,
                   Holding, RiskProfile, Order, Plan, Message, Conversation, SmsMessage,
-                  Notification, SafetyLock, DemoClock, Transfer, PayeeMessage):
+                  Notification, SafetyLock, DemoClock, DemoFault, Transfer, PayeeMessage):
         session.exec(delete(table).where(table.user_id == user_id))
 
 

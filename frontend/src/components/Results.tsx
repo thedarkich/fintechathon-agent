@@ -253,6 +253,32 @@ export function Result({ card }: { card: Card }) {
             {card.balance_fen !== undefined && <p className="num text-cap text-ink2">{tr('Balance after', '交易后余额')} {yuan(card.balance_fen)}</p>}</div>
         </div>
       )
+    case 'knowledge':
+      // the answer is the reply's own text; here, where it comes from
+      return (
+        <div className="space-y-1 rounded-tile bg-paper2 px-4 py-2.5 text-xs text-ink2">
+          <p className="font-semibold">{tr('Source', '来源')}</p>
+          {card.sources.map((s: { title: string; url: string | null }) => (
+            <p key={s.title}>{s.url?.startsWith('/#/')
+              ? <button type="button" className="text-left font-semibold text-[var(--action)]" onClick={() => navigate(s.url!.slice(2))}>{s.title} →</button>
+              : s.url ? <a className="font-semibold text-[var(--action)]" href={s.url} target="_blank" rel="noopener noreferrer">{s.title} ↗</a>
+                : s.title}</p>
+          ))}
+        </div>
+      )
+    case 'safe_to_spend':
+      return (
+        <Rows items={[
+          { key: 'balance', main: tr('Current account now', '活期余额'), value: yuan(card.balance_fen) },
+          ...card.coming.map((c: { kind: string; what: string; on: string; fen: number }, i: number) => ({
+            key: `c${i}`, muted: true, main: c.kind === 'transfer' ? tr(`Transfer to ${c.what}`, `预约转账给${c.what}`) : tr(`Renewal: ${c.what}`, `自动续费：${c.what}`),
+            sub: c.on.slice(5).replace('-', '/'), value: `−${yuan(c.fen)}`,
+          })),
+          { key: 'left', main: <span className="font-semibold">{card.payday ? tr('Safe to spend until payday', '到发工资前可以放心花') : tr('Safe to spend this month', '这个月可以放心花')}</span>,
+            sub: card.left_fen > 0 ? tr(`About ${yuan(card.per_day_fen)} a day for ${card.days} days`, `${card.days} 天，平均每天约 ${yuan(card.per_day_fen)}`) : undefined,
+            value: card.left_fen < 0 ? `−${yuan(-card.left_fen)}` : yuan(card.left_fen) },
+        ]} />
+      )
     case 'balances':
       return (
         <Rows items={card.accounts.map((a: { id: string; name: string; number: string; fen: number }) => ({

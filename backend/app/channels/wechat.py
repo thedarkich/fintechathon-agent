@@ -16,7 +16,7 @@ MAX_LINES = 12
 PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "anomalies": "/bills", "analysis": "/bills",
          "balances": "/home", "notifications": "/home", "cards": "/controls", "subscriptions": "/subscriptions",
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
-         "collections": "/send"}
+         "collections": "/send", "safe_to_spend": "/home"}
 
 
 def mask(text: str) -> str:
@@ -60,6 +60,8 @@ def replies(messages: list[Message], lang: str) -> list[dict]:
                 places = "/places?" + urlencode({k: v for k, v in (("q", card.get("what")), ("near", card.get("near")),
                                                                    ("party", card.get("party")), ("date", card.get("date")),
                                                                    ("time", card.get("time"))) if v})
+            elif card.get("type") == "knowledge":
+                text += "\n" + t(lang, "来源：", "Source: ") + t(lang, "；", "; ").join(s["title"] for s in card.get("sources", []))
             elif card.get("type") == "question" and card.get("options"):
                 labels = [o.get("label_zh" if lang == "zh" else "label_en") or str(o.get("value")) for o in card["options"]]
                 text += "\n" + t(lang, "回复数字选择：", "Reply with a number:") + "".join(

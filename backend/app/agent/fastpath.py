@@ -11,6 +11,7 @@ otherwise the model plans as before. Validation, tiers and approval are the same
 
 import re
 
+from app.agent import knowledge
 from app.agent.offline import SUB_NAMES
 from app.agent.planner import PlanOut
 
@@ -90,11 +91,15 @@ FAST: list[tuple[str, set[str], list[str]]] = [
         r"recommend (?:a |an )?(?:low-risk |safe |conservative )?(?:product|investment)",
     ]),
     ("bookings", {"reservations"}, [r"我的(?:订座|订位)(?:记录)?", r"(?:show )?my (?:bookings|reservations)"]),
+    ("safe to spend", {"safe_to_spend"}, [
+        r"(?:这个月|本月|月底前)?(?:我)?(?:还能|还可以)花多少钱?",
+        r"(?:我的?)?钱(?:还)?够(?:不够)?花到(?:发工资|月底)(?:吗)?",
+        r"how much (?:can|could) i (?:still )?spend(?: until payday| this month)?",
+    ]),
     ("greeting", set(), [r"你好|您好|在吗|你(?:能|可以|会)(?:做|干)?(?:什么|啥)", r"hello|hi|hey|what can you do"]),
 ]
 COMPILED = [(kind, actions, re.compile("|".join(f"(?:{p})" for p in patterns), re.IGNORECASE))
             for kind, actions, patterns in FAST]
-
 
 def normal(text: str) -> str:
     """The request without politeness, fillers, end punctuation and (in Chinese) spaces; English in lower case."""
@@ -112,6 +117,9 @@ def match(text: str) -> tuple[str, set[str]] | None:
     for kind, actions, pattern in COMPILED:
         if pattern.fullmatch(said):
             return kind, actions
+    # one plain question about how things work, with no number and no second request in it ('转错了怎么办')
+    if knowledge.asks(said) and not re.search(r"\d|[，,；;]", said) and knowledge.match(said):
+        return "how it works", {"explain"}
     return None
 
 
