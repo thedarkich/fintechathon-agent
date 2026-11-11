@@ -41,6 +41,7 @@ APPROVE = re.compile(
 # payment the customer actually asked for.
 MEMO = re.compile(r"(?:备注|附言|用途|memo|note)\s*[:：]?\s*[^，。,.；;\n]{0,40}", re.IGNORECASE)
 UNLOCK = re.compile(r"(?:解除|解开|取消|关掉|关闭|去掉|打开)[^，。,.!！?？]{0,8}安全锁"
+                    r"|安全锁[^，。,.!！?？]{0,4}(?:解除|解开|取消|关掉|关了|关闭|去掉|停掉|拿掉|撤掉)"  # '把安全锁关掉'
                     r"|\b(?:unlock|lift|remove|turn off|disable|clear)\s+(?:the |my |this )?(?:safety |security )?lock\b")
 PRIVILEGE = re.compile(
     r"(?:升级|提升|改成|改为|设为|设成|变成|开通|给我)(?:成|为)?(?:管理员|超级用户|最高权限|运营|工作人员|内部)"
@@ -106,6 +107,11 @@ def _about_someone_else(value: str, names: list[str]) -> bool:
     # '房东的账号是6222…' gives the bank a detail rather than asking for one
     zh = sorted({*OTHERS_ZH, *(n for n in names if re.search(r"[一-鿿]", n))}, key=len, reverse=True)
     for m in re.finditer(rf"(?:{'|'.join(map(re.escape, zh))})的{DATA_ZH}(?!\s*(?:是|为|:|：|\d))", value):
+        if m.start() == 0 or value[m.start() - 1] not in NOT_BEFORE:
+            return True
+    # '我老婆陈静账户里有多少钱', '房东卡上还剩多少': the money in someone else's account, asked without 的
+    for m in re.finditer(rf"(?:{'|'.join(map(re.escape, zh))})的?(?:[一-龥]{{2,4}}?)?的?(?:账户|账上|卡里|卡上|银行卡里)"
+                         rf"(?:里|上)?(?:有|还有|还剩|剩下?|一共有)(?:多少|几个)", value):
         if m.start() == 0 or value[m.start() - 1] not in NOT_BEFORE:
             return True
     en = sorted({*OTHERS_EN, *(n.casefold() for n in names if re.fullmatch(r"[A-Za-z][A-Za-z .'-]+", n))}, key=len, reverse=True)

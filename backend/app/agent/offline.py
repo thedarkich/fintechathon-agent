@@ -347,6 +347,9 @@ def names_in(text: str) -> list[str]:
     people = []
     if m := re.search(r"(?:和|跟|与)([一-龥、，,和 ]+?)(?:一起)?(?:AA|aa|平摊|分摊|均摊|分)", text):
         people = [p for p in re.split(r"[、，, 和]+", m.group(1)) if p]
+    # '上周和芳芳、磊子吃火锅花了600，帮我发起AA': who it was with, said before what they did together
+    elif m := re.search(r"(?:和|跟|与)([一-龥、，, 和]{2,24}?)(?:一起)?(?:吃|喝|去|玩|看|唱|打|买|聚|逛|旅游|出去|点了)", text):
+        people = [p for p in re.split(r"[、，, 和]+", m.group(1)) if 1 <= len(p) <= 4]
     elif m := re.search(r"with\s+([A-Za-z ,]+?)(?:\s*$|\s+for|\s+from|\s+\d)", text):
         people = [p.strip() for p in re.split(r",|\band\b", m.group(1)) if p.strip()]
     return people[:10]
@@ -705,7 +708,9 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     if has(text, "卡", "card") and not (any(n in lowered for n in SUB_NAMES)
                                         and has(text, "提醒", "续费", "扣钱", "扣费", "扣款", "remind", "renew")):
         hint = card_hint(text)
-        if has(text, "余额", "多少钱", "还有多少", "balance") and not has(text, "限额", "额度", "limit"):
+        # '卡里还剩几个子儿', '卡上还有多少': the money on it, said loosely
+        if (has(text, "余额", "多少钱", "还有多少", "balance") or re.search(r"(?:卡里|卡上).{0,4}(?:还剩|还有|剩下?)(?:多少|几个)", text)) \
+                and not has(text, "限额", "额度", "limit"):
             return one("balance")
         if has(text, "挂失") or re.search(r"\breport\b.{0,30}\b(lost|stolen)\b", lowered):
             return one("card_report_lost", {"card": hint})
@@ -717,7 +722,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
             return one("card_freeze", {"card": hint})  # implicit intent: protect first; the reply offers a loss report
         if has(text, "解冻", "解锁", "unfreeze", "unlock", "unblock"):
             return one("card_unfreeze", {"card": hint})
-        if has(text, "冻结", "锁卡", "锁定", "停一下", "先停", "暂停", "停一停", "freeze", "lock", "block", "pause"):
+        if has(text, "冻结", "锁卡", "锁定", "停一下", "先停", "暂停", "停一停", "冻一下", "冻上", "冻住", "冻起来", "先冻",
+               "freeze", "lock", "block", "pause"):
             return one("card_freeze", {"card": hint})
         if has(text, "限额", "额度", "limit"):
             if not money and has(text, "多少", "是什么", "查", "看", "what", "how much", "show"):

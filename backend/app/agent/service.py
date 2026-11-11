@@ -151,6 +151,14 @@ def option_match(plan: Plan, text: str):
         labels = [str(option.get("value", "")), option.get("label_zh", ""), option.get("label_en", "")]
         if any(value and (value == label.casefold() or (len(value) >= 2 and value in label.casefold())) for label in labels):
             return option.get("value")
+    # '大学同学那个', '建设银行的', 'the colleague': a detail one option shows and no other does
+    said = re.sub(r"那个|那位|这个|这位|的|是|选|吧|就|呀|啊|\bthe\b|\bone\b", "", value).strip()
+    if len(said) >= 2:
+        hits = [o for o in options if any(len(part) >= 2 and (part in said or said in part)
+                                          for label in (o.get("label_zh", ""), o.get("label_en", ""))
+                                          for part in (p.strip().casefold() for p in re.split(r"·|\(|\)|（|）", label)))]
+        if len(hits) == 1 and "value" in hits[0]:
+            return hits[0]["value"]
     return None
 
 

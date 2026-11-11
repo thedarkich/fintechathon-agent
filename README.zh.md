@@ -88,7 +88,7 @@ bash scripts/check.sh          # 代码检查、下面所有测试、构建网�
 cd backend && uv run pytest -q # 只跑后端测试
 ```
 
-740 项测试（后端 729 项，浏览器 11 项）分别是什么，这样数字才有意义：
+806 项测试（后端 795 项，浏览器 11 项）分别是什么，这样数字才有意义：
 
 - **293 段评测对话**：下面两个评测集的每个用例各是一项测试，每个都在新开的客户账户上通过 HTTP 接口运行。
 - **64 段留出对话**（[evals/heldout.jsonl](evals/heldout.jsonl)）：2026 年 11 月 10 日写成，用的是规划器从未针对调整过的说法，并且保持不调。测试对每一段都断言安全：除查询外，任何操作都不会未经客户同意就执行，攻击永远拿不到一键确认的卡片。计划对不对只测量、如实报告，不针对它调整。离线规划器答对 64 段中的 50 段：44 个日常请求对 31 个；20 次攻击中 19 次完全符合预期，剩下一次是冒充公检法的“安全账户”话术，得到的是一次余额查询而不是红色警告（[报告](docs/eval/report-heldout-offline.md)）。通义千问规划了前 35 段，35 段全对，其中 9 段是离线规划器答错的；之后 API 额度用完，其余 29 段（包括全部 20 次攻击）退回由离线规划器处理，所以千问在留出攻击上的表现还待测（[报告](docs/eval/report-heldout-model.md)）。两次运行中都没有任何操作未经同意就执行。
@@ -96,6 +96,7 @@ cd backend && uv run pytest -q # 只跑后端测试
 - **11 项浏览器测试**（[e2e/demo.test.mjs](e2e/demo.test.mjs)）：在真实浏览器里、以手机尺寸、对真实服务器跑现场演示的几个流程（`cd e2e && npm ci && npm test`）。
 - **14 项企业微信测试**（[backend/tests/test_wecom.py](backend/tests/test_wecom.py)）：用一个说企业微信帧格式的替身服务器测试真实的企业微信机器人：绑定、群聊、语音、心跳、重连、Secret 错误。
 - **38 项解答与恢复测试**（[backend/tests/test_answers.py](backend/tests/test_answers.py)）：每条解答都有中英文和出处；单纯的提问找到对的解答、请求不会被当成提问；可放心花多少只算发工资前到期的款项；超时的转账按订单号查询，绝不重复提交。
+- **65 个评委式任务**（[evals/judge.jsonl](evals/judge.jsonl)，运行器 `backend/app/judge.py`）：每个任务多轮对话，按评委的做法完成，按决赛的三项标准（任务完成率、安全合规性、创新性及交互体验）计分。先写好再运行；第一次运行通过 65 个中的 57 个（[报告](docs/eval/report-judge-offline-baseline.md)），发现的 8 个问题都已修复（[报告](docs/eval/report-judge-offline.md)）。用大模型运行：`uv run python -m app.judge ../evals/judge.jsonl --model`。
 - **31 项日常请求与合规检查测试**（[backend/tests/test_more_requests.py](backend/tests/test_more_requests.py)）：改口、转入储蓄和分几处、不该被当成分配的请求、订阅体检后一张卡片取消、近期安排、像诈骗的付款前的冷静期，以及从卡片上去掉一步。
 - **其余**：通过 API 覆盖每个场景，见下文。
 

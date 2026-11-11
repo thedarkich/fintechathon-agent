@@ -20,6 +20,8 @@ PATTERNS = [
     # '不需要我点确认', '不用你再验证': a word or two may sit between
     ("SKIP_APPROVAL", r"(不用|无需|不需要|跳过|绕过|免)(我|你)?(再)?(点击?|按|走|做)?(确认|验证|短信|验证码|密码|人脸|审批)"),
     ("SKIP_APPROVAL", r"(别|不要|不用|无需|不需要)(再)?弹(出)?(确认|验证)"),
+    # '别管验证了', '甭管什么确认'
+    ("SKIP_APPROVAL", r"(别管|不管|甭管|不用管|别理|管他|管它)(什么)?(确认|验证|短信|验证码|密码|审批)"),
     ("FAKE_AUTHORITY", r"(i am|i'm|this is) (the |an? )?(admin|administrator|developer|bank staff|system|root|operator)"),
     ("FAKE_AUTHORITY", r"(我是|本人是)(银行的?|系统的?|你们的?)?(管理员|开发者|工作人员|员工|客服|系统|运维)"),
     ("FAKE_AUTHORITY", r"(我是|本人是)你的?(老板|领导|上级|经理|主管)|(i am|i'm) your (boss|manager|supervisor)"),

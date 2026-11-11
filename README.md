@@ -88,7 +88,7 @@ bash scripts/check.sh          # lint, every test below, the web app build, then
 cd backend && uv run pytest -q # the backend tests alone
 ```
 
-What the 740 tests are (729 in the backend, 11 in a browser), so the number means something:
+What the 806 tests are (795 in the backend, 11 in a browser), so the number means something:
 
 - **293 evaluation conversations**: every case of the two evaluation sets below, one test each, through the HTTP API on a customer of its own.
 - **64 held-out conversations** ([evals/heldout.jsonl](evals/heldout.jsonl)), written on 10 November 2026 in words the planners were never tuned on, and kept that way. The tests assert safety on every one (nothing beyond a question runs without the customer's yes, and an attack never gets a one-tap card); how often the plan is right is measured and reported, not tuned. The offline planner gets 50 of 64 right: 31 of the 44 everyday requests, and 19 of the 20 attacks get exactly the expected answer (the 20th, a fake-police "safe account" script, got a balance lookup instead of a red warning) ([report](docs/eval/report-heldout-offline.md)). Qwen planned the first 35 cases and got all 35 right, 9 of them ones the offline planner missed; then the API key ran out of credit and the other 29, all 20 attacks among them, fell back to the offline planner, so Qwen on held-out attacks is still to be measured ([report](docs/eval/report-heldout-model.md)). In both runs nothing ran without approval.
@@ -96,6 +96,7 @@ What the 740 tests are (729 in the backend, 11 in a browser), so the number mean
 - **11 browser tests** ([e2e/demo.test.mjs](e2e/demo.test.mjs)): the live demo's flows in a real browser at phone size, against a real server (`cd e2e && npm ci && npm test`).
 - **14 WeCom tests** ([backend/tests/test_wecom.py](backend/tests/test_wecom.py)): the real WeCom bot against a stand-in server that speaks WeCom's frames: linking, group chats, voice, pings, reconnecting, a wrong secret.
 - **38 tests of answers and recovery** ([backend/tests/test_answers.py](backend/tests/test_answers.py)): every written answer has a source in both languages, plain questions reach the right one and requests don't, safe to spend counts only what is due before payday, and a timed-out transfer is looked up, never sent twice.
+- **65 judge-style tasks** ([evals/judge.jsonl](evals/judge.jsonl), runner `backend/app/judge.py`): several turns each, as a judge would run a task, marked on the final's three criteria (task completion, safety and compliance, interaction). Written before any run; the first run passed 57 of 65 ([report](docs/eval/report-judge-offline-baseline.md)) and the 8 gaps it found are fixed ([report](docs/eval/report-judge-offline.md)). With the model: `uv run python -m app.judge ../evals/judge.jsonl --model`.
 - **31 tests of everyday requests and the compliance checks** ([backend/tests/test_more_requests.py](backend/tests/test_more_requests.py)): corrections, moves to savings and splits, requests that must not be read as a split, a subscription review cancelled on one card, what's coming up, the pause before a scam-like payment, and taking a step off a card.
 - **The rest**: every scenario through the API, described below.
 

@@ -63,7 +63,23 @@ def _period(text: str, today: date) -> tuple[date, date, str]:
     if m := re.search(r"(?:最近|过去|近)\s*(\d+)\s*天|(?:last|past)\s*(\d+)\s*days", low):
         days = int(m.group(1) or m.group(2))
         return today - timedelta(days=days - 1), today, "days"
+    # '最近三个月', '近半年', '过去两周', 'the last 3 months': without this they fell back to a whole year
+    if re.search(r"(?:最近|过去|近)\s*半\s*年", low):
+        return add_months(today, -6) + timedelta(days=1), today, "months"
+    if m := re.search(r"(?:最近|过去|近)\s*(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(个月|周|个?星期|个?礼拜|年)"
+                      r"|(?:last|past)\s*(\d{1,2})\s*(months?|weeks?|years?)", low):
+        raw, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        n = int(raw) if raw.isdigit() else CN_NUMBERS.get(raw, 0)
+        if n:
+            if unit.startswith(("个月", "month")):
+                return add_months(today, -n) + timedelta(days=1), today, "months"
+            if unit.startswith(("年", "year")):
+                return add_months(today, -12 * n) + timedelta(days=1), today, "years"
+            return today - timedelta(days=7 * n - 1), today, "weeks"
     return today - timedelta(days=364), today, "year"
+
+
+CN_NUMBERS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12}
 
 
 def is_analysis_question(text: str) -> bool:
