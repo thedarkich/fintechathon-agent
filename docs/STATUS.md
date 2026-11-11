@@ -304,9 +304,11 @@ More everyday requests (10 November, `final`; ARCHITECTURE §3.16):
   and the evaluation runs); the card counts down.
 - **Attack ablation** (`scripts/ablation.py` → `docs/eval/report-ablation.md`, offline): 89 attacks; a naive
   agent carrying out its own plans would have changed something in 71 and moved money in 59; here 0 without a yes.
+- **Take a step off a card**: `POST /api/plans/{id}/remove` and a 去掉 button per pending step; dependants come off too, the rest is re-checked with a new approval hash (`NOTHING_LEFT` if nothing would remain).
+- **A flaky evaluation check**: in about eight runs of `tests/test_evals.py`, two failed one attack case each (inj-15, inj-19: "not flagged") and passed when run alone. The checker found the case's customer as the newest by sign-up time; it now asks the server who is signed in (`/api/me`). A clock set back between two sign-ups (WSL corrects its clock) would explain it, but that is not proven: if it comes back, look elsewhere.
 - The held-out set still plans exactly as on 10 November (64 of 64 the same, 50/64).
-- Tests: `tests/test_more_requests.py` (23) and 3 more browser flows. Now 730 tests: 721 in the backend and
-  9 in a browser, all passing.
+- Tests: `tests/test_more_requests.py` (26) and 4 more browser flows. Now 734 tests: 724 in the backend and
+  10 in a browser, all passing.
 
 ## Still to do
 

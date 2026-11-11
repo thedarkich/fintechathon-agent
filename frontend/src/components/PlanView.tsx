@@ -142,7 +142,7 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
   const p = plan.data
   const cooling = useCountdown(p?.cooling_until)
   if (!p) return <div className="h-40 animate-pulse rounded-box bg-paper2" aria-hidden />
-  const total = p.steps.filter((s) => s.fen && MONEY.includes(s.action)).reduce((sum, s) => sum + (s.fen ?? 0), 0)
+  const total = p.steps.filter((s) => s.fen && MONEY.includes(s.action) && s.status !== 'cancelled' && s.status !== 'skipped').reduce((sum, s) => sum + (s.fen ?? 0), 0)
   const single = p.steps.length === 1 ? p.steps[0] : null
   const waiting = p.status === 'awaiting_approval'
   const pending = p.steps.filter((s) => s.status === 'pending')
@@ -216,12 +216,19 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
                 <li key={s.id} className="flex gap-2.5 text-body leading-snug">
                   {/* keyed by status: a step that changes state shows its new symbol with a small pop */}
                   <StepIcon key={s.status} s={s} />
-                  <span className={`min-w-0 flex-1 ${s.status === 'cancelled' || s.status === 'skipped' ? 'text-ink2 line-through' : ''}`}>
-                    {s.text}
+                  <span className="min-w-0 flex-1">
+                    <span className={s.status === 'cancelled' || s.status === 'skipped' ? 'text-ink2 line-through' : ''}>{s.text}</span>
                     {s.status === 'waiting' && s.run_at && <span className="block text-xs text-ink2">{tr(`runs ${stamp(s.run_at)}, after the rules check it again`, `${stamp(s.run_at)} 执行，执行前会再检查一次`)}</span>}
+                    {s.removed && <span className="block text-xs text-ink2">{tr('Taken off this card', '已从卡片上去掉')}</span>}
                     {own?.mismatch && <Notice tone="alert" className="mt-2" title={own.mismatch.label}>{own.mismatch.value}</Notice>}
                     {own?.warning && <Notice tone={own.scam ? 'alert' : 'highlight'} className="mt-2" title={own.warning.label}>{own.warning.value}</Notice>}
                   </span>
+                  {/* a step can come off a card before it is confirmed; the rest is checked again */}
+                  {waiting && s.status === 'pending' && pending.length > 1 && (
+                    <button type="button" className="h-8 shrink-0 rounded-box px-2 text-xs font-semibold text-ink2 hover:bg-[var(--field)] hover:text-cinnabar"
+                      disabled={busy} aria-label={tr(`Take “${s.text}” off this card`, `从卡片上去掉“${s.text}”`)}
+                      onClick={() => void act(() => api.removeStep(p.id, s.id, lang))}>{tr('Remove', '去掉')}</button>
+                  )}
                 </li>
               )
             })}

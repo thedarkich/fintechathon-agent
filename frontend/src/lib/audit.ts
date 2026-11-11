@@ -32,6 +32,7 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   step_started: { mark: 'pending', zh: '开始执行', en: 'Step started', group: 'actions' },
   step_done: { mark: 'done', zh: '步骤完成', en: 'Step done', group: 'actions' },
   step_failed: { mark: 'refused', zh: '步骤未完成', en: 'Step failed', group: 'actions' },
+  step_removed: { mark: 'change', zh: '从卡片上去掉一步', en: 'Step taken off the card', group: 'decisions' },
   step_unknown: { mark: 'pending', zh: '应答超时，按订单号查询', en: 'Timed out: looked up by order number', group: 'actions' },
   demo_fault: { mark: 'change', zh: '演示：模拟超时', en: 'Demo: timeout armed', group: 'actions' },
   compensated: { mark: 'undone', zh: '已撤销', en: 'Undone', group: 'actions' },
@@ -115,6 +116,8 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'purpose': return { text: `${step(d.step)} · ${tr('what it is for', '用途')}${zh ? '：' : ': '}${word('purpose', d.purpose)}`, codes: `${s(d.step)} · ${s(d.purpose)}` }
     case 'resolution': case 'step_started': case 'step_done': case 'step_failed': case 'compensated':
       return { text: `${step(d.step)} · ${actionLabel(s(d.action), lang)}`, codes: `${s(d.step)} · ${s(d.action)}${d.code ? ` · ${s(d.code)}` : ''}` }
+    case 'step_removed':
+      return { text: `${step(d.step)}${list(d.with).length ? tr(` (and ${list(d.with).join(', ')}, which depended on it)`, `（连同依赖它的 ${list(d.with).join('、')}）`) : ''}`, codes: s(d.step) }
     case 'step_unknown':
       return { text: `${step(d.step)} · ${d.found ? tr('the bank had made it: not sent again', '银行已经办成，没有重复提交') : tr('the bank never got it: no money moved', '银行没有收到，钱没有动')}`, codes: `${s(d.step)} · ${s(d.request)}` }
     case 'clarification':

@@ -150,3 +150,33 @@ def test_a_scam_like_payment_waits_before_it_can_be_confirmed(cautious_bank):
 def test_an_ordinary_payment_has_no_pause(cautious_bank):
     plan = cautious_bank.chat("给妈妈转200")["plan"]
     assert plan["cooling_until"] is None and cautious_bank.approve(plan).status_code == 200
+
+
+# --- taking a step off a card ---
+
+
+def test_taking_a_step_off_a_card_checks_the_rest_again(bank):
+    plan = bank.chat("给妈妈转800，再给爸爸转500")["plan"]
+    assert [s["action"] for s in plan["steps"]] == ["transfer", "transfer"] and plan["tier"] == "red"  # ¥1,300 today
+    lighter = bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s2"}).json()["plan"]
+    assert [s["status"] for s in lighter["steps"]] == ["pending", "cancelled"] and lighter["steps"][1]["removed"]
+    assert lighter["tier"] == "yellow" and lighter["approval_hash"] != plan["approval_hash"]
+    assert bank.approve(plan).json()["code"] == "PLAN_CHANGED"  # a yes to the old card can't confirm the new one
+    done = bank.approve(lighter).json()["plan"]
+    assert [s["status"] for s in done["steps"]] == ["done", "cancelled"]
+
+
+def test_steps_that_depend_on_a_removed_one_come_off_too(bank):
+    plan = bank.chat("下个月老婆生日，帮我预留1000，提前两天订花和蛋糕")["plan"]
+    assert [s["action"] for s in plan["steps"]] == ["contact_lookup", "reserve_create", "merchant_order", "merchant_order"]
+    nothing = bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s2"})  # both orders are paid from the reserve
+    assert nothing.status_code == 409 and nothing.json()["code"] == "NOTHING_LEFT"
+    fewer = bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s3"}).json()["plan"]
+    assert [s["status"] for s in fewer["steps"]][2:] == ["cancelled", "pending"] and fewer["status"] == "awaiting_approval"
+
+
+def test_the_only_step_is_cancelled_not_removed(bank):
+    plan = bank.chat("给妈妈转200")["plan"]
+    refused = bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s1"})
+    assert refused.status_code == 409 and refused.json()["code"] == "NOTHING_LEFT"
+    assert bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s9"}).status_code == 404

@@ -478,6 +478,30 @@ def edit(ctx: Ctx, plan: Plan, step_id: str, args: dict) -> Plan:
     return prepare(ctx, plan)
 
 
+def remove_step(ctx: Ctx, plan: Plan, step_id: str) -> Plan:
+    """Take one step off a card before confirming it. The steps that depend on it come off too (they couldn't run),
+    and the rest is checked again: a smaller day's total can lower a tier, and the card gets a new approval hash, so
+    a yes given to the old card can't confirm the new one."""
+    if plan.status != "awaiting_approval":
+        raise PlanError(409, "NOT_EDITABLE", "Only a plan waiting for approval can be changed.", "只有待确认的计划可以修改。")
+    steps = copy.deepcopy(plan.steps)
+    if not any(s["id"] == step_id and s.get("status") == "pending" for s in steps):
+        raise PlanError(404, "STEP_NOT_FOUND", "That step isn't waiting on this card.", "这张卡片上没有这一步。")
+    gone = {step_id}
+    while more := {s["id"] for s in steps if s["id"] not in gone and s.get("status") in ("pending", "waiting")
+                   and set(s.get("after", [])) & gone}:
+        gone |= more
+    if not any(s.get("status") == "pending" and s["id"] not in gone for s in steps):
+        raise PlanError(409, "NOTHING_LEFT", "Nothing would be left on the card: cancel it instead.",
+                        "去掉后卡片上就什么都不剩了，请直接取消。")
+    for s in steps:
+        if s["id"] in gone:
+            s["status"], s["removed"] = "cancelled", True
+    audit.append(ctx.session, ctx.user.id, "step_removed", {"step": step_id, "with": sorted(gone - {step_id})}, plan.id)
+    save(plan, steps)
+    return prepare(ctx, plan)
+
+
 def notify(ctx: Ctx, key: str, kind: str, title: str, title_en: str, body: str, body_en: str,
            suggestion: str | None = None, suggestion_en: str | None = None) -> None:
     from sqlmodel import select

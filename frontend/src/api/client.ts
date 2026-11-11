@@ -158,6 +158,7 @@ export const api = {
   plans: (lang: Lang, limit = 100) => request<{ items: PlanRow[] }>(`/api/plans?lang=${lang}&limit=${limit}`),
   approve: (id: string, approval_hash: string, lang: Lang) => post<PlanResult>(`/api/plans/${id}/approve`, { approval_hash, lang }),
   cancel: (id: string, rollback: boolean, lang: Lang) => post<PlanResult>(`/api/plans/${id}/cancel`, { rollback, lang }),
+  removeStep: (id: string, step_id: string, lang: Lang) => post<PlanResult>(`/api/plans/${id}/remove`, { step_id, lang }),
   edit: (id: string, step_id: string, args: Record<string, unknown>, lang: Lang) => post<PlanResult>(`/api/plans/${id}/edit`, { step_id, args, lang }),
   purpose: (id: string, step_id: string, purpose: string, lang: Lang) => post<PlanResult>(`/api/plans/${id}/purpose`, { step_id, purpose, lang }),
   answer: (id: string, value: unknown, lang: Lang) => post<PlanResult>(`/api/plans/${id}/answer`, { value, lang }),

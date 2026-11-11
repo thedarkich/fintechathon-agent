@@ -131,7 +131,7 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
         text = action.describe(ctx, resolved) if action and resolved is not None else s["action"]
         error = s.get("error")
         steps.append({
-            "id": s["id"], "action": s["action"], "status": s.get("status") or "new", "tier": s.get("tier"),
+            "id": s["id"], "action": s["action"], "status": s.get("status") or "new", "removed": bool(s.get("removed")), "tier": s.get("tier"),
             "rule": s.get("rule"), "rule_text": explain(s["rule"], ctx.lang) if s.get("rule") else None,
             "signals": [explain_signal(x, ctx.lang) for x in s.get("signals", [])],
             "signal_codes": s.get("signals", []),

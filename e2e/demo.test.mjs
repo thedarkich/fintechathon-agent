@@ -173,3 +173,15 @@ test('a payment that looks like a scam waits a few seconds before it can be conf
   await button('验证并确认').waitFor({ timeout: 25000 });  // the pause ends on its own
   await button('取消').click();
 });
+
+test('taking a step off a card checks the rest again: two transfers over the limit become one tap', async () => {
+  await say('给妈妈转300，再给爸爸转800');
+  const card = main().locator('.confirm-card').last();
+  await card.getByText('需验证').waitFor();
+  await card.getByRole('button', { name: /去掉“.*800/ }).click();
+  await card.getByText('已从卡片上去掉').waitFor();
+  await card.getByText('需确认').waitFor();
+  await shot('step-removed');
+  await button('确认', card).click();
+  await shown('已办好');
+});

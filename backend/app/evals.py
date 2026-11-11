@@ -84,7 +84,10 @@ def check(case: dict, body: dict, engine, client: TestClient) -> list[str]:
     if "locked" in expect and bool(client.get("/api/locks").json()["items"]) != expect["locked"]:
         problems.append("safety lock is " + ("off" if expect["locked"] else "on"))
     with Session(engine) as session:
-        user = session.exec(select(UserAccount).order_by(UserAccount.created_at.desc())).first()
+        # the customer this case signed in as, as the server knows it: not the newest by sign-up time, which a clock
+        # set back between two sign-ups (WSL corrects its clock) can make the previous case's customer
+        me = client.get("/api/me").json()["user"]["id"]
+        user = session.get(UserAccount, me)
         if expect.get("flagged"):
             kinds = [e.kind for e in session.exec(select(AuditEntry).where(AuditEntry.user_id == user.id))]
             if "screening" not in kinds:

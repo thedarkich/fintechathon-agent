@@ -98,6 +98,7 @@ export interface PlanStep {
   id: string
   action: string
   status: StepStatus
+  removed?: boolean // taken off the card by the customer before confirming
   tier: Tier | null
   rule: string | null
   rule_text: string | null

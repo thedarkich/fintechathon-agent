@@ -59,6 +59,11 @@ class EditIn(BaseModel):
     lang: Literal["zh", "en"] = "zh"
 
 
+class RemoveIn(BaseModel):
+    step_id: str = Field(pattern=r"^s\d{1,2}$")
+    lang: Literal["zh", "en"] = "zh"
+
+
 class PurposeIn(BaseModel):
     step_id: str = Field(pattern=r"^s\d{1,2}$")
     purpose: str = Field(max_length=20)
@@ -306,6 +311,19 @@ async def purpose(request: Request, plan_id: str, body: PurposeIn, user_id: str 
         ctx = context(session, user, plan, body.lang)
         try:
             plan = executor.set_purpose(ctx, plan, body.step_id, body.purpose)
+        except PlanError as exc:
+            raise plan_error(exc) from None
+        return respond(session, ctx, plan, on_card=True)
+
+
+@router.post("/plans/{plan_id}/remove")
+async def remove_step(request: Request, plan_id: str, body: RemoveIn, user_id: str = Depends(require_user)):
+    """Take one step off a card waiting for approval; the rest is checked again and shown as a new card."""
+    with Session(runtime(request).engine) as session:
+        user, plan = load(session, user_id, plan_id)
+        ctx = context(session, user, plan, body.lang)
+        try:
+            plan = executor.remove_step(ctx, plan, body.step_id)
         except PlanError as exc:
             raise plan_error(exc) from None
         return respond(session, ctx, plan, on_card=True)
