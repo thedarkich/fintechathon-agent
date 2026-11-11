@@ -366,6 +366,18 @@ minute by `scripts/pacing.py`; 371 calls in about 90 minutes, no provider errors
   AA with no amount asked for the total; 「预留500买礼物」 left out the gift order; 「去年一共花了多少」 got the yearly
   report rather than the spending total (defensible).
 
+Fixes from the model runs, and what a yes covers (11 November, ARCHITECTURE §3.19). The 9 model failures:
+8 fixed (prompt rules, a code-written refusal for the bank's transfer limits, model analysis code falling back to the
+bank's template, rows with their own unit, an AA named by the meal), 1 accepted (wlt-22: the bank asking how long the
+money is free is right; the case now accepts it). Re-run with Qwen: the 3 judge cases pass, 5 of 6 intent cases pass
+and the sixth is wlt-22. From Alipay AI付, JD A2P2, WeChat's AI card, Google AP2, Visa and Mastercard (trade press): the
+card states what a yes covers, and the customer can cap what 小狐 pays a day or limit it to payees saved a day. Not
+taken: paying without a confirmation (Alipay's ¥200 rule, A2P2's L4). The three-ministry 《智能体规范应用与创新发展
+实施意见》 (国家网信办、国家发展改革委、工业和信息化部, May 2026) is reported to separate the user's own decisions,
+decisions the user authorized and the agent's own; the official reports I could read (新华网, 光明日报) don't quote that
+clause, so check the official text before it goes on a slide. Now 887 tests: 876 in the backend and 11
+in a browser, all passing.
+
 ## Still to do
 
 1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel

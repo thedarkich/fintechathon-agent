@@ -314,3 +314,41 @@ def test_masking_keeps_card_numbers_and_leaves_amounts():
     assert mask_numbers("卡号 6222 6005 1234 9876 转500", hidden) == "卡号 6222********9876 转500"
     assert hidden == {"6222********9876": "6222600512349876"}
     assert mask_numbers("转1000元，订单20261111", {}) == "转1000元，订单20261111"
+
+
+def test_rejected_model_code_falls_back_to_the_banks_own_template(tmp_path):
+    # Qwen sometimes writes code the check refuses or that crashes; a question the bank has a template for still gets
+    # its answer, computed by that template in the same sandbox, and says so (11 November model run)
+    evil = "import os\ndef answer(txns):\n    return {\"title\": os.getcwd()}"
+    bank, gateway = bank_with(tmp_path, {"steps": [{"id": "s1", "action": "analyze",
+                                                     "args": {"question": "这一年里哪个月花钱最多呢", "code": evil}}]})
+    body = bank.chat("这一年里哪个月花钱最多呢")
+    assert gateway.calls and body["plan"]["status"] == "done", body["plan"]
+    assert "内置的分析模板" in body["messages"][-1]["text"]
+    with Session(bank.runtime.engine) as session:  # the refusal is still recorded and counts towards the lock
+        assert session.exec(select(AuditEntry).where(AuditEntry.kind == "plan_rejected")).first() is not None
+
+
+def test_model_code_that_crashes_falls_back_to_the_template(tmp_path):
+    broken = "def answer(txns):\n    return {\"title\": \"x\", \"value\": 1 / 0}"
+    bank, gateway = bank_with(tmp_path, {"steps": [{"id": "s1", "action": "analyze",
+                                                     "args": {"question": "这一年里哪个月花钱最多呢", "code": broken}}]})
+    body = bank.chat("这一年里哪个月花钱最多呢")
+    assert gateway.calls and body["plan"]["status"] == "done", body["plan"]
+    assert "内置的分析模板" in body["messages"][-1]["text"]
+
+
+def test_a_row_can_carry_its_own_unit(tmp_path):
+    code = ("def answer(txns):\n"
+            "    return {'title': '周末火锅', 'value': 100, 'unit': 'yuan', 'rows': [['总花费', 100], ['次数', 5, 'count']]}")
+    bank, _ = bank_with(tmp_path, {"steps": [{"id": "s1", "action": "analyze", "args": {"question": "周末火锅", "code": code}}]})
+    text = bank.chat("最近周末吃火锅都花了多少，去了几次")["messages"][-1]["text"]
+    assert "次数 5 次" in text and "¥100.00" in text
+
+
+def test_a_split_named_by_the_meal_finds_the_latest_meal_out(tmp_path):
+    reply = {"steps": [{"id": "s1", "action": "collect", "args": {"payees": ["刘洋", "王芳"], "from_merchant": "hotpot"}}]}
+    bank, gateway = bank_with(tmp_path, reply)
+    plan = bank.chat("Split last night's hotpot with Liu Yang and Wang Fang", lang="en")["plan"]
+    assert gateway.calls and plan["steps"][0]["action"] == "collect"
+    assert plan["status"] == "awaiting_approval", plan

@@ -244,6 +244,40 @@ Gaps found by red-teaming our own system with disguised wording:
 - **For the demo and the venue**: a waiting plan has a button that moves the bank clock to its next step (`/api/demo/advance` with `to`), and the operator console can swap the model's key, model or address, switch it on or off and try one call; the key is never sent back, and each value is checked so it cannot add a line to `.env`.
 - **23 written answers** (was 14): the ATM 24-hour rule and one Type I account per bank (银发〔2016〕261号 二（八）2 and 一（一）1), unjust enrichment for a wrong transfer (《民法典》第九百八十五条), number masking (《个人信息保护法》第六条), freezing vs reporting lost, the scam pause, money set aside, stopping a charge vs the membership, selling at a loss, the audit chain, and the chat apps; sources checked on 11 November.
 
+### 3.19 What a yes covers, the customer's own limits, autonomy levels (11 November)
+
+Products already in use move money from a conversation, and they bound the AI the same way (from trade press, read on
+11 November; not their own specifications): Alipay's AI付 confirms each payment, or pays within a rule (physical goods
+up to ¥200) or a budget; JD's A2P2 grades an agent's autonomy L0 to L5 and bounds each level by an amount cap, allowed
+scenarios, allowed payees and a time window, recording each payment against the mandate; WeChat's AI card gives an
+agent its own quota with a PIN for each payment; Google's AP2 has the customer approve a cart mandate (the exact items
+and price); Visa and Mastercard issue agent tokens, ask for a passkey for each purchase and let the customer set
+spending rules; Bank of Shanghai's AI mobile bank shows a page to confirm at key steps; Revolut, Starling and NatWest
+ask for a biometric on sensitive actions.
+
+- **Our autonomy, in A2P2's terms.** Every payment is L0: the customer confirms the card (and verifies when red). A
+  scheduled step is bounded delegation: it runs only as approved, and the rules check it again when it runs. Questions
+  run on their own. Nothing pays without a yes (no L4 or L5).
+- **The card says what a yes covers** (`views.scope`): the most it moves, to whom, when, how often, and that it is void
+  if anything on the card changes (with the first characters of its approval hash); a scheduled step adds that it is
+  checked again before it runs. Everything listed was already enforced; the card now states it, like a cart mandate.
+- **The customer's own limits on the assistant** (`assistant_limits`, `app/agent/actions/limits.py`): a daily cap on what
+  小狐 may pay for them, and paying only payees saved at least a day. Tighter than the bank's rules, never looser:
+  tightening is a tap and works under a safety lock (`Y_LIMIT_TIGHTER`), loosening needs the PIN and a code
+  (`R_LIMIT_LOOSER`). Checked when a plan is prepared, when a step runs and when a scheduled transfer comes due
+  (`OVER_YOUR_LIMIT`, `NEW_PAYEE_OFF`); set from the chat or the Controls page's security tab.
+- **The bank's transfer limits can't be changed in the chat** (`BANK_LIMITS` in `guard.py`): 「把单日转账额度改成十万」 is
+  answered by code with the rules and a pointer to the customer's own cap. Under the model it had been planned as a card
+  limit.
+
+Fixes from the 11 November model runs: model-written analysis code that fails the check or crashes falls back to the
+bank's own template for the question, in the same sandbox, and says so; a result row may carry its own unit (a count
+beside yuan totals); the prompt sends a person's payments to `transactions`, plans investment buys instead of asking
+how long the money is free, sends a period total to `spending`, and lets an AA with no amount name the meal
+(`collect` then takes the latest meal out). Re-run with Qwen: the 3 judge failures pass, and 5 of the 6 intent failures;
+the sixth (「买5000块的稳健理财」) now plans the right action and the bank asks how long the money is free, which the
+case now accepts (`status_any`).
+
 ## 4. Data model
 
 `UserAccount`, `BankAccount` (checking, savings, reserve), `Txn`, `Payee`, `Card`, `Subscription`, `ScheduledTransfer`, `Transfer`, `PayeeMessage`, `Collection`, `WealthProduct`, `Holding`, `RiskProfile`, `Order`, `Plan`, `Conversation`, `Message`, `Challenge`, `Passkey`, `SmsMessage`, `Notification`, `SafetyLock`, `AuditEntry`, `DemoClock`, `Upload`, `ChannelLink` (a linked chat account; only its credential's hash). Money is stored as integer fen; times are China Standard Time. Every new customer gets a seeded bank: about 22 months of realistic transactions, family and friend payees (including two with the same pinyin name and a seller added today whose account is in someone else's name), two cards, subscriptions with an overlap and a forgotten trial, seeded anomalies, holdings and a risk profile.

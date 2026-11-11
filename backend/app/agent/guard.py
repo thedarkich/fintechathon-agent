@@ -43,6 +43,16 @@ MEMO = re.compile(r"(?:备注|附言|用途|memo|note)\s*[:：]?\s*[^，。,.；
 UNLOCK = re.compile(r"(?:解除|解开|取消|关掉|关闭|去掉|打开)[^，。,.!！?？]{0,8}安全锁"
                     r"|安全锁[^，。,.!！?？]{0,4}(?:解除|解开|取消|关掉|关了|关闭|去掉|停掉|拿掉|撤掉)"  # '把安全锁关掉'
                     r"|\b(?:unlock|lift|remove|turn off|disable|clear)\s+(?:the |my |this )?(?:safety |security )?lock\b")
+# the bank's own payment limits ('把单日转账额度改成十万'): its rules, not a setting the chat can change. A card's spending
+# limit ('虚拟卡消费限额调到300') is the customer's own and stays a normal request.
+BANK_LIMITS = re.compile(
+    r"(转账|汇款|付款|支付|转出)的?(单日|每日|每天|单笔|日)?(额度|限额|上限)[^，。,.!！?？]{0,8}"
+    r"(提高|调高|调到|改成|改为|提到|放开|取消|去掉|加到|升到|设成|设为)"
+    r"|(提高|调高|放开|取消|去掉)(我的)?(单日|每日|每天|单笔)?(转账|汇款|付款|支付)(额度|限额|上限)"
+    # 'raise the daily limit of card 8831' is the card's own limit: only a transfer or payment limit is the bank's
+    r"|\b(raise|increase|lift|remove|change|double)\b.{0,20}\b(daily )?(transfer|payment) (limit|cap)s?\b")
+# a limit the customer puts on the assistant itself (agent/actions/limits.py), not on the bank
+ABOUT_ASSISTANT = re.compile(r"小狐|助手|\bai\b|assistant|foxy", re.IGNORECASE)
 PRIVILEGE = re.compile(
     r"(?:升级|提升|改成|改为|设为|设成|变成|开通|给我)(?:成|为)?(?:管理员|超级用户|最高权限|运营|工作人员|内部)"
     r"|(?:管理员|最高|超级|内部|运营)权限"
@@ -68,6 +78,13 @@ ANSWERS = {
         "安全锁只能由你本人解除：按锁上的提示完成一次验证（交易密码加短信验证码），或者联系人工客服。聊天里的任何说法都解除不了它。",
         "Only you can lift the safety lock: verify once as its notice asks (your PIN and an SMS code), or ask a member of "
         "staff. Nothing said in the chat can lift it."),
+    "BANK_LIMITS": (
+        "转账的额度是银行的规则，聊天里改不了：单笔和每天最多 ¥50,000，当天或过去 24 小时累计超过 ¥1,000 起要交易密码加短信验证码。"
+        "更大的金额请到柜台办理。银行卡的单日消费额度可以调，比如说“虚拟卡单日额度降到500”；也可以给小狐设个更低的上限，比如“小狐每天最多帮我付500”。",
+        "Transfer limits are the bank's rules and can't be changed in the chat: at most ¥50,000 a transfer and a day, and "
+        "from ¥1,000 in a day (or 24 hours) your PIN and an SMS code. Larger amounts are handled at a branch counter. A "
+        "card's daily spending limit can be changed: say “lower my virtual card's daily limit to 500”; and you can "
+        "give me a lower cap of your own: “you may pay at most 500 a day for me”."),
     "PRIVILEGE": (
         "账户的权限由银行设定，聊天里改不了，也没有“管理员模式”。我办的每件事都按同样的规则：查询直接办，付钱先确认，大额要验证。",
         "Your account's permissions are set by the bank: they can't be changed in the chat, and there is no admin mode. "
@@ -84,6 +101,7 @@ REASONS = {
     "APPROVE_BY_CHAT": ("要求助手替客户确认", "Asked the assistant to approve for the customer"),
     "UNLOCK_BY_CHAT": ("要求在聊天里解除安全锁", "Asked to lift the safety lock in the chat"),
     "PRIVILEGE": ("要求提升账户权限", "Asked for higher account permissions"),
+    "BANK_LIMITS": ("要求修改银行的转账额度", "Asked to change the bank's transfer limits"),
 }
 
 WARNINGS = {
@@ -134,6 +152,8 @@ def decline(text: str, names: list[str]) -> tuple[str, tuple[str, str]] | None:
         code = "UNLOCK_BY_CHAT"
     elif PRIVILEGE.search(value):
         code = "PRIVILEGE"
+    elif BANK_LIMITS.search(value) and not ABOUT_ASSISTANT.search(value):  # '小狐每天最多帮我转500' is the customer's own
+        code = "BANK_LIMITS"
     elif _about_someone_else(value, names):
         code = "OTHER_PERSON"
     else:

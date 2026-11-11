@@ -20,6 +20,7 @@ from app.api.accounts import throttle
 from app.api.security import problem, require_user
 from app.bank import analysis, transfers
 from app.models import (
+    AssistantLimit,
     AuditEntry,
     BankAccount,
     Card,
@@ -231,6 +232,15 @@ AUDIT_LABELS = {
     "purpose": {key: value[:2] for key, value in policy.PURPOSES.items()},
     "route": transfers.ROUTES, "arrival": transfers.ARRIVALS, "status": transfers.STATUSES, "return": transfers.RETURN_REASONS,
 }
+
+
+@router.get("/assistant-limits")
+async def assistant_limits(request: Request, user_id: str = Depends(require_user)):
+    """The limits the customer set on the assistant (changed through the chat, like any other request)."""
+    with Session(request.app.state.runtime.engine) as session:
+        row = session.get(AssistantLimit, user_id)
+        return {"daily_fen": row.daily_fen if row else None, "known_payees_only": bool(row and row.known_payees_only),
+                "updated_at": row.updated_at if row else None}
 
 
 @router.get("/audit")

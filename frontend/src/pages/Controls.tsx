@@ -50,6 +50,7 @@ function CardsPage() {
         {tab === 'security' && <div className="grid items-start gap-8 lg:grid-cols-2">
           <LockPanel />
           <PasskeyPanel setStatus={setStatus} />
+          <AssistantLimitsPanel />
         </div>}
       </>}
 
@@ -124,6 +125,47 @@ function CardTile({ card: c, ask, busy }: { card: BankCard; ask: (t: string) => 
         </div>
       </>}
     </div>
+  )
+}
+
+/** What Foxy may pay for the customer, by the customer's own limits, on top of the bank's rules. A change is a request
+ * through the chat like any other: tightening is a tap, loosening needs the PIN and a code. */
+function AssistantLimitsPanel() {
+  const { tr } = useLang()
+  const { send, pending } = useChat()
+  const limits = useQuery({ queryKey: ['assistant-limits'], queryFn: api.assistantLimits })
+  const [amount, setAmount] = useState('')
+  const l = limits.data
+  const cap = Number(amount)
+  return (
+    <Section title={tr('What Foxy may pay', '小狐的付款权限')}>
+      <div className="card space-y-3 p-4 text-sm" data-testid="assistant-limits">
+        <p className="text-ink2">{tr('Your own limits on what I may pay for you, on top of the bank’s rules. Tightening takes a tap; loosening needs your PIN and a code.', '你给小狐设的限制，在银行规则之上再加一层。收紧点一下确认即可；放宽要交易密码和验证码。')}</p>
+        {l && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-ink2">{tr('Most a day', '每天最多')}</dt>
+            <dd className="font-semibold">{l.daily_fen === null ? tr('No cap of yours (the bank’s rules only)', '未设（只按银行规则）') : yuan(l.daily_fen)}</dd>
+            <dt className="text-ink2">{tr('New payees', '新收款人')}</dt>
+            <dd className="font-semibold">{l.known_payees_only ? tr('Only payees saved at least a day', '只付给保存满一天的收款人') : tr('Allowed, by the bank’s rules', '允许（按银行规则）')}</dd>
+          </dl>
+        )}
+        <form className="flex flex-wrap gap-2" onSubmit={(e) => {
+          e.preventDefault()
+          if (cap > 0) void send(tr(`You may pay at most ${cap} a day for me`, `小狐每天最多帮我付${cap}`))
+        }}>
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                 placeholder={tr('Daily cap, ¥', '每日上限（元）')} aria-label={tr('Daily cap in yuan', '每日上限（元）')} className="field w-40" />
+          <button className="btn btn-line" disabled={!!pending || !(cap > 0)}>{tr('Set the cap', '设上限')}</button>
+          {l?.daily_fen !== null && l?.daily_fen !== undefined && (
+            <button type="button" className="btn btn-line" disabled={!!pending} onClick={() => void send(tr('Remove the assistant’s daily cap', '取消小狐的每日上限'))}>{tr('Remove my cap', '取消上限')}</button>
+          )}
+        </form>
+        <button type="button" className="btn btn-line" disabled={!!pending || !l}
+                onClick={() => void send(l?.known_payees_only ? tr('Let the assistant pay new payees', '允许小狐给新收款人付款') : tr('Only pay payees I’ve saved', '只能给保存过的收款人转账'))}>
+          {l?.known_payees_only ? tr('Allow new payees again', '重新允许新收款人') : tr('Only payees I’ve saved', '只付给保存过的收款人')}
+        </button>
+      </div>
+    </Section>
   )
 }
 

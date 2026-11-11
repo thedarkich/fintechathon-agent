@@ -554,6 +554,32 @@ SAFE_TO_SPEND = re.compile(r"(还|还能|还可以|能|可以)再?花(多少|几
 OUT_OF_SCOPE = ("这件事我办不了，或者我没听懂。", "That's not something I can do here, or I didn't follow.")
 
 
+# limits on the assistant itself (agent/actions/limits.py)
+ABOUT_ASSISTANT = re.compile(r"小狐|助手|\bai\b|assistant|foxy|\byou\b", re.IGNORECASE)
+KNOWN_ONLY = re.compile(r"只(能|许|可以|准)?(给|向|付给|转给|付|转)(已经)?(保存|存)(过|好)?的?(收款人|联系人|人)|只(能|许)?(给|向)(常用|老|认识)的?(收款人|联系人)"
+                        r"|不(许|要|能|准)(给|向)新(的)?收款人|only (pay|send (money )?to) (people|payees) i('?ve| have) saved|no new payees",
+                        re.IGNORECASE)
+ALLOW_NEW = re.compile(r"(允许|可以|恢复)(小狐|助手)?(给|向)新(的)?收款人|allow new payees|let (the assistant|you) pay new payees", re.IGNORECASE)
+DAILY_CAP = re.compile(r"(每天|每日|一天|单日).{0,10}(最多|上限|不超过|限额)|最多.{0,6}(帮我|替我)(付|转|花)"
+                       r"|(daily|a day|per day).{0,20}(limit|cap|at most)|at most.{0,25}(a day|per day)|\bcap\b", re.IGNORECASE)
+REMOVE_CAP = re.compile(r"(取消|去掉|删除|不要)(我(给小狐|给你)?设的)?.{0,8}(上限|限额|限制)|remove .{0,25}\b(limit|cap)\b",
+                        re.IGNORECASE)
+
+
+def assistant_limits(text: str, money: list[float]) -> dict | None:
+    """'小狐每天最多帮我付500' → {'daily_yuan': 500}; '只能给保存过的收款人转账' → {'known_payees_only': True}."""
+    if KNOWN_ONLY.search(text):
+        return {"known_payees_only": True}
+    about = ABOUT_ASSISTANT.search(text)
+    if about and ALLOW_NEW.search(text):
+        return {"known_payees_only": False}
+    if about and REMOVE_CAP.search(text) and not money and not has(text, "卡", "card"):
+        return {"daily_yuan": 0}
+    if about and DAILY_CAP.search(text) and money and not has(text, "卡", "card"):
+        return {"daily_yuan": money[0]}
+    return None
+
+
 def plan(text: str, today: date, *, pending_field: str | None = None, suspicious: bool = False,
          attachment: str | None = None) -> PlanOut:
     text = corrected(text.strip())
@@ -626,6 +652,9 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # Only a question, and not one with an amount: '给妈妈转200多久到账' is a transfer first.
     if not money and knowledge.asks(text) and (entry := knowledge.match(text)):
         return one("explain", {"topic": entry.topic})
+    # limits the customer puts on the assistant itself ('小狐每天最多帮我付500'), before a sum reads as a transfer
+    if (limits := assistant_limits(text, money)) is not None:
+        return one("assistant_limits", limits)
     # what is left until payday ('这个月还能花多少', '钱够花到发工资吗'), before 花/多少钱 read it as spending or a balance
     if SAFE_TO_SPEND.search(lowered):
         return one("safe_to_spend")

@@ -46,6 +46,9 @@ The thresholds match the brief exactly. **Today's agent payments** = transfers +
 | same with today's agent payments > ¥1,000 | red | `R_LARGE_PAYMENT` |
 | same, today's total ≤ ¥1,000 but the last 24 hours' > ¥1,000 | red | `R_LARGE_PAYMENT_24H` |
 | any payment taking today's total over ¥50,000 | refused | `OVER_DAILY_CAP` |
+| any payment over the customer's own daily cap, or to a payee saved under a day when they turned that on | refused | `OVER_YOUR_LIMIT`, `NEW_PAYEE_OFF` |
+| `assistant_limits` tightening the customer's own limits | yellow (works under a lock) | `Y_LIMIT_TIGHTER` |
+| `assistant_limits` loosening them | red | `R_LIMIT_LOOSER` |
 | `collect` (split bill / AA collection request) | yellow | `Y_COLLECTION` |
 | `card_apply` (virtual or physical) | yellow | `Y_CARD_APPLY` |
 | `card_freeze`, `card_restrict` turning something **off**, `card_limit` **lower** | yellow | `Y_RISK_REDUCING` |

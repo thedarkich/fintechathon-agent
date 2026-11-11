@@ -195,6 +195,12 @@ def prepare(ctx: Ctx, plan: Plan) -> Plan:
             plan.status = "failed"
             save(plan, steps)
             return plan
+        if decision["own_limit"]:
+            fail_step(ctx, plan, step, decision["own_limit"], *policy.own_limit_text(ctx, decision["own_limit"],
+                                                                                     decision["day_total_fen"]))
+            plan.status = "failed"
+            save(plan, steps)
+            return plan
         if decision["blocked_by"]:
             fail_step(ctx, plan, step, "LOCKED", "安全锁已开启，该操作暂时不能执行。",
                       "A safety lock is on, so this step can't run right now.")
@@ -312,6 +318,11 @@ def execute(ctx: Ctx, plan: Plan) -> Plan:
             break
         if decision["over_cap"]:
             fail_step(ctx, plan, step, "OVER_DAILY_CAP", *policy.over_cap_text(decision["day_total_fen"]))
+            failure = step
+            break
+        if decision["own_limit"]:
+            fail_step(ctx, plan, step, decision["own_limit"], *policy.own_limit_text(ctx, decision["own_limit"],
+                                                                                     decision["day_total_fen"]))
             failure = step
             break
         if TIERS[decision["tier"]] > TIERS[step.get("approved_tier", "green")]:

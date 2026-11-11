@@ -26,6 +26,8 @@ from app.models import (
 )
 from app.money import to_fen, yuan
 
+# a split bill named by what was eaten rather than where ('昨晚的火锅'): the latest meal out is the one meant
+MEAL_WORDS = re.compile(r"火锅|烧烤|聚餐|吃饭|晚饭|午饭|晚餐|午餐|夜宵|宵夜|hot ?pot|dinner|lunch|meal|bbq|barbecue", re.IGNORECASE)
 SINGLE_TRANSFER_CAP = 5_000_000  # ¥50,000 per transfer in the demo bank
 
 
@@ -459,9 +461,12 @@ def collect_resolve(ctx: Ctx, args: CollectArgs) -> dict:
     elif args.total_yuan is not None:
         total = to_fen(args.total_yuan)
     elif args.from_merchant:
-        recent = [t for t in txns_between(ctx.session, ctx.user.id, ctx.today - timedelta(days=14),
-                                          ctx.today + timedelta(days=1))
-                  if t.amount_fen < 0 and t.status == "posted" and args.from_merchant.casefold() in t.counterparty.casefold()]
+        spent = [t for t in txns_between(ctx.session, ctx.user.id, ctx.today - timedelta(days=14), ctx.today + timedelta(days=1))
+                 if t.amount_fen < 0 and t.status == "posted"]
+        recent = [t for t in spent if args.from_merchant.casefold() in t.counterparty.casefold()]
+        if not recent and MEAL_WORDS.search(args.from_merchant):
+            # '昨晚的火锅', 'last night's dinner': what was eaten, not where; the latest meal out is the bill meant
+            recent = [t for t in spent if t.category == "dining"]
         if not recent:
             raise Refuse("TXN_NOT_FOUND", f"最近两周没有找到“{args.from_merchant}”的消费。",
                          f"No payment to “{args.from_merchant}” in the last two weeks.")

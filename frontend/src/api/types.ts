@@ -135,6 +135,7 @@ export interface Plan {
   approval_hash: string | null
   cooling_until?: string | null // a scam-like payment can be confirmed only after this
   checks?: { code: string; ok: boolean; zh: string; en: string }[] // 合规检查 run by the bank's rules
+  scope?: { label: string; value: string }[] | null // what a yes to this card authorises: amount, who, when, how often
   ask: { field: string; zh: string; en: string; options: any[] } | null // eslint-disable-line @typescript-eslint/no-explicit-any
   steps: PlanStep[]
   created_at: string

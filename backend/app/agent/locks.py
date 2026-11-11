@@ -84,8 +84,8 @@ def active(session: Session, user_id: str) -> list[SafetyLock]:
 # Protecting the money never waits for an unlock: freezing a card, turning a card switch off, lowering a limit and
 # reporting a card lost stay open while the assistant or payments are locked. A failed-verification lock still stops
 # red steps (reporting a card lost needs the PIN and a code, and those are what failed); freezing is yellow.
-STOP_LOSS_RULES = {"Y_RISK_REDUCING", "R_CARD_LOSS"}
-STOP_LOSS_ACTIONS = {"card_freeze", "card_report_lost", "card_restrict", "card_limit"}
+STOP_LOSS_RULES = {"Y_RISK_REDUCING", "R_CARD_LOSS", "Y_LIMIT_TIGHTER"}
+STOP_LOSS_ACTIONS = {"card_freeze", "card_report_lost", "card_restrict", "card_limit", "assistant_limits"}
 
 
 def blocks(locks: list[SafetyLock], *, tier: str, payment: bool, stop_loss: bool = False) -> SafetyLock | None:

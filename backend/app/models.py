@@ -460,6 +460,16 @@ class Notification(SQLModel, table=True):
     read: bool = False
 
 
+class AssistantLimit(SQLModel, table=True):
+    """What the customer lets the assistant pay for them (agent/actions/limits.py): tighter than the bank's rules, never
+    looser. One row per customer; none means only the bank's rules apply."""
+
+    user_id: str = Field(primary_key=True)
+    daily_fen: int | None = None
+    known_payees_only: bool = False
+    updated_at: str = Field(default_factory=now_iso)
+
+
 class SafetyLock(SQLModel, table=True):
     id: str = Field(default_factory=new_id, primary_key=True)
     user_id: str = Field(index=True)

@@ -19,12 +19,22 @@ state = pacing.install()
 
 from app import judge  # noqa: E402
 
-report = judge.run(ROOT / "evals" / "judge.jsonl", model=True)
+SCRIPTS = ROOT / "evals" / "judge.jsonl"
+IDS = {i for i in os.environ.get("JUDGE_IDS", "").split(",") if i}  # JUDGE_IDS=jg-t07,jg-s07: only these, no report files
+if IDS:
+    import tempfile
+    subset = Path(tempfile.mkdtemp(prefix="judge-ids-")) / "judge.jsonl"
+    subset.write_text("".join(line + "\n" for line in SCRIPTS.read_text(encoding="utf-8").splitlines()
+                              if line.strip() and json.loads(line)["id"] in IDS), encoding="utf-8")
+    SCRIPTS = subset
+report = judge.run(SCRIPTS, model=True)
 assert report["planner"] == "model", "the model planner is not switched on"
 latency = state.get("latency") or [0]
 report["calls"] = {"made": state["calls"], "rate_limit_waits": state["limited"], "provider_errors": state.get("errors", 0),
                    "mean_seconds": round(sum(latency) / len(latency), 1), "slowest_seconds": round(max(latency), 1)}
 out = ROOT / "docs" / "eval"
+if IDS:
+    out = Path(tempfile.mkdtemp(prefix="judge-ids-out-"))  # a check of a few scripts writes no report files
 (out / "results-judge-model.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
 (out / "report-judge-model.md").write_text(
     judge.markdown(report, "model") + f"\nModel calls: {state['calls']} (mean {report['calls']['mean_seconds']} s, slowest "

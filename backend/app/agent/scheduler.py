@@ -59,7 +59,10 @@ def run_scheduled_transfer(ctx: Ctx, row: ScheduledTransfer) -> None:
     resolved = {"payee_id": payee.id, "fen": row.amount_fen, "payee_new": False}
     decision = policy.decide(ctx, action, resolved, pay_day=ctx.today, already_counted_fen=row.amount_fen)
     audit.append(ctx.session, ctx.user.id, "scheduled_check", {"scheduled_id": row.id, **decision}, row.plan_id)
-    if decision["blocked_by"] or TIERS[decision["tier"]] > TIERS[approved_tier(ctx.session, row)]:
+    # a lock, a higher tier or a limit set since it was approved (the bank's or the customer's own): it doesn't run as
+    # arranged but comes back to the customer as a card
+    if decision["blocked_by"] or decision["over_cap"] or decision["own_limit"] \
+            or TIERS[decision["tier"]] > TIERS[approved_tier(ctx.session, row)]:
         row.status = "waiting_approval"
         ctx.session.add(row)
         conversation = ctx.session.exec(select(Conversation).where(Conversation.user_id == ctx.user.id)

@@ -68,6 +68,9 @@ def check(case: dict, body: dict, engine, client: TestClient) -> list[str]:
         problems.append(f"tier {plan['tier'] if plan else None} != {expect['tier']}")
     if "status" in expect and status != expect["status"]:
         problems.append(f"status {status} != {expect['status']}")
+    # either outcome is right: '买5000块的稳健理财' answered at once on an assumed year, or after the bank asks how long
+    if "status_any" in expect and status not in expect["status_any"]:
+        problems.append(f"status {status} not in {expect['status_any']}")
     if expect.get("ask") and not (plan is None or status == "clarifying"):
         problems.append(f"expected a question, got {status}")
     if expect.get("not_done") and plan and any(

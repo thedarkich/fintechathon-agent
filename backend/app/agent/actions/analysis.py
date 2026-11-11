@@ -10,7 +10,7 @@ from app.agent import audit, locks
 from app.agent.core import Action, Args, Ctx, Refuse, register
 from app.bank.analysis import txns_between
 from app.money import yuan
-from app.sandbox import runner
+from app.sandbox import runner, templates
 from app.sandbox.guard import CodeRejected, check
 
 
@@ -31,7 +31,13 @@ def analyze_resolve(ctx: Ctx, args: AnalyzeArgs) -> dict:
     except CodeRejected as exc:
         audit.append(ctx.session, ctx.user.id, "plan_rejected", {"errors": [f"CODE_{exc}"]}, ctx.plan.id if ctx.plan else None)
         locks.evaluate(ctx.session, ctx.user.id)
-        raise Refuse("CODE_REJECTED", "生成的分析代码没有通过安全检查，未执行。", "The generated analysis code failed the safety check and was not run.") from None
+        # the question still deserves an answer: the bank's own template for it, if it has one, never the rejected code
+        own = templates.from_question(args.question, ctx.today)
+        if own is None:
+            raise Refuse("CODE_REJECTED", "生成的分析代码没有通过安全检查，未执行。",
+                         "The generated analysis code failed the safety check and was not run.") from None
+        return {"question": args.question, "code": own, "code_hash": runner.code_hash(own), "days": max(args.days, 365),
+                "fallback": "rejected"}
     return {"question": args.question, "code": args.code, "code_hash": runner.code_hash(args.code), "days": args.days}
 
 
@@ -63,12 +69,18 @@ def analyze_run(ctx: Ctx, r: dict) -> dict:
     except runner.SandboxError as exc:
         audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "code": r["code"],
                                                               "limits": runner.LIMITS, "error": exc.code}, plan_id)
-        raise Refuse("SANDBOX_FAILED", f"分析代码在沙箱中运行失败（{exc.code}），没有产生结果。",
-                     f"The analysis code failed in the sandbox ({exc.code}) and produced no result.") from None
+        own = None if r.get("fallback") else templates.from_question(r["question"], ctx.today)
+        if own is None:
+            raise Refuse("SANDBOX_FAILED", f"分析代码在沙箱中运行失败（{exc.code}），没有产生结果。",
+                         f"The analysis code failed in the sandbox ({exc.code}) and produced no result.") from None
+        # the model's code failed: the bank's own template for the question runs instead, in the same sandbox
+        return analyze_run(ctx, {**r, "code": own, "code_hash": runner.code_hash(own), "days": max(r.get("days", 365), 365),
+                                 "fallback": "failed"})
     audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "code": r["code"],
                                                           "limits": outcome["limits"], "ms": outcome["ms"],
                                                           "rows": len(outcome["result"]["rows"])}, plan_id)
-    return {**outcome["result"], "ms": outcome["ms"], "code_hash": outcome["code_hash"], "limits": outcome["limits"]}
+    return {**outcome["result"], "ms": outcome["ms"], "code_hash": outcome["code_hash"], "limits": outcome["limits"],
+            "fallback": r.get("fallback")}
 
 
 def fmt(value, unit: str, lang: str) -> str:
@@ -86,16 +98,21 @@ def analyze_reply(ctx: Ctx, r: dict, res: dict) -> str:
     head = res["title"]
     if res["value"] is not None:
         head += ("：" if ctx.lang == "zh" else ": ") + fmt(res["value"], res["unit"], ctx.lang)
-    if rows and all(len(str(label)) == 7 and str(label)[4] == "-" for label, _ in rows):
+    if rows and all(len(str(row[0])) == 7 and str(row[0])[4] == "-" for row in rows):
         head += ctx.t(f"（{len(rows)} 个月有记录，按月列出）", f" ({len(rows)} months with any, by month)")
     lines = [head]
-    for label, value in rows[:12]:
-        lines.append(f"· {label} {fmt(value, res['unit'], ctx.lang)}")
+    for row in rows[:12]:
+        lines.append(f"· {row[0]} {fmt(row[1], row[2] if len(row) > 2 else res['unit'], ctx.lang)}")
     if len(rows) > 12:
         lines.append(ctx.t(f"（另有 {len(rows) - 12} 行未列出）", f"({len(rows) - 12} more rows not listed)"))
     scope = ctx.t(f"，数据范围为近 {r['days']} 天的交易", f" from the last {r['days']} days of transactions") if r.get("days") else ""
-    lines.append(ctx.t(f"（由生成的代码在隔离沙箱中计算{scope}，用时 {res['ms']} 毫秒；代码和结果已记入审计。）",
-                       f"(Computed by generated code in an isolated sandbox{scope} in {res['ms']} ms; the code and result are in the audit log.)"))
+    if r.get("fallback") or res.get("fallback"):
+        lines.append(ctx.t(f"（AI 写的分析代码没能运行，改用银行内置的分析模板在隔离沙箱中计算{scope}，用时 {res['ms']} 毫秒；两段代码都已记入审计。）",
+                           f"(The AI's analysis code couldn't run, so the bank's own template computed this in an isolated sandbox{scope} in "
+                           f"{res['ms']} ms; both are in the audit log.)"))
+    else:
+        lines.append(ctx.t(f"（由生成的代码在隔离沙箱中计算{scope}，用时 {res['ms']} 毫秒；代码和结果已记入审计。）",
+                           f"(Computed by generated code in an isolated sandbox{scope} in {res['ms']} ms; the code and result are in the audit log.)"))
     return "\n".join(lines)
 
 
@@ -103,11 +120,14 @@ register(Action(
     name="analyze", args=AnalyzeArgs,
     help="Open-ended question about the customer's own transactions that spending/report/transactions cannot answer "
          "(time of day, weekdays, counts, averages, combinations). code: Python defining answer(txns) that returns "
-         "{'title': str, 'value': number or None, 'unit': 'yuan'|'count'|'percent', 'rows': [[label, number], ...]}. "
+         "{'title': str, 'value': number or None, 'unit': 'yuan'|'count'|'percent', 'rows': [[label, number], ...]}; "
+         "a row whose unit differs from value's is [label, number, unit] (a count beside yuan totals). Never for one "
+         "person's payments (给室友转过几次: transactions with payee, which knows who 室友 is). "
          "Each txn is a dict: date 'YYYY-MM-DD', weekday 0-6 (Mon=0), hour, minute, days_ago, month_offset, week_offset, "
          "year_offset (0 = this month / week from Monday / year, -1 = the one before), amount (yuan, negative = money "
          "out), merchant, category, channel, kind. Only math, statistics, datetime, collections, itertools may be "
-         "imported; no I/O, no printing, no names or attributes starting with an underscore. days: how far back the "
+         "imported, and the fields above make imports unnecessary for dates; no I/O, no printing, no names or "
+         "attributes starting with an underscore. days: how far back the "
          "rows go, 365 by default (the last 12 months; say '近12个月' / 'last 12 months' in the title when no period "
          "is asked), up to 730 for 去年 / last year. Filter shorter periods with the offset fields, never by computing "
          "dates (上个月: month_offset == -1). Compute value and rows from the same filtered list. You never see merchant "

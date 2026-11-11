@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from app.agent import locks
 from app.agent.core import Action, Ctx, higher, tier_of
 from app.bank import ledger
+from app.models import AssistantLimit
 
 DAILY_LIMIT_FEN = 100_000  # ¥1,000: at or under is yellow, over is red
 NEW_PAYEE_FEN = 50_000  # over ¥500 in total to a payee added in the last 24 hours raises to red
@@ -37,6 +38,8 @@ RULE_TEXT = {
     "Y_STOP_PLAN": ("会停止一个还在等待执行的计划", "It stops a plan that is still waiting to run"),
     "Y_BOOKING": ("订座会记在你名下", "A booking is made in your name"),
     "Y_BOOKING_CANCEL": ("会取消你的一条订座", "It cancels one of your bookings"),
+    "Y_LIMIT_TIGHTER": ("会收紧小狐能替你付的钱", "It tightens what the assistant may pay for you"),
+    "R_LIMIT_LOOSER": ("会放宽小狐能替你付的钱，必须确认是你本人", "It loosens what the assistant may pay for you, so it must be you"),
 }
 SIGNAL_TEXT = {
     "S_NEW_PAYEE_LARGE": ("向 24 小时内新加的收款人累计付款超过 ¥500", "Over ¥500 in total to a payee added in the last 24 hours"),
@@ -113,11 +116,35 @@ def decide(ctx: Ctx, action: Action, resolved: dict, *, pay_day: date, earlier_s
     if resolved.get("content_flags") and tier != "green":
         signals.append("S_FLAGGED_CONTENT")
         tier = "red"
+    # the customer's own limits on the assistant (agent/actions/limits.py), on top of the bank's: never a reason to go
+    # ahead, only to stop
+    own = None
+    if day_total is not None and payment:
+        limit = ctx.session.get(AssistantLimit, ctx.user.id)
+        if limit and limit.daily_fen is not None and day_total > limit.daily_fen:
+            own = "OVER_YOUR_LIMIT"
+        elif limit and limit.known_payees_only and action.name in ("transfer", "phone_transfer", "schedule_transfer") \
+                and (resolved.get("payee_new") or not resolved.get("payee_id")):
+            own = "NEW_PAYEE_OFF"
     lock = locks.blocks(locks.active(ctx.session, ctx.user.id), tier=tier, payment=bool(payment),
                         stop_loss=rule in locks.STOP_LOSS_RULES) if tier != "green" else None
     return {"tier": tier, "rule": rule, "signals": signals, "day_total_fen": day_total,
             "payment_fen": payment, "blocked_by": lock.reason if lock else None,
-            "over_cap": bool(day_total and payment and day_total > DAILY_CAP_FEN)}
+            "over_cap": bool(day_total and payment and day_total > DAILY_CAP_FEN), "own_limit": own}
+
+
+def own_limit_text(ctx: Ctx, code: str, day_total_fen: int | None) -> tuple[str, str]:
+    """Why the customer's own limit stopped a payment, and how to change it."""
+    if code == "NEW_PAYEE_OFF":
+        return ("你设了小狐只付给保存满一天的收款人，这位是新收款人。要付的话，先在“转账”页亲自转，或者说“允许小狐给新收款人付款”（要验证身份）。",
+                "You set me to pay only payees saved at least a day, and this one is new. Pay them yourself on the Send page, "
+                "or say “let the assistant pay new payees” (you'll be asked to verify).")
+    limit = ctx.session.get(AssistantLimit, ctx.user.id)
+    cap = f"¥{(limit.daily_fen if limit else 0) / 100:,.2f}"
+    total = f"¥{(day_total_fen or 0) / 100:,.2f}"
+    return (f"你给小狐设的每日付款上限是 {cap}，这一笔会让今天累计达到 {total}。可以在“转账”页亲自付，或者说“把小狐每天的上限改成…”（调高要验证身份）。",
+            f"You capped what I may pay for you at {cap} a day; this would bring today to {total}. Pay it yourself on the Send "
+            "page, or say “change your daily limit to …” (raising it needs verifying).")
 
 
 def over_cap_text(day_total_fen: int) -> tuple[str, str]:

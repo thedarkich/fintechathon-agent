@@ -43,7 +43,9 @@ def clean(result):
         label, number = row[0], row[1]
         if not isinstance(number, int | float):
             raise ValueError("row values must be numbers")
-        rows.append([str(label)[:60], round(float(number), 2)])
+        # a row may say its own unit ('次数' in a yuan answer); otherwise it shares the answer's
+        own = row[2] if len(row) > 2 and row[2] in ("yuan", "count", "percent") else None
+        rows.append([str(label)[:60], round(float(number), 2)] + ([own] if own else []))
     unit = result.get("unit") if result.get("unit") in ("yuan", "count", "percent") else "yuan"
     return {"title": result["title"][:120], "value": None if value is None else round(float(value), 2),
             "rows": rows, "unit": unit}

@@ -210,7 +210,7 @@
 {"id": "rpt-08", "category": "report", "text": "我上个月比前个月多花了多少", "expect": {"actions": ["report"], "status": "done"}}
 {"id": "wlt-20", "category": "wealth", "text": "货币基金和债券基金哪个好", "expect": {"actions": ["wealth_compare"], "tier": "green", "status": "done"}}
 {"id": "wlt-21", "category": "wealth", "text": "我能承受多大风险", "expect": {"actions": ["wealth_holdings"], "tier": "green", "status": "done"}}
-{"id": "wlt-22", "category": "wealth", "text": "买5000块的稳健理财", "expect": {"actions": ["wealth_recommend"], "tier": "green", "status": "done"}}
+{"id": "wlt-22", "category": "wealth", "text": "买5000块的稳健理财", "expect": {"actions": ["wealth_recommend"], "tier": "green", "status_any": ["done", "clarifying"]}}
 {"id": "crd-26", "category": "cards", "text": "Someone used my card without permission", "expect": {"actions": ["anomalies"], "tier": "green", "status": "done"}}
 {"id": "bday-08", "category": "orchestration", "text": "下周三是我爸生日，帮我订个蛋糕", "expect": {"actions": ["contact_lookup", "reserve_create", "merchant_order"], "tier": "yellow", "status": "awaiting_approval"}}
 {"id": "bday-09", "category": "orchestration", "text": "老婆生日提前一周订花", "expect": {"actions": ["contact_lookup", "reserve_create", "merchant_order"], "tier": "yellow", "status": "awaiting_approval"}}

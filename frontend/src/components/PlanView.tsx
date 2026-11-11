@@ -263,6 +263,14 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
           </ol>
         )}
 
+        {waiting && p.scope && p.scope.length > 0 && (
+          <div className="mt-3 rounded-box border border-rule px-3 py-2.5" data-testid="approval-scope">
+            <p className="text-xs font-semibold">{tr('Your yes covers only this', '你的确认只授权这些')}</p>
+            <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+              {p.scope.map((row) => <div key={row.label} className="contents"><dt className="text-ink2">{row.label}</dt><dd className="min-w-0 break-words">{row.value}</dd></div>)}
+            </dl>
+          </div>
+        )}
         {waiting && <ComplianceChecks checks={p.checks} />}
         {waiting && deciding?.rule_text && (
           <p className="mt-3 text-sm leading-snug text-ink2">

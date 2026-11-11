@@ -151,14 +151,14 @@ function TxnPages({ card }: { card: Card }) {
 }
 
 /** An analysis answer's rows, all of them, ten to a page. */
-function AnalysisRows({ rows, show }: { rows: [string, number][]; show: (v: number) => string }) {
+function AnalysisRows({ rows, show }: { rows: [string, number, string?][]; show: (v: number, unit?: string) => string }) {
   const { tr } = useLang()
   const [page, setPage] = useState(1)
   const size = 10
   const pages = Math.ceil(rows.length / size)
   return <>
     <ul className="mt-3 divide-y divide-rule">
-      {rows.slice((page - 1) * size, page * size).map(([label, value]) => <li key={label} className="flex justify-between py-1.5 text-sm"><span className="num text-ink2">{label}</span><span className="num font-semibold">{show(value)}</span></li>)}
+      {rows.slice((page - 1) * size, page * size).map(([label, value, unit]) => <li key={label} className="flex justify-between py-1.5 text-sm"><span className="num text-ink2">{label}</span><span className="num font-semibold">{show(value, unit)}</span></li>)}
     </ul>
     <Pager page={page} pages={pages} onChange={setPage} label={tr('Pages of rows', '明细分页')} />
   </>
@@ -503,7 +503,8 @@ export function Result({ card }: { card: Card }) {
         </div>
       ) : null
     case 'analysis': {
-      const show = (v: number) => (card.unit === 'count' ? tr(`${v} times`, `${v} 次`) : card.unit === 'percent' ? `${v}%` : yuan(Math.round(v * 100)))
+      // a row may carry its own unit (a count beside yuan totals); otherwise it shares the answer's
+      const show = (v: number, unit: string = card.unit) => (unit === 'count' ? tr(`${v} times`, `${v} 次`) : unit === 'percent' ? `${v}%` : yuan(Math.round(v * 100)))
       return (
         <div className="space-y-2">
           <div className="card p-4">

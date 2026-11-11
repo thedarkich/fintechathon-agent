@@ -209,6 +209,7 @@ export const api = {
   phone: () => request<{ number: string; items: Sms[] }>('/api/phone'),
   audit: (limit = 300, planId?: string | null) => request<{ items: AuditEntry[]; labels: AuditLabels }>(`/api/audit?limit=${limit}${planId ? `&plan_id=${planId}` : ''}`),
   auditVerify: () => request<{ ok: boolean; entries: number; head?: string; broken_at?: number }>('/api/audit/verify'),
+  assistantLimits: () => request<{ daily_fen: number | null; known_payees_only: boolean; updated_at: string | null }>('/api/assistant-limits'),
 
   // safety and sign-in factors
   locks: (lang: Lang) => request<{ items: Lock[] }>(`/api/locks?lang=${lang}`),

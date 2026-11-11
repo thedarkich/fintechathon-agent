@@ -123,6 +123,65 @@ def details(ctx: Ctx, action: str, r: dict | None) -> list[dict]:
     return []
 
 
+# steps that move money out of the current account (to someone else, into a reserve or an investment, to savings)
+MONEY_OUT = ("transfer", "phone_transfer", "schedule_transfer", "merchant_order", "wealth_subscribe", "account_transfer",
+             "reserve_create")
+
+
+def scope(ctx: Ctx, plan: Plan) -> list[dict] | None:
+    """What a yes to this card authorises, stated the way a payment mandate states it (JD's A2P2 and Google's AP2 both
+    bound one by amount, who, when and how often): the customer sees the limits of their own approval. All of it is
+    already enforced (the approval hash, the re-check before a scheduled step runs); this only says it."""
+    if plan.status != "awaiting_approval":
+        return None
+    pending = [x for x in plan.steps if x.get("status") == "pending" and x["action"] in MONEY_OUT
+               and (x.get("resolved") or {}).get("fen")]
+    if not pending:
+        return None
+    zh = ctx.lang == "zh"
+
+    def who(step: dict) -> str:
+        r, action = step["resolved"], step["action"]
+        if action in ("transfer", "phone_transfer", "schedule_transfer"):
+            return r["payee"] if zh else r["payee_en"]
+        if action == "wealth_subscribe":
+            return r["product"] if zh else r["product_en"]
+        if action == "account_transfer":
+            return r["target"] if zh else r["target_en"]
+        if action == "reserve_create":
+            return f"预留“{r['name']}”" if zh else f"money set aside, “{r['name']}”"
+        rows = details(ctx, action, r)
+        return rows[0]["value"] if rows else action
+
+    def run_time(step: dict) -> str | None:
+        # a scheduled transfer's step only sets it up: the money moves at the time the transfer itself is due
+        return step["resolved"].get("run_at") if step["action"] == "schedule_transfer" else step.get("run_at_resolved")
+
+    def when(step: dict) -> str:
+        at = run_time(step)
+        return (at[5:16].replace("T", " ") if at else ("确认后立即" if zh else "right after you confirm"))
+
+    monthly = any(x["action"] == "schedule_transfer" and x["resolved"].get("repeat") == "monthly" for x in pending)
+    scheduled = any(run_time(x) for x in pending)
+
+    def row(label_zh: str, label_en: str, value: str) -> dict:
+        return {"label": label_zh if zh else label_en, "value": value}
+
+    sep = "、" if zh else ", "
+    rows = [row("最多动用", "Moves at most", yuan(sum(x["resolved"]["fen"] for x in pending))),
+            row("对象", "To", sep.join(dict.fromkeys(who(x) for x in pending))),
+            row("执行时间", "When", sep.join(dict.fromkeys(when(x) for x in pending))),
+            row("次数", "How often", ("每月一次，直到你取消" if zh else "monthly, until you stop it") if monthly
+                else ("只此一次" if zh else "once only")),
+            row("何时作废", "Void if", (f"卡片上任何内容有变化（这次确认绑定在 {plan.approval_hash[:8]} 上）" if zh else
+                                       f"anything on this card changes (this yes is bound to {plan.approval_hash[:8]})")
+                if plan.approval_hash else ("卡片上任何内容有变化" if zh else "anything on this card changes"))]
+    if scheduled:
+        rows.append(row("执行前", "Before it runs", "按规则再检查一次，风险升高就再问你" if zh
+                        else "checked by the rules again; if the risk went up, you're asked again"))
+    return rows
+
+
 def plan_view(plan: Plan, ctx: Ctx) -> dict:
     steps = []
     for s in plan.steps:
@@ -155,4 +214,5 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
             "planned_ms": plan.planned_ms, "flags": plan.flags,
             "approval_hash": plan.approval_hash if plan.status == "awaiting_approval" else None,
             "cooling_until": cooling.isoformat() if cooling else None, "checks": plan.checks or [],
-            "ask": plan.ask, "steps": steps, "created_at": plan.created_at, "request": plan.request}
+            "ask": plan.ask, "steps": steps, "created_at": plan.created_at, "request": plan.request,
+            "scope": scope(ctx, plan)}
