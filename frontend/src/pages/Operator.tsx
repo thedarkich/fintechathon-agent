@@ -142,6 +142,62 @@ function Operator() {
           </div>
         )}
       </div>
+      <ModelPanel />
     </main>
+  )
+}
+
+/** The AI model behind the assistant: swap a key that ran out, switch the model on or off, try one call. The key is
+ * typed here and never shown again (only its last four characters). */
+function ModelPanel() {
+  const { tr } = useLang()
+  const status = useQuery({ queryKey: ['operator', 'model'], queryFn: api.operatorModel })
+  const [key, setKey] = useState('')
+  const [model, setModel] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const s = status.data
+  if (!s) return null
+  const run = async (task: () => Promise<string>) => {
+    setBusy(true)
+    setNote('')
+    try { setNote(await task()) } catch (err) { setNote(errorText(err, 'zh')) } finally { setBusy(false) }
+  }
+  const save = (enabled?: boolean) => run(async () => {
+    await api.operatorModelSave({ api_key: key, model, base_url: baseUrl, ...(enabled === undefined ? {} : { enabled }) })
+    setKey('')
+    await status.refetch()
+    return tr('Saved and applied.', '已保存并生效。')
+  })
+  return (
+    <section className="mt-8 max-w-[44rem]">
+      <Panel title={tr('AI model', 'AI 模型')} note={tr('Applied at once; written to .env for the next start. The key is never shown again.', '保存后立即生效，并写入 .env 供下次启动使用。密钥保存后不再显示。')}>
+        <div className="space-y-3 px-4 py-3 text-sm">
+          <p data-testid="model-status">
+            <span className={`font-semibold ${s.online ? 'text-[var(--jade)]' : 'text-cinnabar'}`}>{s.online ? tr('On', '已启用') : tr('Off: the built-in rules answer', '未启用：由内置规则回答')}</span>
+            {' · '}{s.model || tr('no model', '未设置模型')}{s.host && ` · ${s.host}`}
+            {' · '}{s.key_set ? tr(`key …${s.key_tail}`, `密钥尾号 ${s.key_tail}`) : tr('no key', '未设置密钥')}
+            {' · '}{tr(`${s.hourly_cap} calls an hour at most`, `每小时最多 ${s.hourly_cap} 次调用`)}
+          </p>
+          <label className="block">{tr('New API key (leave empty to keep the current one)', '新的 API 密钥（留空则不变）')}
+            <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} className="field mt-1 w-full" />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">{tr('Model', '模型')}<input value={model} onChange={(e) => setModel(e.target.value)} placeholder={s.model} className="field mt-1 w-full" /></label>
+            <label className="block">{tr('Address', '接口地址')}<input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://…/v1" className="field mt-1 w-full" /></label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-ink" disabled={busy || (!key && !model && !baseUrl)} onClick={() => void save()}>{tr('Save', '保存')}</button>
+            <button type="button" className="btn btn-line" disabled={busy} onClick={() => void save(!s.enabled)}>{s.enabled ? tr('Turn the model off', '停用模型') : tr('Turn the model on', '启用模型')}</button>
+            <button type="button" className="btn btn-line" disabled={busy || !s.online} onClick={() => void run(async () => {
+              const r = await api.operatorModelTest()
+              return r.ok ? tr('The model answered.', '模型正常应答。') : tr(`No answer (${r.error}).`, `没有应答（${r.error}）。`)
+            })}>{tr('Try one call', '测试一次调用')}</button>
+          </div>
+          {note && <p role="status" className="text-xs font-semibold">{note}</p>}
+        </div>
+      </Panel>
+    </section>
   )
 }

@@ -221,6 +221,7 @@ export const api = {
   // demo tools
   clock: () => request<{ now: string; offset_seconds: number }>('/api/demo/clock'),
   advance: (days: number, hours: number, lang: Lang) => post<{ now: string }>('/api/demo/advance', { days, hours, lang }),
+  advanceTo: (to: string, lang: Lang) => post<{ now: string }>('/api/demo/advance', { to, lang }),
   reset: () => post('/api/demo/reset'),
   demoFault: (kind: 'lost_request' | 'lost_answer' | 'none') => post<{ armed: string | null }>('/api/demo/fault', { kind }),
   demoFaultStatus: () => request<{ armed: 'lost_request' | 'lost_answer' | null }>('/api/demo/fault'),
@@ -234,4 +235,14 @@ export const api = {
   operatorRelease: (id: string) => post(`/api/operator/conversations/${id}/release`, {}, true),
   operatorUnlock: (id: string) => post(`/api/operator/users/${id}/unlock`, {}, true),
   operatorCancel: (planId: string) => post(`/api/operator/plans/${planId}/cancel`, {}, true),
+  operatorModel: () => request<ModelStatus>('/api/operator/model', {}, true),
+  operatorModelSave: (body: { api_key?: string; model?: string; base_url?: string; enabled?: boolean }) =>
+    post<ModelStatus>('/api/operator/model', body, true),
+  operatorModelTest: () => post<{ ok: boolean; error: string | null }>('/api/operator/model/test', {}, true),
+}
+
+/** The AI model as the operator's page shows it: never the key itself, only whether one is set and its last four. */
+export interface ModelStatus {
+  online: boolean; enabled: boolean; model: string; host: string; key_set: boolean; key_tail: string
+  hourly_cap: number; saves_to: string | null
 }

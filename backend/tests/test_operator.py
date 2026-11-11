@@ -65,3 +65,41 @@ def test_second_unclear_message_offers_a_person(bank):
     assert "转人工" not in first
     second = bank.chat("讲个笑话")["messages"][-1]["text"]
     assert "转人工" in second
+
+
+def test_an_operator_can_swap_the_model_key_without_seeing_it(bank):
+    assert operator_get(bank, "/model").json()["online"] is False
+    key = "sk-test-" + "a1b2c3d4e5f6"
+    saved = operator_post(bank, "/model", {"api_key": key, "model": "qwen-test", "base_url": "https://llm.example.test/v1",
+                                           "enabled": True})
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["online"] is True and body["model"] == "qwen-test" and body["key_tail"] == "e5f6"
+    assert key not in saved.text and key not in operator_get(bank, "/model").text  # never sent back
+    env = (bank.runtime.settings.env_path).read_text(encoding="utf-8")  # the test settings point at a temporary .env
+    assert f"AI_API_KEY={key}" in env and "LLM_ENABLED=true" in env
+    assert bank.get("/api/health").json()["planner"] == "ai"
+
+
+def test_a_value_cannot_slip_another_setting_into_env(bank):
+    bad = operator_post(bank, "/model", {"api_key": "sk-good\nADMIN_TOKEN=x" + "y" * 10})
+    assert bad.status_code == 422
+    assert not bank.runtime.settings.env_path.exists()
+    assert bank.post("/api/operator/model", {"api_key": "sk-" + "z" * 20}).status_code == 403  # customers can't
+
+
+def test_trying_the_model_makes_one_call(bank):
+    from types import SimpleNamespace
+
+    operator_post(bank, "/model", {"api_key": "sk-" + "q" * 20, "model": "fake-model",
+                                   "base_url": "https://llm.example.test/v1", "enabled": True})
+    calls = []
+
+    async def provider(**kwargs):
+        calls.append(kwargs)
+        message = SimpleNamespace(content='{"ok": true}')
+        return SimpleNamespace(model="fake-model", choices=[SimpleNamespace(finish_reason="stop", message=message)])
+
+    bank.runtime.gateway.client.chat.completions.create = provider
+    assert operator_post(bank, "/model/test").json() == {"ok": True, "error": None}
+    assert len(calls) == 1

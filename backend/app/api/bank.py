@@ -6,6 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app import clock
@@ -240,6 +241,16 @@ async def audit_log(request: Request, plan_id: str | None = Query(None, max_leng
         if plan_id:
             query = query.where(AuditEntry.plan_id == plan_id)
         rows = session.exec(query.order_by(AuditEntry.seq.desc()).limit(limit)).all()
+        if plan_id and rows:
+            # what came before the plan existed belongs to it too: the request as received and how it was screened
+            # (the entries from the last request before the plan's first entry, none of which carries a plan id)
+            first = rows[-1].seq
+            start = session.exec(select(func.max(AuditEntry.seq)).where(
+                AuditEntry.user_id == user_id, AuditEntry.kind == "request", AuditEntry.seq < first)).one()
+            if start is not None:
+                rows = rows + list(session.exec(select(AuditEntry).where(
+                    AuditEntry.user_id == user_id, AuditEntry.plan_id.is_(None), AuditEntry.seq >= start,
+                    AuditEntry.seq < first).order_by(AuditEntry.seq.desc())))
         return {"items": [{"seq": e.seq, "kind": e.kind, "plan_id": e.plan_id, "data": e.data, "at": e.at,
                            "hash": e.hash, "prev_hash": e.prev_hash} for e in rows], "labels": AUDIT_LABELS}
 

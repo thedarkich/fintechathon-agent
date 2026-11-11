@@ -45,6 +45,13 @@ def append(session: Session, user_id: str, kind: str, data: dict | None = None,
     return entry
 
 
+def entries_between(session: Session, user_id: str, kinds: set[str], since_iso: str, until_iso: str) -> list[AuditEntry]:
+    return list(session.exec(
+        select(AuditEntry).where(AuditEntry.user_id == user_id, AuditEntry.kind.in_(kinds), AuditEntry.at >= since_iso,
+                                 AuditEntry.at <= until_iso).order_by(AuditEntry.seq)
+    ))
+
+
 def verify(session: Session, user_id: str) -> dict:
     prev, count = GENESIS, 0
     for entry in session.exec(

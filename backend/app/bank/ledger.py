@@ -109,6 +109,17 @@ def payments_on(session: Session, user_id: str, day: date, *, include_scheduled:
     return int(posted) + int(scheduled) + int(orders)
 
 
+def payments_since(session: Session, user_id: str, since: datetime, until: datetime) -> int:
+    """Payments that left between two moments: the tier rule's rolling 24 hours, which a split across midnight does not
+    escape (¥900 at 23:59 and ¥900 at 00:01 are ¥1,800 within a day, though each calendar day sees ¥900)."""
+    return int(session.exec(
+        select(func.coalesce(func.sum(-Txn.amount_fen), 0)).where(
+            Txn.user_id == user_id, Txn.kind.in_(PAYMENT_KINDS), Txn.status == "posted",
+            Txn.at >= clock.iso(since), Txn.at <= clock.iso(until),
+        )
+    ).one())
+
+
 def paid_to(session: Session, user_id: str, payee_id: str) -> int:
     """Everything sent to one payee so far, plus transfers to them that are scheduled and not yet run."""
     posted = session.exec(

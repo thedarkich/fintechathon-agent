@@ -109,6 +109,8 @@ Reply with JSON only, exactly this shape:
 
 Rules:
 - Use the customer's own words for people, cards, merchants and products ("妈妈", "landlord", "爱奇艺", "8831"). The bank matches them; never invent IDs.
+- Phone, card and account numbers reach you with the middle hidden (155****1190, 6222********9876). Copy them exactly as
+  shown; the bank puts the full number back.
 - amount_yuan is a number. Dates are YYYY-MM-DD, times YYYY-MM-DDTHH:MM in China time. Today is {today} ({weekday}).
   "下周三" / "next Wednesday" is the Wednesday of next week; "周三" / "this Wednesday" is the coming one.
 - A step that uses another step's result lists that step in "after" and writes the field as the string "$s1.field".
@@ -196,10 +198,54 @@ class Planner:
     async def plan_with_model(self, text: str, history: list[str], today: date, versions: dict) -> PlanOut:
         system = (PROMPT.replace("{today}", today.isoformat()).replace("{weekday}", WEEKDAYS[today.weekday()])
                   .replace("{catalogue}", catalogue()))
-        context = "\n".join(history[-8:])
+        hidden: dict[str, str] = {}
+        text = mask_numbers(text, hidden)
+        context = "\n".join(mask_numbers(line, hidden) for line in history[-8:])
         user = (f"Earlier in this conversation:\n{context}\n\n" if context else "") + f"Customer: {text}"
-        return await self.gateway.json_response(model=self.model, system=system, user=user, schema=PlanOut,
-                                                on_model=lambda name: versions.update(planner=name))
+        out = await self.gateway.json_response(model=self.model, system=system, user=user, schema=PlanOut,
+                                               on_model=lambda name: versions.update(planner=name))
+        return restore_numbers(out, hidden)
+
+
+# Phone, card and account numbers stay with the bank (data minimisation, 《个人信息保护法》第六条): the model is a service
+# outside the bank, so it sees them with the middle hidden and the plan it returns gets the full numbers back. The plan is
+# then checked against the customer's own words as usual (validate), so a number the model changed still fails there.
+PHONE = re.compile(r"(?<![\d*])(1[3-9]\d)[\s-]?(\d{4})[\s-]?(\d{4})(?![\d*])")
+LONG_NUMBER = re.compile(r"(?<![\d*])\d(?:[\s-]?\d){11,18}(?![\d*])")
+
+
+def mask_numbers(text: str, hidden: dict[str, str]) -> str:
+    """'给15527301190转50' → '给155****1190转50'; hidden maps each masked form to the number it stands for. Two different
+    numbers that would mask the same way are left as they are rather than guessed back."""
+    def masked(original: str, shown: str) -> str:
+        return shown if hidden.setdefault(shown, original) == original else original
+
+    text = PHONE.sub(lambda m: masked(m.group(1) + m.group(2) + m.group(3), f"{m.group(1)}****{m.group(3)}"), text)
+
+    def long_number(m: re.Match) -> str:
+        digits = re.sub(r"[\s-]", "", m.group())
+        return masked(digits, digits[:4] + "*" * (len(digits) - 8) + digits[-4:])
+
+    return LONG_NUMBER.sub(long_number, text)
+
+
+def restore_numbers(out: PlanOut, hidden: dict[str, str]) -> PlanOut:
+    """Put the full numbers back into the plan's arguments (questions to the customer keep the masked form)."""
+    def put_back(value):
+        if isinstance(value, str):
+            for shown, original in hidden.items():
+                value = value.replace(shown, original)
+            return value
+        if isinstance(value, dict):
+            return {k: put_back(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [put_back(v) for v in value]
+        return value
+
+    if hidden:
+        for step in out.steps:
+            step.args = put_back(step.args)
+    return out
 
 
 __all__ = ["Planner", "PlanOut", "StepOut", "AskOut", "validate", "ModelUnavailable"]

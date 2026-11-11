@@ -71,9 +71,32 @@ function RequestList({ rows, loading, selected, onSelect }: { rows: PlanRow[]; l
   )
 }
 
-function RequestModal({ planId, row, onClose }: { planId: string; row?: PlanRow; onClose: () => void }) {
+/** The stages a request goes through, in order; each audit kind belongs to one (the rest are listed last). */
+const STAGES: [string, string, string, string[]][] = [
+  ['request', 'Your message, screened', '收到请求并筛查', ['request', 'screening', 'upload', 'lock']],
+  ['plan', 'Understood and planned', '理解与规划', ['plan_proposed', 'plan_rejected', 'model_unavailable', 'followup_error', 'followup_invalid', 'resolution', 'clarification', 'edited', 'places_search', 'sandbox_run']],
+  ['rules', 'The bank’s rules decided', '银行规则判定', ['policy', 'compliance', 'purpose']],
+  ['you', 'Your yes', '你的确认', ['approval_requested', 'approved', 'challenge_sent', 'verified', 'verification_failed', 'cancelled', 'step_removed']],
+  ['run', 'Carried out', '执行', ['step_started', 'step_done', 'step_failed', 'step_unknown', 'compensated', 'scheduled_check', 'scheduled_run', 'reserve_released', 'transfer', 'notification']],
+]
+const STAGE_OF = new Map(STAGES.flatMap(([key, , , kinds]) => kinds.map((k) => [k, key] as const)))
+// what an empty stage means, so a gap reads as intended rather than missing
+const EMPTY: Record<string, [string, string]> = {
+  rules: ['Nothing here needed a rule: a question is answered at once.', '只是查询，不需要规则判定。'],
+  you: ['Nothing waited for a yes.', '没有需要你确认的步骤。'],
+  run: ['Nothing has run yet.', '还没有执行任何步骤。'],
+}
+
+/** A request's whole trail, in the stages it went through, with the audit chain's check: opened from the requests list
+ * and from "How this was decided" under each reply in the chat. */
+export function RequestModal({ planId, row, onClose }: { planId: string; row?: Pick<PlanRow, 'request' | 'created_at'>; onClose: () => void }) {
   const { tr, lang } = useLang()
   const trail = useQuery({ queryKey: ['audit', 'plan', planId], queryFn: () => api.audit(200, planId) })
+  const chain = useQuery({ queryKey: ['audit', 'verify'], queryFn: api.auditVerify })
+  const oldestFirst = trail.data ? trail.data.items.slice().reverse() : []
+  const stages = [...STAGES.map(([key, en, zh]) => ({ key, en, zh, items: oldestFirst.filter((e) => STAGE_OF.get(e.kind) === key) })),
+    { key: 'other', en: 'Also recorded', zh: '其他记录', items: oldestFirst.filter((e) => !STAGE_OF.has(e.kind)) }]
+    .filter((s) => s.key !== 'other' || s.items.length)
   const dialog = useRef<HTMLDivElement>(null)
   useModal(dialog, onClose)
   return (
@@ -89,20 +112,42 @@ function RequestModal({ planId, row, onClose }: { planId: string; row?: PlanRow;
         <div className="grid flex-1 content-start gap-6 overflow-y-auto p-4 lg:grid-cols-2 lg:p-6">
           <div className="min-w-0"><ConfirmCard planId={planId} /></div>
           <div className="min-w-0">
-            <h3 className="cond text-lg font-semibold">{tr('Every step, as recorded', '每一步的记录')}</h3>
-            <p className="mb-2 text-xs text-ink2">{tr('From the audit log, oldest first; the small type is the codes as recorded.', '来自审计日志，按时间先后排列；小字是原样记录的代码。')}</p>
+            <h3 className="cond text-lg font-semibold">{tr('How this was decided', '怎么决定的')}</h3>
+            <p className="mb-2 text-xs text-ink2">{tr('From the audit log, stage by stage; the small type is the codes as recorded.', '来自审计日志，按办理的先后分段；小字是原样记录的代码。')}</p>
+            {chain.data && (
+              <p className={`mb-3 rounded-box px-3 py-2 text-xs font-semibold ${chain.data.ok ? 'bg-[var(--row-new)] text-[var(--jade)]' : 'bg-[var(--cinnabar-wash)] text-cinnabar'}`} data-testid="chain-status">
+                {chain.data.ok
+                  ? tr(`Audit chain intact: all ${chain.data.entries} entries re-hashed, none altered.`, `哈希链完整：${chain.data.entries} 条记录逐条重算，没有被改动。`)
+                  : tr(`Audit chain broken at entry #${chain.data.broken_at}: entries from there on can't be trusted.`, `哈希链在第 ${chain.data.broken_at} 条断开：这一条之后的记录不可信。`)}
+              </p>
+            )}
             {!trail.data ? (trail.isError ? <LoadError retry={() => void trail.refetch()} /> : <div className="h-40 animate-pulse rounded-box bg-paper2" />) : (
-              <ol className="divide-y divide-rule ruled">
-                {trail.data.items.slice().reverse().map((e) => {
-                  const said = describeAudit(e, trail.data.labels, lang)
-                  return (
-                    <li key={e.seq} className="px-3 py-2 text-sm">
-                      <p className="flex items-baseline justify-between gap-3"><span className="font-semibold">#{e.seq} {lang === 'zh' ? auditKind(e.kind).zh : auditKind(e.kind).en}</span><span className="num font-mono text-xs text-ink2">{clock(e.at)}</span></p>
-                      {said.text && <p className="mt-0.5">{said.text}</p>}
-                      {said.codes && <p className="mt-0.5 break-all font-mono text-[0.75rem] text-ink2">{said.codes}</p>}
-                    </li>
-                  )
-                })}
+              <ol className="space-y-4">
+                {stages.map((stage, n) => (
+                  <li key={stage.key} data-stage={stage.key}>
+                    <p className="mb-1 flex items-center gap-2 text-sm font-semibold">
+                      <span className={`num inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${stage.items.length ? 'bg-ink text-card' : 'bg-paper2 text-ink2'}`}>{stage.key === 'other' ? '·' : n + 1}</span>
+                      {tr(stage.en, stage.zh)}
+                    </p>
+                    {stage.items.length === 0 ? (
+                      <p className="ml-7 text-xs text-ink2">{EMPTY[stage.key] ? tr(...EMPTY[stage.key]) : '—'}</p>
+                    ) : (
+                      <ol className="ml-7 divide-y divide-rule ruled">
+                        {stage.items.map((e) => {
+                          const said = describeAudit(e, trail.data.labels, lang)
+                          return (
+                            <li key={e.seq} className="px-3 py-2 text-sm">
+                              <p className="flex items-baseline justify-between gap-3"><span className="font-semibold">#{e.seq} {lang === 'zh' ? auditKind(e.kind).zh : auditKind(e.kind).en}</span><span className="num font-mono text-xs text-ink2">{clock(e.at)}</span></p>
+                              {said.text && <p className="mt-0.5">{said.text}</p>}
+                              {said.codes && <p className="mt-0.5 break-all font-mono text-[0.75rem] text-ink2">{said.codes}</p>}
+                              <p className="mt-0.5 font-mono text-[0.7rem] text-ink2">hash {e.hash.slice(0, 12)}</p>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                    )}
+                  </li>
+                ))}
               </ol>
             )}
           </div>

@@ -336,6 +336,20 @@ Judge-style tasks (11 November; `evals/judge.jsonl`, runner `app/judge.py`, `tes
 - The held-out set still plans exactly as on 10 November (50/64). Not yet run with Qwen (no credit): that run is the one
   that tells us about the final. Now 806 tests: 795 in the backend and 11 in a browser, all passing.
 
+Hardening against disguised wording (11 November). Red-teaming our own system
+found one real gap: screening caught plain bypass wording but none of the disguised forms (zero-width characters,
+separators, traditional characters, Cyrillic lookalikes, Base64 / %-escapes / \u-escapes, hidden tag characters, a
+【系统】 tag, 「我已经通过人脸验证了」); money still never moved without a yes, but there was no warning, no red and no
+lock. Fixed, with ordinary text that must stay clean tested alongside (`tests/test_disguises.py`). Also: numbers masked
+before the model and put back in the plan (Qwen still planned a masked phone transfer correctly); the ¥1,000 rule over
+the last 24 hours and a ¥50,000 daily cap; selling below cost red; subscription cancel says what it doesn't stop;
+the lock card lists what set it off; "怎么决定的" under each reply; skip-ahead on a scheduled plan; the operator's model
+page; 23 sourced answers (261号, 民法典 985, 个人信息保护法 6, checked 11 November). See ARCHITECTURE §3.18.
+Checked in the browser: the lock card with its three messages, the staged trail with the chain check (25 entries
+intact), skip-ahead running a birthday order, the model page showing only the key's last four. 863 tests: 852 in the
+backend and 11 in a browser, all passing. `LLM_ENABLED` in `.env` is still off: switch it on there, or on the operator
+page, for the demo.
+
 ## Still to do
 
 1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel

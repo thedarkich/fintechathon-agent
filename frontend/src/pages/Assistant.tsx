@@ -10,6 +10,7 @@ import { FOXY, Foxy } from '../components/Foxy'
 import { Result } from '../components/Results'
 import { ChatHistory } from '../components/ChatHistory'
 import { ReplyText } from '../components/ReplyText'
+import { RequestModal } from '../components/Requests'
 import { useAuth } from '../lib/auth'
 import { useChat } from '../lib/chat'
 import { seconds, stamp, yuan } from '../lib/format'
@@ -85,6 +86,8 @@ export default function Assistant() {
   const drawerStart = useRef<HTMLButtonElement>(null)
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState('')
+  // the reply whose decision trail is open: its plan, and the request it answered
+  const [trail, setTrail] = useState<{ planId: string; request: string; created_at: string } | null>(null)
   const [attachment, setAttachment] = useState<UploadResult | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -285,7 +288,7 @@ export default function Assistant() {
             </div>
           )}
 
-          {messages.map((m) => {
+          {messages.map((m, index) => {
             if (m.role === 'user') {
               const file = m.cards.find((c) => c.type === 'attachment')
               return (
@@ -304,6 +307,15 @@ export default function Assistant() {
                   {m.text && <div className="bot-bubble card w-fit max-w-full !rounded-tile !rounded-tl-md px-4 py-2.5"><ReplyText text={m.cards.some((c) => DATA_CARDS.has(c.type)) ? m.text.split('\n')[0].replace(/[:：]\s*$/, '') : m.text} /></div>}
                   {m.cards.filter((card) => card.type !== 'receipt').map((card, i) => <Result key={`${m.id}-${i}`} card={card} />)}
                   <SourceNote cards={m.cards} />
+                  {m.role === 'assistant' && m.plan_id && (
+                    <button type="button" className="text-[11px] font-semibold text-ink2 underline decoration-dotted underline-offset-2 hover:text-ink"
+                            onClick={() => {
+                              const asked = messages.slice(0, index).reverse().find((x) => x.role === 'user')
+                              setTrail({ planId: m.plan_id!, request: asked?.text ?? '', created_at: m.at })
+                            }}>
+                      {tr('How this was decided', '怎么决定的')}
+                    </button>
+                  )}
                 </div>
               </div>
             )
@@ -347,6 +359,7 @@ export default function Assistant() {
         </form>
       </div>
       </div>
+      {trail && <RequestModal planId={trail.planId} row={trail} onClose={() => setTrail(null)} />}
     </main>
   )
 }

@@ -1,6 +1,6 @@
 """Permission tiers (docs/SPEC.md §3). Fixed code; the model has no input into these decisions."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from app.agent import locks
 from app.agent.core import Action, Ctx, higher, tier_of
@@ -8,12 +8,17 @@ from app.bank import ledger
 
 DAILY_LIMIT_FEN = 100_000  # ¥1,000: at or under is yellow, over is red
 NEW_PAYEE_FEN = 50_000  # over ¥500 in total to a payee added in the last 24 hours raises to red
+# the demo bank's cap on payments through the app in one day (a branch counter has no such cap): the bank's own
+# parameter, like the ¥1,000, not a figure taken from a regulation
+DAILY_CAP_FEN = 5_000_000
 
 # The reason each rule gives, in plain words; the card itself says what is needed (nothing, a tap, PIN and code).
 RULE_TEXT = {
     "G_QUERY": ("只是查询，直接办好", "Just a question, answered right away"),
     "Y_SMALL_PAYMENT": ("今天累计付款不超过 ¥1,000", "Today's payments stay at or under ¥1,000"),
     "R_LARGE_PAYMENT": ("今天累计付款将超过 ¥1,000", "Today's payments would go over ¥1,000"),
+    "R_LARGE_PAYMENT_24H": ("过去 24 小时累计付款将超过 ¥1,000（跨过零点也算）",
+                            "Payments in the last 24 hours would go over ¥1,000 (across midnight too)"),
     "Y_SUBSCRIPTION": ("涉及你的自动扣费授权", "It involves your automatic payments"),
     "Y_COLLECTION": ("会向朋友发起收款", "It asks your friends for money"),
     "Y_CARD_APPLY": ("会为你申请一张新卡", "It applies for a new card"),
@@ -22,6 +27,7 @@ RULE_TEXT = {
     "R_CARD_LOSS": ("挂失后这张卡会永久停用", "Reporting a card lost stops it for good"),
     "Y_INTERNAL_MOVE": ("在你自己的账户之间转钱", "It moves money between your own accounts"),
     "Y_WEALTH_REDEEM": ("会赎回你的理财", "It sells an investment"),
+    "R_REDEEM_AT_LOSS": ("按现在的市值卖出会亏本，必须确认是你本人", "Selling now loses money, so it must be you"),
     "Y_PROFILE_CHANGE": ("会更新你的风险测评", "It updates your risk profile"),
     "Y_PAYEE_ADD": ("会添加一位新收款人", "It adds a new payee"),
     "R_INVESTMENT": ("买理财必须确认是你本人", "Buying an investment must be you"),
@@ -78,6 +84,12 @@ def decide(ctx: Ctx, action: Action, resolved: dict, *, pay_day: date, earlier_s
         day_total = (ledger.payments_on(ctx.session, ctx.user.id, pay_day) - already_counted_fen
                      + earlier_same_day_fen + payment)
         rule = "Y_SMALL_PAYMENT" if day_total <= DAILY_LIMIT_FEN else "R_LARGE_PAYMENT"
+        if rule == "Y_SMALL_PAYMENT" and pay_day == ctx.today:
+            # the same ¥1,000 over the last 24 hours, so splitting a payment either side of midnight doesn't help
+            rolling = (ledger.payments_since(ctx.session, ctx.user.id, ctx.now - timedelta(hours=24), ctx.now)
+                       - already_counted_fen + earlier_same_day_fen + payment)
+            if rolling > DAILY_LIMIT_FEN:
+                rule = "R_LARGE_PAYMENT_24H"
     tier = tier_of(rule)
     if payment and resolved.get("payee_new"):
         # in total, so two ¥400 payments to a payee added today count as ¥800; a phone number never paid has nothing yet
@@ -104,7 +116,15 @@ def decide(ctx: Ctx, action: Action, resolved: dict, *, pay_day: date, earlier_s
     lock = locks.blocks(locks.active(ctx.session, ctx.user.id), tier=tier, payment=bool(payment),
                         stop_loss=rule in locks.STOP_LOSS_RULES) if tier != "green" else None
     return {"tier": tier, "rule": rule, "signals": signals, "day_total_fen": day_total,
-            "payment_fen": payment, "blocked_by": lock.reason if lock else None}
+            "payment_fen": payment, "blocked_by": lock.reason if lock else None,
+            "over_cap": bool(day_total and payment and day_total > DAILY_CAP_FEN)}
+
+
+def over_cap_text(day_total_fen: int) -> tuple[str, str]:
+    total = f"¥{day_total_fen / 100:,.2f}"
+    return (f"在 App 里每天最多付出 ¥50,000（本行演示规则），这一笔会让今天累计达到 {total}。更大的金额请到柜台办理。",
+            f"The app pays out at most ¥50,000 a day (this demo bank's rule); this would bring today to {total}. "
+            "Larger amounts are handled at a branch counter.")
 
 
 SAFER_ARRIVAL_SIGNALS = ("S_SCAM_PURPOSE", "S_SCAM_WORDS", "S_NEW_PAYEE_LARGE", "S_NAME_MISMATCH", "S_FLAGGED_REQUEST",

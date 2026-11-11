@@ -84,7 +84,7 @@ def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *,
         raise ScreenError(errors)
     flags = screening.screen(words) if words else []
     if flags:
-        audit.append(session, user.id, "screening", {"flags": flags})
+        audit.append(session, user.id, "screening", {"flags": flags, "text": locks.excerpt(words)})
         locks.evaluate(session, user.id)
     label = SCREEN_LABELS.get(action, (action, action))
     plan = Plan(user_id=user.id, conversation_id=conversation.id, request=ctx.t(*label), lang=ctx.lang, source="screen", flags=flags,
@@ -201,7 +201,7 @@ def locked_turn(session: Session, ctx: Ctx, conversation: Conversation, out: lis
         session.commit()
         return conversation, out, plan
     out.append(add_message(session, ctx, conversation, "assistant", locks.describe(lock, ctx.lang),
-                           cards=[{"type": "lock", "scope": "agent", "reason": lock.reason}]))
+                           cards=[locks.card(session, lock)]))
     session.commit()
     return conversation, out, None
 
@@ -241,7 +241,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
 
     flags = screening.screen(text)
     if flags:
-        audit.append(session, user.id, "screening", {"flags": flags})
+        audit.append(session, user.id, "screening", {"flags": flags, "text": locks.excerpt(clean)})
         locks.evaluate(session, user.id)
 
     # an answer to the open question on the latest plan
@@ -362,7 +362,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         agent_lock = next((lock for lock in locks.active(session, user.id) if lock.scope == "agent"), None)
         if agent_lock:  # that rejection tripped the lock: the assistant stops here
             out.append(add_message(session, ctx, conversation, "assistant", locks.describe(agent_lock, ctx.lang),
-                                   cards=[{"type": "lock", "scope": "agent", "reason": agent_lock.reason}]))
+                                   cards=[locks.card(session, agent_lock)]))
             session.commit()
             return conversation, out, None
         proposed, source = offline.plan(clean, ctx.today, suspicious=bool(flags),

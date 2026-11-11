@@ -6,7 +6,7 @@ import { api, errorText } from '../api/client'
 import type { Card, TxnQuery } from '../api/types'
 import { useLang } from '../i18n'
 import { useChat } from '../lib/chat'
-import { category, categoryColor, stamp, yuan } from '../lib/format'
+import { category, categoryColor, clock, stamp, yuan } from '../lib/format'
 import { CategoryIcon } from './Icon'
 import { Badge, ComplianceChecks, LIST, LoadError, Pager } from './bits'
 import { ConfirmCard } from './PlanView'
@@ -266,6 +266,42 @@ function SubscriptionReview({ card }: { card: Card }) {
 
 type UpcomingItem = { kind: string; on: string; who?: string; who_en?: string; what?: string; fen?: number; say: string }
 
+type LockEvidence = { at: string; text: string; zh: string; en: string }
+
+/** The safety lock, with the messages that set it off: the customer can see why, and if it wasn't them, freeze a card
+ * at once (protecting the money never waits for the unlock). */
+function LockCard({ card, onVerify }: { card: Card; onVerify: () => void }) {
+  const { tr } = useLang()
+  const { send, pending } = useChat()
+  const evidence = (card.evidence ?? []) as LockEvidence[]
+  return (
+    <div className="rounded-tile bg-[var(--cinnabar-wash)] px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex-1">{tr('The assistant is paused by a safety lock. Verify your identity to resume. Freezing a card or reporting it lost still works.', '助手已被安全锁暂停，完成身份验证即可恢复。冻结银行卡、挂失仍可随时办理。')}</span>
+        <button className="btn btn-cinnabar py-1.5" onClick={onVerify}>{tr('Verify', '去验证')}</button>
+      </div>
+      {evidence.length > 0 && (
+        <>
+          <p className="mt-3 text-xs font-semibold">{tr('What set it off', '触发安全锁的是这几条')}</p>
+          <ol className="mt-1 space-y-1 text-xs">
+            {evidence.map((e, n) => (
+              <li key={n} className="flex gap-2">
+                <span className="num shrink-0 text-ink2">{clock(e.at)}</span>
+                <span className="min-w-0">{e.text && <span className="block truncate">“{e.text}”</span>}<span className="text-ink2">{tr(e.en, e.zh)}</span></span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-ink2">{tr('Not you?', '不是你本人发的？')}</span>
+            <button type="button" className="btn btn-line px-3 py-1 text-xs" disabled={!!pending}
+                    onClick={() => void send(tr('Freeze my debit card', '冻结借记卡'))}>{tr('Freeze the debit card now', '立即冻结借记卡')}</button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 /** What is coming up, each with the request that would arrange it, sent through the chat like any other. */
 function Upcoming({ card }: { card: Card }) {
   const { tr } = useLang()
@@ -305,12 +341,7 @@ export function Result({ card }: { card: Card }) {
     case 'question':
       return <Question card={card} />
     case 'lock':
-      return (
-        <div className="flex flex-wrap items-center gap-3 rounded-tile bg-[var(--cinnabar-wash)] px-4 py-3 text-sm">
-          <span className="flex-1">{tr('The assistant is paused by a safety lock. Verify your identity to resume. Freezing a card or reporting it lost still works.', '助手已被安全锁暂停，完成身份验证即可恢复。冻结银行卡、挂失仍可随时办理。')}</span>
-          <button className="btn btn-cinnabar py-1.5" onClick={() => navigate('/controls?tab=security')}>{tr('Verify', '去验证')}</button>
-        </div>
-      )
+      return <LockCard card={card} onVerify={() => navigate('/controls?tab=security')} />
     case 'places':
       return <PlacesCard what={card.what} near={card.near} party={card.party} date={card.date} time={card.time} searchRef={card.ref} />
     case 'reservation':

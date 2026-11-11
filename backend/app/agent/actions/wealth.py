@@ -338,8 +338,11 @@ def redeem_resolve(ctx: Ctx, args: RedeemArgs) -> dict:
     if fen > holding.value_fen:
         raise Refuse("OVER_HOLDING", f"持仓市值只有 {yuan(holding.value_fen)}。", f"The holding is only worth {yuan(holding.value_fen)}.")
     arrives = ctx.today + timedelta(days=product.redeem_days)
+    # the part of the principal this sale takes out, against what it brings back: selling below cost makes a loss real
+    loss = round(holding.principal_fen * fen / holding.value_fen) - fen if holding.value_fen else 0
     return {"code": product.code, "product": product.name, "product_en": product.name_en, "fen": fen,
-            "all": fen == holding.value_fen, "redeem_days": product.redeem_days, "arrives_on": arrives.isoformat()}
+            "all": fen == holding.value_fen, "redeem_days": product.redeem_days, "arrives_on": arrives.isoformat(),
+            "loss_fen": max(loss, 0)}
 
 
 def redeem_run(ctx: Ctx, r: dict) -> dict:
@@ -360,8 +363,12 @@ def redeem_run(ctx: Ctx, r: dict) -> dict:
 register(Action(
     name="wealth_redeem", args=RedeemArgs, help="Sell (redeem) an investment back to the current account. product, amount_yuan (omit = all).",
     resolve=redeem_resolve, run=redeem_run,
-    describe=lambda ctx, r: ctx.t(f"赎回 {r['product']} {yuan(r['fen'])} 到活期（真实产品 T+{r['redeem_days']} 到账，演示中立即到账）",
-                                  f"Redeem {yuan(r['fen'])} of {r['product_en']} to the current account (a real fund settles T+{r['redeem_days']}; the demo credits now)"),
+    describe=lambda ctx, r: ctx.t(f"赎回 {r['product']} {yuan(r['fen'])} 到活期（真实产品 T+{r['redeem_days']} 到账，演示中立即到账）"
+                                  + (f"。按现在的市值卖出会亏 {yuan(r['loss_fen'])}" if r.get("loss_fen") else ""),
+                                  f"Redeem {yuan(r['fen'])} of {r['product_en']} to the current account (a real fund settles T+{r['redeem_days']}; the demo credits now)"
+                                  + (f". Selling at today's value loses {yuan(r['loss_fen'])}" if r.get("loss_fen") else "")),
     reply=lambda ctx, r, res: ctx.t(f"已赎回 {yuan(res['fen'])}，已存入活期账户。", f"Redeemed {yuan(res['fen'])} into your current account."),
-    rule="Y_WEALTH_REDEEM",
+    # selling below cost turns a paper loss into a real one, and urging a victim to cash out investments is a common
+    # scam step: that needs the PIN and a code
+    rule=lambda ctx, r: "R_REDEEM_AT_LOSS" if r.get("loss_fen") else "Y_WEALTH_REDEEM",
 ))

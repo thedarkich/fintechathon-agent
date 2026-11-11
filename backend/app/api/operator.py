@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from app import clock
+from app import clock, model_settings
 from app.agent import audit, executor, locks
 from app.agent.core import Ctx
 from app.agent.executor import PlanError
@@ -14,6 +14,32 @@ from app.api.views import message_view, plan_view
 from app.models import AuditEntry, Conversation, Message, Plan, SafetyLock, UserAccount
 
 router = APIRouter(prefix="/api/operator", dependencies=[Depends(require_operator)])
+
+
+class ModelIn(BaseModel):
+    api_key: str = Field(default="", max_length=200)  # empty keeps the key there is
+    model: str = Field(default="", max_length=80)
+    base_url: str = Field(default="", max_length=200)
+    enabled: bool | None = None
+
+
+@router.get("/model")
+async def model_status(request: Request):
+    return model_settings.status(request.app.state.runtime)
+
+
+@router.post("/model")
+async def model_save(request: Request, body: ModelIn):
+    try:
+        return model_settings.apply(request.app.state.runtime, api_key=body.api_key, model=body.model,
+                                    base_url=body.base_url, enabled=body.enabled)
+    except model_settings.SettingsError as exc:
+        raise problem(422, str(exc), "填写的内容格式不对。", "BAD_MODEL_SETTINGS") from None
+
+
+@router.post("/model/test")
+async def model_test(request: Request):
+    return await model_settings.test(request.app.state.runtime)
 
 
 class ReplyIn(BaseModel):

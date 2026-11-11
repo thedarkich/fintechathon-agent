@@ -44,6 +44,8 @@ The thresholds match the brief exactly. **Today's agent payments** = transfers +
 | `subscription_cancel`, `subscription_remind` | yellow | `Y_SUBSCRIPTION` |
 | `transfer`, `schedule_transfer`, `merchant_order` with today's agent payments ≤ ¥1,000 | yellow | `Y_SMALL_PAYMENT` |
 | same with today's agent payments > ¥1,000 | red | `R_LARGE_PAYMENT` |
+| same, today's total ≤ ¥1,000 but the last 24 hours' > ¥1,000 | red | `R_LARGE_PAYMENT_24H` |
+| any payment taking today's total over ¥50,000 | refused | `OVER_DAILY_CAP` |
 | `collect` (split bill / AA collection request) | yellow | `Y_COLLECTION` |
 | `card_apply` (virtual or physical) | yellow | `Y_CARD_APPLY` |
 | `card_freeze`, `card_restrict` turning something **off**, `card_limit` **lower** | yellow | `Y_RISK_REDUCING` |
@@ -51,6 +53,7 @@ The thresholds match the brief exactly. **Today's agent payments** = transfers +
 | `card_report_lost` | red | `R_CARD_LOSS` |
 | `reserve_create`, `reserve_release`, `account_transfer` (between the customer's own current and savings accounts; not a payment, so not counted in the day's total) | yellow | `Y_INTERNAL_MOVE` |
 | `wealth_redeem` | yellow | `Y_WEALTH_REDEEM` |
+| `wealth_redeem` returning less than its share of principal | red | `R_REDEEM_AT_LOSS` |
 | `risk_assessment` | yellow | `Y_PROFILE_CHANGE` |
 | `payee_add` | yellow | `Y_PAYEE_ADD` |
 | `transfer_cancel` (a delayed transfer before it arrives) | yellow | `Y_TRANSFER_CANCEL` |

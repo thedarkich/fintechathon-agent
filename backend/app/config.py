@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     ai_model: str = ""
     ai_vision_model: str = ""
     llm_hourly_call_cap: int = Field(default=60, ge=1, le=5000)
+    # where the operator's model page saves a changed key or model (None: apply until restart only)
+    env_path: Path | None = ROOT / ".env"
     llm_max_output_tokens: int = Field(default=1200, ge=1, le=4096)
     llm_timeout_seconds: float = Field(default=45.0, ge=5, le=180)
     # False asks the model to skip its thinking step (Qwen's enable_thinking=false): about 4 s instead of 7-60 s per plan

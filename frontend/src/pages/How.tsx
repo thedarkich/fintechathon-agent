@@ -25,7 +25,7 @@ export default function How() {
   const levels: ['green' | 'yellow' | 'red', string, string][] = [
     ['green', tr('Questions: balance, spending, reports, unusual transactions, investment returns', '查询：余额、消费、报告、异常交易、理财收益'), tr('Answered right away', '马上回答')],
     ['yellow', tr('Payments while today’s total stays at or under ¥1,000; cancelling a subscription; a virtual card; a split bill; making a card safer', '当天累计不超过 ¥1,000 的付款；取消订阅；申请虚拟卡；AA 收款；让卡更安全的设置'), tr('You check the details and tap Confirm', '你核对内容后点“确认”')],
-    ['red', tr('Payments that take today’s total over ¥1,000; changing a password; reporting a card lost; unfreezing or raising a limit; buying investments', '使当天累计超过 ¥1,000 的付款；改密码；挂失；解冻或提高限额；申购理财'), tr('Your PIN plus an SMS code, or your face or fingerprint (passkey)', '交易密码加短信验证码，或面容、指纹（通行密钥）')],
+    ['red', tr('Payments that take today’s total, or the last 24 hours’, over ¥1,000; changing a password; reporting a card lost; unfreezing or raising a limit; buying investments', '使当天（或过去 24 小时）累计超过 ¥1,000 的付款；改密码；挂失；解冻或提高限额；申购理财'), tr('Your PIN plus an SMS code, or your face or fingerprint (passkey)', '交易密码加短信验证码，或面容、指纹（通行密钥）')],
   ]
   const guards: [string, string][] = [
     [tr('The AI can’t see your data', 'AI 看不到你的数据'), tr('It gets your words only. Balances, names in your records, notes and receipts never reach it, so text hidden in them can’t instruct it.', '它只收到你说的话。余额、记录里的名字、备注和小票内容都不会给它，藏在里面的文字也就无法指挥它。')],

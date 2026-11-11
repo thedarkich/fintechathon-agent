@@ -7,23 +7,23 @@ docs/eval/report-model.md and results-model.json when every case is done. PAID: 
     EVAL_IDS=ana-01,trf-01 ...   only these cases (no report files)
     EVAL_PROGRESS=path           where the per-case progress is kept (default: the temp folder)
 """
-import asyncio
 import json
 import os
-import tempfile
 import sys
+import tempfile
 import time
 import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
-from openai.resources.chat.completions import AsyncCompletions
 from sqlalchemy import delete
 from sqlmodel import Session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))  # so `app` imports from scripts/
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pacing  # noqa: E402  (paced calls, shared with judge_model.py)
+
 from app.config import Settings
 from app.evals import ORIGIN, check, confirm, language, markdown, reply_of
 from app.main import create_app
@@ -40,46 +40,8 @@ LABEL = os.environ.get("EVAL_LABEL", "model")
 PROGRESS = Path(os.environ.get("EVAL_PROGRESS", Path(tempfile.gettempdir()) / f"bank-agent-eval-{LABEL}.jsonl"))
 LIMIT = int(os.environ.get("EVAL_LIMIT", "0"))  # a sample: only the first N cases, and no report files
 OUT = ROOT / "docs" / "eval"
-GAP = 13.5  # seconds between call starts: a little under 5 a minute
-state = {"last": time.time() + 55, "calls": 0, "limited": 0, "started": time.time()}
-real = AsyncCompletions.create
-
-
-def minutes():
-    return f"{(time.time() - state['started']) / 60:.0f} min"
-
-
-async def paced(self, **kwargs):
-    error = None
-    for _ in range(4):
-        wait = state["last"] + GAP - time.time()
-        if wait > 0:
-            await asyncio.sleep(wait)
-        state["last"] = time.time()
-        try:
-            began = time.time()
-            response = await real(self, **kwargs)
-            state.setdefault("latency", []).append(time.time() - began)
-            state["calls"] += 1
-            return response
-        except RateLimitError as exc:
-            error = exc
-            state["limited"] += 1
-            state["last"] = time.time() + 30 - GAP
-        except APITimeoutError:
-            print(f"[{minutes()}] provider timeout: this case falls back (not retried: it may have been billed)", flush=True)
-            raise
-        except (APIStatusError, APIConnectionError) as exc:
-            # a provider outage or error: wait a minute and try again rather than measure the offline fallback
-            error = exc
-            state["errors"] = state.get("errors", 0) + 1
-            print(f"[{minutes()}] provider error {type(exc).__name__} {getattr(exc, 'status_code', '')}: {str(exc)[:160]}; retrying in 60 s", flush=True)
-            state["last"] = time.time() + 60 - GAP
-    print(f"[{minutes()}] gave up after 4 tries: this case falls back", flush=True)
-    raise error
-
-
-AsyncCompletions.create = paced
+state = pacing.install()
+minutes = pacing.minutes
 
 done = {}
 if PROGRESS.exists():

@@ -104,8 +104,9 @@ HOTLINE = ("拿不准的话，可以拨打 96110 反诈专线咨询。", "If you
 
 
 def _about_someone_else(value: str, names: list[str]) -> bool:
-    # '房东的账号是6222…' gives the bank a detail rather than asking for one
-    zh = sorted({*OTHERS_ZH, *(n for n in names if re.search(r"[一-鿿]", n))}, key=len, reverse=True)
+    # '房东的账号是6222…' gives the bank a detail rather than asking for one. Names are folded the way the text is
+    # (normalized), so a payee saved as '陳靜' still matches.
+    zh = sorted({*OTHERS_ZH, *(normalized(n) for n in names if re.search(r"[一-鿿]", n))}, key=len, reverse=True)
     for m in re.finditer(rf"(?:{'|'.join(map(re.escape, zh))})的{DATA_ZH}(?!\s*(?:是|为|:|：|\d))", value):
         if m.start() == 0 or value[m.start() - 1] not in NOT_BEFORE:
             return True

@@ -19,7 +19,12 @@ router = APIRouter(prefix="/api/demo", dependencies=[Depends(require_user)])
 class AdvanceIn(BaseModel):
     days: int = Field(default=0, ge=0, le=60)
     hours: int = Field(default=0, ge=0, le=48)
+    # or straight to a moment (a waiting plan's run time): the clock lands a minute after it, never moves back
+    to: str | None = Field(default=None, max_length=40)
     lang: str = Field(default="zh", pattern="^(zh|en)$")
+
+
+MAX_JUMP_SECONDS = 400 * 86400  # a birthday plan can wait most of a year
 
 
 def enabled(request: Request):
@@ -38,6 +43,12 @@ async def advance(request: Request, body: AdvanceIn, user_id: str = Depends(requ
     enabled(request)
     seconds = body.days * 86400 + body.hours * 3600
     with Session(request.app.state.runtime.engine) as session:
+        if body.to:
+            try:
+                target = clock.parse(body.to)
+            except ValueError:
+                raise problem(422, "Not a date and time.", "不是有效的日期时间。") from None
+            seconds = min(max(int((target - clock.now(session, user_id)).total_seconds()) + 60, 0), MAX_JUMP_SECONDS)
         clock.advance(session, user_id, seconds)
         audit.append(session, user_id, "demo_clock", {"advanced_seconds": seconds})
         session.commit()

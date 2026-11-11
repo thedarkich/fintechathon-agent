@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Sparkles } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { Plan, PlanRow, PlanStatus, PlanStep } from '../api/types'
@@ -14,6 +14,32 @@ import { ShopPicker } from './Places'
 import { Decision } from './Decision'
 import { Seal, type MarkKind, type SealKind } from './Seal'
 import { VerifyDialog } from './Verify'
+
+/** Demo only: move the bank's clock to the next step's time, so a scheduled step runs while people watch (it is checked
+ * by the rules again first, as any scheduled step is). */
+function SkipAhead({ plan }: { plan: Plan }) {
+  const { tr, lang } = useLang()
+  const qc = useQueryClient()
+  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const [busy, setBusy] = useState(false)
+  const next = plan.steps.filter((s) => s.status === 'waiting' && s.run_at).map((s) => s.run_at!).sort()[0]
+  if (!health.data?.demo_tools || !next) return null
+  const when = next.slice(5, 16).replace('T', ' ')
+  return (
+    <button type="button" className="btn btn-line" disabled={busy} data-testid="skip-ahead"
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await api.advanceTo(next, lang)
+                await qc.invalidateQueries()
+              } finally {
+                setBusy(false)
+              }
+            }}>
+      {tr(`Skip to ${when} (demo)`, `快进到 ${when}（演示）`)}
+    </button>
+  )
+}
 
 export function usePlan(planId: string | null) {
   const { lang } = useLang()
@@ -281,7 +307,12 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
             {!needsPurpose && cooling > 0 && <span role="status" className="w-full text-sm font-semibold text-cinnabar sm:w-auto">{tr('This looks like a scam. Read the warning above before you go on.', '这像是诈骗，请先看清上面的提醒再继续。')}</span>}
           </div>
         )}
-        {p.status === 'scheduled' && <button type="button" className="btn btn-line mt-3" disabled={busy} onClick={() => void act(() => api.cancel(p.id, true, lang))}>{tr('Stop and undo', '停止并撤销')}</button>}
+        {p.status === 'scheduled' && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-line" disabled={busy} onClick={() => void act(() => api.cancel(p.id, true, lang))}>{tr('Stop and undo', '停止并撤销')}</button>
+            <SkipAhead plan={p} />
+          </div>
+        )}
         {p.status === 'done' && p.steps.some((s) => s.action === 'transfer' || s.action === 'phone_transfer') && (
           <Link to="/send?tab=transfers" className="mt-3 inline-flex min-h-10 items-center text-sm font-semibold text-[var(--action)]">{tr('See where the money is →', '查看到账进度 →')}</Link>
         )}

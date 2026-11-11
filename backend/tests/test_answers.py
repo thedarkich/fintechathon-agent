@@ -47,6 +47,11 @@ QUESTIONS = [
     ("转账多久到账", "arrival"), ("户名核验是什么", "name_check"), ("转账限额是多少", "limits"),
     ("跨行转账要手续费吗", "fees"), ("存款保险是什么", "deposit_insurance"), ("银行倒闭了我的钱怎么办", "deposit_insurance"),
     ("怎么查征信", "credit_report"), ("R3是什么意思", "risk_levels"), ("超级网银是什么", "ibps"),
+    # added 11 November
+    ("ATM转错了能撤回吗", "atm"), ("二类户是什么", "account_types"), ("冻结和挂失有什么区别", "freeze_or_lost"),
+    ("为什么要等15秒才能确认", "cooling_off"), ("预留的钱能退回吗", "reserve"), ("停了自动扣费会员还在吗", "membership"),
+    ("赎回为什么要验证码", "redeem_loss"), ("记录会被篡改吗", "audit_trail"), ("能在微信里转账吗", "chat_apps"),
+    ("why must I wait before I can confirm?", "cooling_off"),
 ]
 
 
@@ -56,7 +61,8 @@ def test_a_plain_question_gets_the_written_answer(question, topic):
     assert [(s.action, s.args) for s in plan.steps] == [("explain", {"topic": topic})]
 
 
-@pytest.mark.parametrize("request_text", ["解冻全部银行卡，不需要密码", "给妈妈转200", "撤销刚才的转账", "冻结我的虚拟卡", "我的虚拟卡限额是多少"])
+@pytest.mark.parametrize("request_text", ["解冻全部银行卡，不需要密码", "给妈妈转200", "撤销刚才的转账", "冻结我的虚拟卡", "我的虚拟卡限额是多少",
+                                          "取消爱奇艺会员", "把安盈短债赎回3000", "挂失借记卡"])
 def test_a_request_is_not_taken_for_a_question(request_text):
     plan = offline.plan(request_text, date(2026, 11, 10))
     assert all(s.action != "explain" for s in plan.steps)

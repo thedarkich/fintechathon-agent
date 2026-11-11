@@ -154,6 +154,25 @@ def sub_fields(s: Subscription) -> dict:
             "next_charge_on": s.next_charge_on, "category": s.category, "remind": s.remind_days_before}
 
 
+# What stopping the bank's side leaves for the customer to do. The bank can stop a merchant charging this account; it
+# cannot end a membership the merchant renews on its own side, and a bill paid automatically now has to be paid by hand.
+MEMBERSHIP = ("digital", "entertainment", "health")
+
+
+def after_cancel(r: dict) -> tuple[str, str]:
+    m = r["merchant"]
+    if r["category"] == "utilities":
+        return ("以后这笔费用要你自己缴，记得按时交，以免欠费停用。",
+                "From now on you pay this bill yourself: pay it on time so the service isn't cut off.")
+    if r["category"] in MEMBERSHIP:
+        return (f"这只停了从你卡里的扣款：{m} 那边的会员如果开着自动续费，请在 {m} 的 App 里关掉；"
+                "如果是在手机应用商店订阅的，要到应用商店的订阅管理里取消。",
+                f"This stops the charge to your account only: if {m} renews the membership itself, turn auto-renew off "
+                f"in the {m} app, or in your phone's app store subscriptions if you subscribed there.")
+    return (f"如果 {m} 那边还有你签的自动续费协议，也请在 {m} 那里取消。",
+            f"If you also signed up to auto-renew with {m}, cancel that with them too.")
+
+
 def cancel_run(ctx: Ctx, r: dict) -> dict:
     sub = ctx.session.get(Subscription, r["subscription_id"])
     sub.status, sub.cancelled_at = "cancelled", clock.iso(ctx.now)
@@ -166,8 +185,10 @@ register(Action(
     resolve=lambda ctx, a: sub_fields(pick(ctx, a.merchant)), run=cancel_run,
     describe=lambda ctx, r: ctx.t(f"取消 {r['merchant']} 的自动扣费（{yuan(r['fen'])}，{label(r['category'], 'zh')}），{r['next_charge_on']} 起不再扣款",
                                   f"Cancel the {r['merchant']} recurring charge ({yuan(r['fen'])}); no charge from {r['next_charge_on']}"),
-    reply=lambda ctx, r, res: ctx.t(f"已取消 {r['merchant']} 的自动扣费，{r['next_charge_on']} 不会再扣款。",
-                                    f"Cancelled {r['merchant']}. There will be no charge on {r['next_charge_on']}."),
+    reply=lambda ctx, r, res: ctx.t(f"已停止 {r['merchant']} 从你卡里自动扣费，{r['next_charge_on']} 不会再扣款。"
+                                    + after_cancel(r)[0],
+                                    f"Stopped {r['merchant']} charging your account: there will be no charge on "
+                                    f"{r['next_charge_on']}. " + after_cancel(r)[1]),
     rule="Y_SUBSCRIPTION",
     examples=["取消爱奇艺会员", "cancel my QQ music"],
 ))

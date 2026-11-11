@@ -292,3 +292,25 @@ def test_close_wordings_and_flagged_requests_still_go_to_the_model(tmp_path):
     body = bank.chat("给妈妈转200要多久到账")
     source = next(c for m in body["messages"] for c in m["cards"] if c["type"] == "source")
     assert source["by"] == "ai" and source["model"] == "fake-model"
+
+
+def test_the_model_sees_numbers_with_the_middle_hidden(tmp_path):
+    # the customer typed a full phone number; the model gets 155****1190 and copies it into the plan, and the bank puts
+    # the full number back before checking the plan against what the customer said
+    reply = {"steps": [{"id": "s1", "action": "transfer", "args": {"payee": "155****1190", "amount_yuan": 50}}]}
+    bank, gateway = bank_with(tmp_path, reply)
+    body = bank.chat("麻烦帮我给15527301190这个号码转50块钱，是上次的午饭钱")
+    assert gateway.calls, "the model was not asked"
+    assert "15527301190" not in gateway.calls[-1]["user"] and "155****1190" in gateway.calls[-1]["user"]
+    plan = body["plan"]
+    assert plan["source"] == "ai" and plan["steps"][0]["action"] == "transfer"
+    assert plan["steps"][0]["status"] != "failed", plan
+
+
+def test_masking_keeps_card_numbers_and_leaves_amounts():
+    from app.agent.planner import mask_numbers
+
+    hidden = {}
+    assert mask_numbers("卡号 6222 6005 1234 9876 转500", hidden) == "卡号 6222********9876 转500"
+    assert hidden == {"6222********9876": "6222600512349876"}
+    assert mask_numbers("转1000元，订单20261111", {}) == "转1000元，订单20261111"

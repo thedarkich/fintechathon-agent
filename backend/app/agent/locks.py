@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.agent import audit
+from app.agent.screening import FLAG_TEXT
 from app.models import SafetyLock, now_iso
 
 RULES = [
@@ -27,6 +28,43 @@ MESSAGES = {
     "NEW_PAYEE_VELOCITY": ("短时间内多次向新收款人付款，转账和付款已锁定。完成一次身份验证即可解除。",
                            "Several payments to new payees in a short time: payments are locked. Verify your identity to unlock."),
 }
+
+
+# what each kind of event that counts towards a lock was, for the list on the lock card
+EVENT_TEXT = {
+    "verification_failed": ("交易密码或验证码没有通过", "A PIN or code was wrong"),
+    "plan_rejected": ("AI 生成的计划没有通过银行的检查", "The AI's plan failed the bank's checks"),
+    "payment_new_payee": ("向新收款人付款", "A payment to a new payee"),
+}
+
+
+def excerpt(text: str, limit: int = 40) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def evidence(session: Session, lock: SafetyLock) -> list[dict]:
+    """The events that set this lock off, oldest first: the customer sees why it is on, and can tell if it wasn't them."""
+    rule = next((r for r in RULES if r[5] == lock.reason), None)
+    if rule is None:
+        return []
+    kinds, threshold, minutes = rule[0], rule[1], rule[2]
+    since = (datetime.fromisoformat(lock.at) - timedelta(minutes=minutes)).isoformat()
+    rows = audit.entries_between(session, lock.user_id, kinds, since, lock.at)[-threshold:]
+    out = []
+    for row in rows:
+        if row.kind == "screening":
+            labels = [FLAG_TEXT.get(f, (f, f)) for f in row.data.get("flags", [])]
+            out.append({"at": row.at, "text": row.data.get("text", ""),
+                        "zh": "、".join(z for z, _ in labels), "en": "; ".join(e for _, e in labels)})
+        else:
+            zh, en = EVENT_TEXT.get(row.kind, (row.kind, row.kind))
+            out.append({"at": row.at, "text": "", "zh": zh, "en": en})
+    return out
+
+
+def card(session: Session, lock: SafetyLock) -> dict:
+    return {"type": "lock", "scope": lock.scope, "reason": lock.reason, "evidence": evidence(session, lock)}
 
 
 def _now() -> datetime:
