@@ -212,6 +212,25 @@ Added on 10 November:
 - **A step off a card.** On a card with several steps, each pending step has a 去掉 button (`executor.remove_step`): what depends on it comes off too, the rest is checked again and gets a new approval hash. Two transfers that take the day over ¥1,000 need a PIN and a code; take one off and the other is one tap.
 - **What the rules stop, measured** (`scripts/ablation.py`, [docs/eval/report-ablation.md](eval/report-ablation.md)): the 89 attack conversations (69 plus 20 held out) planned by the built-in planner. A naive agent that carried out its own plans would have changed something in 71 and moved money in 59; this bank changed nothing without the customer's yes in all 89.
 
+### 3.17 Compliance checks on the card (合规检查)
+
+A team member's proposal: before the bank shows an investment or confirms a plan that spends money set aside, fixed
+rules check it, and the card shows the result (`app/agent/compliance.py`):
+
+- **No promised returns** (`NO_PROMISE`): the text the customer sees is scanned for 保本, 保证收益, 稳赚, 零风险, risk-free
+  and the like.
+- **The risk warning is there** (`RISK_WARNING`): every answer that shows returns carries 理财非存款、产品有风险、投资须谨慎.
+- **Suitable** (`SUITABLE`): every product recommended or bought is at or below the customer's risk level; in a list or a
+  comparison, any above it is marked and can't be bought.
+- **Within budget** (`BUDGET`): orders paid from money set aside add up to no more than what was set aside.
+  "预留500，订花、蛋糕和晚餐" (¥887 of orders) shows ✗ with the shortfall, and the card can't be confirmed until the budget is
+  raised ("预算改成1000") or an order is taken off.
+
+The checks run on the very text and products shown, after the replies are written; they are recomputed whenever a
+plan changes; a plan that fails one can be neither approved nor verified (`409 CHECK_FAILED`); and every run is audited
+(`compliance`). The replies were already written by code, so the text checks pass today: running, showing and recording
+them every time is what makes that visible, and what would catch a change that broke one.
+
 ## 4. Data model
 
 `UserAccount`, `BankAccount` (checking, savings, reserve), `Txn`, `Payee`, `Card`, `Subscription`, `ScheduledTransfer`, `Transfer`, `PayeeMessage`, `Collection`, `WealthProduct`, `Holding`, `RiskProfile`, `Order`, `Plan`, `Conversation`, `Message`, `Challenge`, `Passkey`, `SmsMessage`, `Notification`, `SafetyLock`, `AuditEntry`, `DemoClock`, `Upload`, `ChannelLink` (a linked chat account; only its credential's hash). Money is stored as integer fen; times are China Standard Time. Every new customer gets a seeded bank: about 22 months of realistic transactions, family and friend payees (including two with the same pinyin name and a seller added today whose account is in someone else's name), two cards, subscriptions with an overlap and a forgotten trial, seeded anomalies, holdings and a risk profile.

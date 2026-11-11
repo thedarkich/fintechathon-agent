@@ -180,3 +180,54 @@ def test_the_only_step_is_cancelled_not_removed(bank):
     refused = bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s1"})
     assert refused.status_code == 409 and refused.json()["code"] == "NOTHING_LEFT"
     assert bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": "s9"}).status_code == 404
+
+
+# --- compliance checks on the card: the budget of money set aside, and investments ---
+
+
+def checks_of(plan_or_card) -> dict:
+    return {c["code"]: c for c in plan_or_card.get("checks") or []}
+
+
+def test_orders_over_the_money_set_aside_cannot_be_confirmed(bank):
+    plan = bank.chat("下个月老婆生日，帮我预留500，提前两天订花、蛋糕和晚餐")["plan"]
+    assert [s["action"] for s in plan["steps"]][-3:] == ["merchant_order"] * 3 and plan["status"] == "awaiting_approval"
+    budget = checks_of(plan)["BUDGET"]
+    assert not budget["ok"] and "超出" in budget["zh"]
+    refused = bank.approve(plan)
+    assert refused.status_code == 409 and refused.json()["code"] == "CHECK_FAILED"
+    # take the dinner off and the rest fits: the card is checked again
+    dinner = next(s["id"] for s in plan["steps"] if "晚餐" in s["text"] or "餐" in s["text"].split("：")[0])
+    fits = bank.post(f"/api/plans/{plan['id']}/remove", {"step_id": dinner}).json()["plan"]
+    assert checks_of(fits)["BUDGET"]["ok"]
+    assert bank.approve(fits).json()["plan"]["status"] == "scheduled"
+
+
+def test_a_budget_that_fits_passes_the_check(bank):
+    plan = bank.chat("下个月老婆生日，帮我预留1000，提前两天订花、蛋糕和晚餐")["plan"]
+    assert checks_of(plan)["BUDGET"]["ok"] and "不超过" in checks_of(plan)["BUDGET"]["zh"]
+    assert bank.approve(plan).json()["plan"]["status"] == "scheduled"
+
+
+def test_answers_that_offer_investments_carry_their_checks(bank):
+    body = bank.chat("有哪些理财产品")
+    card = next(c for m in body["messages"] for c in m.get("cards") or [] if c["type"] == "products")
+    checks = checks_of(card)
+    assert set(checks) == {"NO_PROMISE", "RISK_WARNING", "SUITABLE"} and all(c["ok"] for c in checks.values())
+    assert "理财非存款、产品有风险、投资须谨慎" in body["messages"][-1]["text"]
+
+
+def test_a_promise_or_a_missing_warning_fails_the_check():
+    from app.agent import compliance
+
+    assert not compliance.no_promise(["这款产品保本保息，稳赚不赔"])["ok"]
+    assert not compliance.no_promise(["A risk-free, guaranteed return"])["ok"]
+    assert compliance.no_promise(["近一年收益 3.10%，最大回撤 0.40%"])["ok"]
+
+
+def test_buying_an_investment_shows_the_checks_on_its_card(bank):
+    plan = bank.chat("申购稳享货币A5000元")["plan"]
+    if plan["status"] != "awaiting_approval":
+        pytest.skip("this customer has no risk assessment yet")
+    checks = checks_of(plan)
+    assert checks["SUITABLE"]["ok"] and checks["NO_PROMISE"]["ok"] and checks["RISK_WARNING"]["zh"].startswith("理财非存款")

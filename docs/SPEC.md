@@ -77,6 +77,7 @@ A step approved at one tier is checked again when it actually runs. If the tier 
 - **Yellow**: the client shows the confirmation card (every step, every resolved detail, every tier) and sends back the plan's `approval_hash`. A changed plan has a different hash, so an old confirmation cannot approve it.
 - **Red**: confirmation plus the 6-digit transaction PIN plus a second factor: an SMS code (simulated; delivered to the in-app phone panel with the operation details in the text) or a passkey (WebAuthn: device face/fingerprint unlock or a security key). Codes and PINs go to a separate endpoint and are never shown to the AI or written to the audit log.
 - Codes expire after 5 minutes and allow 3 attempts.
+- **Compliance checks** (`agent/compliance.py`): a plan that spends money set aside, or buys an investment, carries `checks` (BUDGET; SUITABLE, NO_PROMISE, RISK_WARNING), recomputed whenever it changes; while one fails the plan can be neither approved nor verified (`409 CHECK_FAILED`). Answers that offer investments carry the same checks on their card. Audited as `compliance`.
 - **Cooling-off**: a plan with a pending step carrying `S_SCAM_PURPOSE` or `S_SCAM_WORDS` can be neither approved nor verified until `COOLING_OFF_SECONDS` (15, setting `cooling_off_seconds`) after it last changed: the server answers `409 COOLING_OFF`, checked before the PIN and code are used, and the plan view carries `cooling_until` for the card's countdown.
 
 ## 5. Plan format (planner output)

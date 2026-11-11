@@ -154,5 +154,5 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
     return {"id": plan.id, "status": plan.status, "tier": plan.tier, "source": plan.source, "model": plan.model,
             "planned_ms": plan.planned_ms, "flags": plan.flags,
             "approval_hash": plan.approval_hash if plan.status == "awaiting_approval" else None,
-            "cooling_until": cooling.isoformat() if cooling else None,
+            "cooling_until": cooling.isoformat() if cooling else None, "checks": plan.checks or [],
             "ask": plan.ask, "steps": steps, "created_at": plan.created_at, "request": plan.request}

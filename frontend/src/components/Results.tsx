@@ -8,7 +8,7 @@ import { useLang } from '../i18n'
 import { useChat } from '../lib/chat'
 import { category, categoryColor, stamp, yuan } from '../lib/format'
 import { CategoryIcon } from './Icon'
-import { Badge, LIST, LoadError, Pager } from './bits'
+import { Badge, ComplianceChecks, LIST, LoadError, Pager } from './bits'
 import { ConfirmCard } from './PlanView'
 import { PlacesCard, ReservationCard, ReservationsCard } from './Places'
 import { SealMark } from './Seal'
@@ -442,7 +442,8 @@ export function Result({ card }: { card: Card }) {
             ))}
           </Table>
           {safer && <p className="text-sm">{tr(`Lower risk: ${safer.name}. Higher returns usually come with larger swings.`, `风险更低的是 ${safer.name}；收益更高的产品通常波动也更大。`)}</p>}
-          <p className="text-xs text-ink2">{tr('Simulated products. Not investment advice.', '模拟产品，不构成投资建议。')}</p>
+          <p className="text-xs text-ink2">{tr('Investments are not deposits and carry risk. Simulated products, not investment advice.', '理财非存款、产品有风险、投资须谨慎。模拟产品，不构成投资建议。')}</p>
+          <ComplianceChecks checks={card.checks} />
         </div>
       )
     }
@@ -454,7 +455,8 @@ export function Result({ card }: { card: Card }) {
             sub: `R${p.risk_level} · ${p.yield_bp ? `${tr('7-day', '七日年化')} ${(p.yield_bp / 100).toFixed(2)}%` : `${tr('1 year', '近一年')} ${(p.return_1y_bp / 100).toFixed(2)}%`}`,
             value: p.suitable ? <BuyButton name={p.name} /> : <span className="text-sm font-semibold text-cinnabar">{tr('Above your level', '超出等级')}</span>,
           }))} />
-          <p className="text-xs text-ink2">{tr('Simulated products. Not investment advice.', '模拟产品，不构成投资建议。')}</p>
+          <p className="text-xs text-ink2">{tr('Investments are not deposits and carry risk. Simulated products, not investment advice.', '理财非存款、产品有风险、投资须谨慎。模拟产品，不构成投资建议。')}</p>
+          <ComplianceChecks checks={card.checks} />
         </div>
       )
     case 'receipt_reading':

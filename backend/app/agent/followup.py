@@ -363,9 +363,9 @@ def product(first: dict, t: str, before: str = "") -> Followup | None:
         rate_en = f"7-day annualised {chosen['yield_bp'] / 100:.2f}%" if chosen.get("yield_bp") else f"{chosen['return_1y_bp'] / 100:.2f}% over the last year"
         drop = chosen.get("max_drawdown_bp") or 0
         return Followup(note=(f"{chosen['name']}：风险等级 R{chosen['risk_level']}（{level[0]}），{rate_zh}，最大回撤 {drop / 100:.2f}%。"
-                              f"{'在你的风险等级以内。' if chosen.get('suitable') else '超出你的风险等级，不能购买。'}模拟产品，不构成投资建议。",
+                              f"{'在你的风险等级以内。' if chosen.get('suitable') else '超出你的风险等级，不能购买。'}理财非存款、产品有风险、投资须谨慎。模拟产品，不构成投资建议。",
                               f"{chosen['name']}: risk R{chosen['risk_level']} ({level[1]}), {rate_en}, largest drop {drop / 100:.2f}%. "
-                              f"{'Within your risk level.' if chosen.get('suitable') else 'Above your risk level, so it cannot be bought.'} Simulated product, not investment advice."))
+                              f"{'Within your risk level.' if chosen.get('suitable') else 'Above your risk level, so it cannot be bought.'} Investments are not deposits and carry risk. Simulated product, not investment advice."))
     buy_words = "|".join(re.escape(w) for w in BUY)
     if not bare(t, ORDINAL_WORDS, AMOUNT_WORDS, CN_NUMBER, buy_words, r"\bthis\b|这个|那个"):
         return None  # 'how many times did I take a taxi', 'Undo the last transfer' are requests of their own

@@ -239,3 +239,26 @@ export function Pager({ page, pages, onChange, label }: { page: number; pages: n
 export const LIST = 'card divide-y divide-[var(--rule)] overflow-hidden'
 export const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-3 text-body'
 export const EMPTY = 'card px-4 py-4 text-sm text-ink2'
+
+export type ComplianceCheck = { code: string; ok: boolean; zh: string; en: string }
+
+/** 合规检查: what the bank's fixed rules checked before showing an investment or confirming a plan, as the card shows
+ * it. Nothing here is decided in the browser: the server ran each check and refuses a confirmation that fails one. */
+export function ComplianceChecks({ checks }: { checks?: ComplianceCheck[] }) {
+  const { tr, lang } = useLang()
+  if (!checks?.length) return null
+  const failed = checks.some((c) => !c.ok)
+  return (
+    <div className={`mt-3 rounded-tile px-3 py-2.5 text-sm ${failed ? 'bg-[var(--cinnabar-wash)]' : 'bg-paper2'}`}>
+      <p className="mb-1 text-xs font-semibold text-ink2">{tr('Compliance check (the bank’s rules, not the AI)', '合规检查（由银行规则完成，不是 AI）')}</p>
+      <ul className="space-y-1">
+        {checks.map((c) => (
+          <li key={c.code + c.zh} className="flex gap-2 leading-snug">
+            <span aria-hidden className={`shrink-0 font-semibold ${c.ok ? 'text-jade' : 'text-cinnabar'}`}>{c.ok ? '✓' : '✗'}</span>
+            <span className={c.ok ? '' : 'font-semibold text-cinnabar'}>{lang === 'zh' ? c.zh : c.en}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

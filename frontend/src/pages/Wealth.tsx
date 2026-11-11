@@ -90,7 +90,7 @@ export default function Wealth() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-ink2">{tr('Simulated products. Not investment advice.', '模拟产品，不构成投资建议。')}</p>
+          <p className="mt-3 text-xs text-ink2">{tr('Investments are not deposits and carry risk. Simulated products, not investment advice.', '理财非存款、产品有风险、投资须谨慎。模拟产品，不构成投资建议。')}</p>
         </Section>
       </>}
     </main>

@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm.attributes import flag_modified
 
 from app import clock
-from app.agent import audit, policy, screening
+from app.agent import audit, compliance, policy, screening
 from app.agent.actions import REGISTRY
 from app.agent.core import TIERS, Ask, Ctx, Refuse
 from app.bank.ledger import BankError
@@ -215,14 +215,22 @@ def prepare(ctx: Ctx, plan: Plan) -> Plan:
     pending = [s for s in steps if s.get("status") == "pending"]
     if not pending:
         plan.status = "done"
+        plan.checks = None
     else:
         plan.tier = max((s["tier"] for s in pending), key=lambda t: TIERS[t])
         plan.status = "awaiting_approval"
         plan.approval_hash = approval_hash(plan, steps)
         audit.append(ctx.session, ctx.user.id, "approval_requested",
                      {"tier": plan.tier, "steps": [s["id"] for s in pending], "hash": plan.approval_hash}, plan.id)
+        # checked again whenever the plan changes (an edit, a step taken off, a budget raised)
+        plan.checks = compliance.for_plan(ctx, plan, steps, lambda s: REGISTRY[s["action"]].describe(ctx, s["resolved"])) or None
     save(plan, steps)
     return plan
+
+
+def check_compliance(plan: Plan) -> None:
+    if bad := compliance.failed(plan):
+        raise PlanError(409, "CHECK_FAILED", bad["en"], bad["zh"])
 
 
 def approve(ctx: Ctx, plan: Plan, supplied_hash: str, *, verified: bool, method: str | None = None) -> Plan:
@@ -231,6 +239,7 @@ def approve(ctx: Ctx, plan: Plan, supplied_hash: str, *, verified: bool, method:
     if not hmac.compare_digest(supplied_hash or "", plan.approval_hash):
         raise PlanError(409, "PLAN_CHANGED", "The plan changed. Review it again.", "计划内容已变化，请重新确认。")
     check_cooling(plan)
+    check_compliance(plan)
     if plan.tier == "red" and not verified:
         raise PlanError(403, "VERIFICATION_REQUIRED", "This needs strong verification.", "该操作需要强验证。")
     if any(s.get("status") == "pending" and s.get("purpose_needed") for s in plan.steps):

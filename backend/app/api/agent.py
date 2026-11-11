@@ -247,6 +247,7 @@ async def plan_verify(request: Request, plan_id: str, body: VerifyIn, user_id: s
             raise problem(409, "This plan is not waiting for approval.", "该计划不在待确认状态。", "NOT_AWAITING")
         try:  # before the PIN and the code are used up
             executor.check_cooling(plan)
+            executor.check_compliance(plan)
         except PlanError as exc:
             raise plan_error(exc) from None
         try:

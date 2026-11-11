@@ -9,7 +9,7 @@ import type { Strings } from '../i18n/strings'
 import { useOverview } from '../lib/bank'
 import { useChat } from '../lib/chat'
 import { seconds, stamp, yuan } from '../lib/format'
-import { Notice, TierTag } from './bits'
+import { ComplianceChecks, Notice, TierTag } from './bits'
 import { ShopPicker } from './Places'
 import { Decision } from './Decision'
 import { Seal, type MarkKind, type SealKind } from './Seal'
@@ -155,6 +155,7 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
   const failed = p.steps.find((s) => s.error)
   const asking = waiting ? pending.filter((s) => s.purpose_options) : []
   const needsPurpose = pending.some((s) => s.purpose_needed)
+  const checkFailed = (p.checks ?? []).some((c) => !c.ok)
   const seal = sealFor(p)
   const rows = single?.details ?? []
   const { mismatch, warning, scam } = single ? alarmsOf(single) : { mismatch: undefined, warning: undefined, scam: false }
@@ -236,6 +237,7 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
           </ol>
         )}
 
+        {waiting && <ComplianceChecks checks={p.checks} />}
         {waiting && deciding?.rule_text && (
           <p className="mt-3 text-sm leading-snug text-ink2">
             {p.tier === 'red' ? tr('You’ll need your PIN and an SMS code, or a passkey. Why: ', '需要交易密码和短信验证码，或通行密钥。原因：') : tr('Why: ', '原因：')}
@@ -271,10 +273,11 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
         {waiting && (
           <div className="confirm-actions mt-4 flex flex-wrap items-center gap-2">
             {p.tier === 'red'
-              ? <button type="button" className="btn bg-cinnabar px-5 text-white hover:brightness-110 max-sm:flex-1" disabled={busy || needsPurpose || cooling > 0} onClick={() => setVerifying(true)}>{cooling > 0 ? tr(`Verify (${cooling} s)`, `验证并确认（${cooling} 秒）`) : tr('Verify and confirm', '验证并确认')}</button>
-              : <button type="button" className="btn btn-ink px-6 max-sm:flex-1" disabled={busy || needsPurpose || cooling > 0} onClick={() => void act(() => api.approve(p.id, p.approval_hash!, lang))}>{cooling > 0 ? tr(`Confirm (${cooling} s)`, `确认（${cooling} 秒）`) : tr('Confirm', '确认')}</button>}
+              ? <button type="button" className="btn bg-cinnabar px-5 text-white hover:brightness-110 max-sm:flex-1" disabled={busy || needsPurpose || cooling > 0 || checkFailed} onClick={() => setVerifying(true)}>{cooling > 0 ? tr(`Verify (${cooling} s)`, `验证并确认（${cooling} 秒）`) : tr('Verify and confirm', '验证并确认')}</button>
+              : <button type="button" className="btn btn-ink px-6 max-sm:flex-1" disabled={busy || needsPurpose || cooling > 0 || checkFailed} onClick={() => void act(() => api.approve(p.id, p.approval_hash!, lang))}>{cooling > 0 ? tr(`Confirm (${cooling} s)`, `确认（${cooling} 秒）`) : tr('Confirm', '确认')}</button>}
             <button type="button" className="btn btn-line px-5" disabled={busy} onClick={() => void act(() => api.cancel(p.id, false, lang))}>{tr('Cancel', '取消')}</button>
             {needsPurpose && <span className="w-full text-sm font-semibold text-[var(--amber-ink)] sm:w-auto">{tr('Choose what it is for first.', '请先选择用途。')}</span>}
+            {checkFailed && <span role="status" className="w-full text-sm font-semibold text-cinnabar sm:w-auto">{tr('A check above failed: change the card first.', '上面有一项检查没通过，请先修改卡片。')}</span>}
             {!needsPurpose && cooling > 0 && <span role="status" className="w-full text-sm font-semibold text-cinnabar sm:w-auto">{tr('This looks like a scam. Read the warning above before you go on.', '这像是诈骗，请先看清上面的提醒再继续。')}</span>}
           </div>
         )}

@@ -7,6 +7,7 @@ from pydantic import Field
 from sqlmodel import select
 
 from app import clock
+from app.agent.compliance import WARNING
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.agent.resolve import find_holding, find_product
 from app.bank import ledger
@@ -17,7 +18,8 @@ LEVEL = {1: ("保守型 C1", "Conservative (C1)"), 2: ("稳健型 C2", "Cautious
          4: ("成长型 C4", "Growth (C4)"), 5: ("进取型 C5", "Aggressive (C5)")}
 KIND = {"money_market": ("货币基金", "money-market fund"), "bond": ("债券基金", "bond fund"),
         "mixed": ("混合基金", "mixed fund"), "equity": ("股票基金", "equity fund"), "qdii": ("QDII 基金", "QDII fund")}
-DISCLAIMER = ("以上为模拟产品，仅用于演示，不构成投资建议。", "These are simulated demo products, not investment advice.")
+# the risk warning banks print next to wealth products (agent/compliance.py checks every answer carries it)
+DISCLAIMER = (WARNING[0] + "以上为模拟产品，仅用于演示，不构成投资建议。", WARNING[1] + " These are simulated demo products, not investment advice.")
 
 QUESTIONS = [
     ("您的投资经验？", "Your investing experience?", ["没有", "2 年以内", "2–5 年", "5 年以上"], ["None", "Under 2 years", "2–5 years", "Over 5 years"]),

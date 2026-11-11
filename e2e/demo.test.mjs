@@ -185,3 +185,16 @@ test('taking a step off a card checks the rest again: two transfers over the lim
   await button('确认', card).click();
   await shown('已办好');
 });
+
+test('orders over the money set aside fail the compliance check until one comes off', async () => {
+  await say('下个月老婆生日，帮我预留500，提前两天订花、蛋糕和晚餐');
+  const card = main().locator('.confirm-card').last();
+  await card.getByText(/合规检查/).waitFor();
+  await card.getByText(/超出预留的/).waitFor();
+  assert.ok(await button('确认', card).isDisabled());
+  await shot('over-budget');
+  await card.getByRole('button', { name: /去掉“.*晚餐/ }).click();
+  await card.getByText(/不超过预留的/).waitFor();
+  await button('确认', card).click();
+  await shown('已安排');
+});

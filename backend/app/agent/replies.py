@@ -9,7 +9,7 @@ import json
 
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.agent import locks, policy
+from app.agent import compliance, locks, policy
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.models import Plan
@@ -65,10 +65,13 @@ def compose(ctx: Ctx, plan: Plan) -> tuple[str, list[dict], str]:
         status = step.get("status")
         resolved = step.get("resolved") or {}
         if status == "done":
-            lines.append(action.reply(ctx, resolved, step.get("result") or {}))
+            text = action.reply(ctx, resolved, step.get("result") or {})
+            lines.append(text)
             if action.card:
                 card = action.card(ctx, resolved, step.get("result") or {})
                 if card:
+                    if step["action"] in compliance.ANSWERS:  # run on the very text and products shown
+                        card["checks"] = compliance.for_answer(ctx, step["action"], text, step.get("result") or {}, plan.id)
                     cards.append(card)
             summary.append(f"[done] {planned(step, plan)}")
         elif status == "failed":

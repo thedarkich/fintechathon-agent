@@ -310,6 +310,15 @@ More everyday requests (10 November, `final`; ARCHITECTURE §3.16):
 - Tests: `tests/test_more_requests.py` (26) and 4 more browser flows. Now 734 tests: 724 in the backend and
   10 in a browser, all passing.
 
+Compliance checks on the card (10 November, a team member's proposal; ARCHITECTURE §3.17): `app/agent/compliance.py`
+runs NO_PROMISE, RISK_WARNING, SUITABLE and BUDGET on investment answers and on plans that spend money set aside or buy
+an investment; plans carry `checks` (new nullable column), a failed one blocks approve and verify (`CHECK_FAILED`), the
+card shows the panel and disables 确认, each run is audited. The investment answers and cards now carry
+理财非存款、产品有风险、投资须谨慎. Already there before: the birthday plan books a table (partner restaurant, or a real place
+picked on the card), the review trust score (`app/trust.py`, reviews simulated, the engine real), and suitability enforced
+at purchase. Pitch wording for the reviews: say the rules check simulated reviews; don't call them "verifiable, authentic".
+5 backend tests and a browser flow. Now 740 tests: 729 in the backend and 11 in a browser, all passing.
+
 ## Still to do
 
 1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel

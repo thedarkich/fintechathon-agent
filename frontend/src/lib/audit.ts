@@ -33,6 +33,7 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   step_done: { mark: 'done', zh: '步骤完成', en: 'Step done', group: 'actions' },
   step_failed: { mark: 'refused', zh: '步骤未完成', en: 'Step failed', group: 'actions' },
   step_removed: { mark: 'change', zh: '从卡片上去掉一步', en: 'Step taken off the card', group: 'decisions' },
+  compliance: { mark: 'query', zh: '合规检查', en: 'Compliance check', group: 'security' },
   step_unknown: { mark: 'pending', zh: '应答超时，按订单号查询', en: 'Timed out: looked up by order number', group: 'actions' },
   demo_fault: { mark: 'change', zh: '演示：模拟超时', en: 'Demo: timeout armed', group: 'actions' },
   compensated: { mark: 'undone', zh: '已撤销', en: 'Undone', group: 'actions' },
@@ -116,6 +117,11 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'purpose': return { text: `${step(d.step)} · ${tr('what it is for', '用途')}${zh ? '：' : ': '}${word('purpose', d.purpose)}`, codes: `${s(d.step)} · ${s(d.purpose)}` }
     case 'resolution': case 'step_started': case 'step_done': case 'step_failed': case 'compensated':
       return { text: `${step(d.step)} · ${actionLabel(s(d.action), lang)}`, codes: `${s(d.step)} · ${s(d.action)}${d.code ? ` · ${s(d.code)}` : ''}` }
+    case 'compliance': {
+      const rows = Array.isArray(d.checks) ? (d.checks as { code: string; ok: boolean }[]) : []
+      const bad = rows.filter((c) => !c.ok).map((c) => c.code)
+      return { text: bad.length ? tr(`failed: ${bad.join(', ')}`, `未通过：${bad.join('、')}`) : tr(`all ${rows.length} passed`, `${rows.length} 项全部通过`), codes: rows.map((c) => c.code).join(' · ') }
+    }
     case 'step_removed':
       return { text: `${step(d.step)}${list(d.with).length ? tr(` (and ${list(d.with).join(', ')}, which depended on it)`, `（连同依赖它的 ${list(d.with).join('、')}）`) : ''}`, codes: s(d.step) }
     case 'step_unknown':

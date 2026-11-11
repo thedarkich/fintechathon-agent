@@ -387,6 +387,7 @@ class Plan(SQLModel, table=True):
     model: str | None = None
     steps: list = json_list()
     ask: dict | None = json_optional()
+    checks: list | None = json_optional()  # the compliance checks shown on the card (agent/compliance.py)
     flags: list = json_list()
     approval_hash: str | None = None
     tier: str = "green"
