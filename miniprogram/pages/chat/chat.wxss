@@ -4,7 +4,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: 20rpx;
   background: var(--amber-wash); color: var(--ink); padding: 20rpx 28rpx; font-size: 26rpx;
 }
-.btn.small { min-height: 64rpx; font-size: 26rpx; padding: 0 24rpx; }
+.btn.small { min-height: 64rpx; font-size: 26rpx; padding: 0 24rpx; flex-shrink: 0; }
+.banner text { flex: 1; }
 
 .log { flex: 1; min-height: 0; padding: 24rpx 24rpx 0; box-sizing: border-box; }
 .end { height: 24rpx; }
@@ -19,7 +20,7 @@
 }
 .avatar.ghost { background: transparent; }
 
-.bubble { max-width: 76%; padding: 18rpx 24rpx; border-radius: 20rpx; white-space: pre-wrap; word-break: break-all; }
+.bubble { max-width: 76%; padding: 18rpx 24rpx; border-radius: 20rpx; white-space: pre-wrap; overflow-wrap: break-word; }
 .bubble.mine { background: var(--green); color: #ffffff; border-bottom-right-radius: 6rpx; }
 .bubble.theirs { background: var(--card); border: 1rpx solid var(--rule); border-top-left-radius: 6rpx; }
 .typing { color: var(--ink-2); }
@@ -50,5 +51,5 @@
   background: var(--card); border-top: 1rpx solid var(--rule);
 }
 .gear { font-size: 24rpx; color: var(--ink-2); flex-shrink: 0; }
-.input { flex: 1; min-height: 76rpx; padding: 0 20rpx; background: var(--paper); border-radius: 14rpx; }
-.btn.send { min-height: 76rpx; padding: 0 28rpx; }
+.input { flex: 1; min-width: 0; min-height: 76rpx; padding: 0 20rpx; background: var(--paper); border-radius: 14rpx; }
+.btn.send { min-height: 76rpx; padding: 0 28rpx; flex-shrink: 0; }

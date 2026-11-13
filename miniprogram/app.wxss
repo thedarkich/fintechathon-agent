@@ -25,16 +25,19 @@ page {
   padding: 28rpx;
 }
 
+/* WeChat's own button style (button.wx-button-size-normal) sets width 184px and auto side margins, which beat a plain
+   class. Undo both: in a column the button then stretches to full width, in a row it fits its text. */
 .btn {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: auto !important;
   min-height: 88rpx;
   border-radius: 16rpx;
   font-size: 30rpx;
   font-weight: 600;
   padding: 0 32rpx;
-  margin: 0;
+  margin: 0 !important;
 }
 .btn::after { border: none; }
 .btn-ink { background: var(--green); color: #ffffff; }

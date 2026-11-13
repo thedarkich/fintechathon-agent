@@ -31,8 +31,9 @@ Page({
     api.me().then((me) => {
       this.setData({ linked: true, name: me.name })
       if (!this.data.items.length) {
-        this.add({ from: 'bot', kind: 'text', text: api.t(`${me.name}，你好，我是小狐。查余额、看账单、安排转账都可以直接说。需要你确认的事，我会给你一个链接回到中联银行 App。`,
-          `Hi ${me.name}, I'm Foxy. Ask about your balance or spending, or tell me what to pay. Anything that needs your OK comes with a link back to the Central Union Bank app.`) })
+        // no name here: the bank masks it for WeChat, and "L******，你好" reads badly
+        this.add({ from: 'bot', kind: 'text', text: api.t('你好，我是小狐。查余额、看账单、安排转账都可以直接说。需要你确认的事，我会给你一个链接回到中联银行 App。',
+          "Hi, I'm Foxy. Ask about your balance or spending, or tell me what to pay. Anything that needs your OK comes with a link back to the Central Union Bank app.") })
       }
       this.scroll()
     }).catch((err) => {
