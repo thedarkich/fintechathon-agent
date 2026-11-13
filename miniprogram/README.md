@@ -4,7 +4,7 @@ The WeChat Mini Program for the bank's assistant. It follows the rule the rest o
 
 小程序里能问余额、看账单、安排转账；需要确认的事（转账、改限额等）会生成一张卡片和一个链接，回到中联银行 App 里用交易密码或短信验证码确认。小程序本身拿到的只是一个“只能发消息”的令牌，批准不了任何操作。
 
-空白对话先显示欢迎页（小狐能做什么、“试试问我：”一组可点的问题）；顶部“新对话”开新一段，“历史”列出这部手机上保存的对话（按今天、昨天、更早分组），点开可以接着聊，银行那边对应的会话和上下文也接着用。删除只删手机上的记录，银行的请求和审计记录不受影响。这些参考了支付宝「AI搜」的做法（欢迎页、推荐问题、右上角历史）。
+空白对话先显示欢迎页（小狐能做什么、“试试问我：”一组可点的问题）；对话页用自己的标题栏，右上角（微信胶囊按钮左边）是“⊕ 新对话”和“历史”，“历史”列出这部手机上保存的对话（按今天、昨天、更早分组），点开可以接着聊，银行那边对应的会话和上下文也接着用。删除只删手机上的记录，银行的请求和审计记录不受影响。这些参考了支付宝「AI搜」的做法（欢迎页、推荐问题、右上角历史）。
 
 ## 在开发者工具里运行
 
@@ -43,6 +43,16 @@ If DevTools says the AppID doesn't exist, or the simulator stays blank, check it
 - `ETIMEDOUT` on login and AppID checks: connections abroad were slower than DevTools waits for. Exclude 微信开发者工具.exe from the VPN (split tunnelling).
 - Then `ECONNRESET`, and `vendor ... not found` with a blank simulator: DNS still went through the VPN and returned Tencent's overseas servers for `servicewechat.com` and `res.servicewechat.com`, which reset connections from China. Pin both to mainland servers in the `hosts` file (look up current addresses with a mainland DNS such as 223.5.5.5), then reopen the project so it downloads the base library (基础库).
 
+### 语音输入（按住说话）
+
+Uses WeChat's speech plugin 微信同声传译 (`WechatSI`, provider `wx069ba97219f66d99`). It's off until the plugin is added, because asking for a plugin the app doesn't declare stalls its launch:
+
+1. Mini Program console (mp.weixin.qq.com) → 设置 → 第三方设置 → 插件管理 → 添加插件 → 微信同声传译. Note the version it shows.
+2. Console → 设置 → 服务内容声明 → 用户隐私保护指引: add 麦克风 (purpose: 语音输入，把你说的话转成文字). Without it WeChat refuses recording.
+3. In `app.json` add `"plugins": { "WechatSI": { "version": "<that version>", "provider": "wx069ba97219f66d99" } }`, and in `config.js` set `SPEECH_PLUGIN: true`.
+
+Then a microphone appears next to the input when it's empty: hold it, speak, release. What was heard goes into the input to check before sending. Recognition works on a phone (预览), not in the DevTools simulator.
+
 ## Linking and what the token can do
 
 - **The code takes the PIN.** In the bank app, `POST /api/miniprogram/code` asks for the transaction PIN (and is refused under a safety lock). The code is six digits, works once for ten minutes, and is stored as a hash. Guesses are limited per address and overall.
@@ -61,7 +71,7 @@ A real release needs a registered Mini Program (a bank's would need company qual
 - `app.js`, `config.js`: the bank's address, the token and the language, kept in WeChat storage.
 - `utils/api.js`: the four calls to `/api/channels/miniprogram`.
 - `utils/chats.js`: the chats kept on the phone (at most 20, 60 messages each), each with its bank conversation.
-- `pages/chat`: the chat with 小狐: the welcome screen, replies, confirm cards, links, suggested questions, 新对话 and 历史.
+- `pages/chat`: the chat with 小狐: its own title bar (新对话 and 历史 by WeChat's capsule), the welcome screen, replies, confirm cards, links, suggested questions, and hold-to-speak when the speech plugin is on.
 - `pages/history`: the chats on this phone, grouped by day; open, delete, delete all.
 - `pages/link`: entering the code.
 - `pages/confirm`: what was planned, and how to confirm it in the bank app.

@@ -13,12 +13,37 @@ const CHIPS = {
 let seq = 0
 const nextId = () => `m${Date.now()}${seq++}`
 
+const { SPEECH_PLUGIN } = require('../../config')
+
+// WeChat's speech plugin (微信同声传译). Only when switched on in config.js, after it is added to this AppID in the
+// Mini Program console and declared in app.json: asking for a plugin that isn't declared stalls the app's launch.
+// Off, there is no microphone button and everything else works.
+function speech() {
+  if (!SPEECH_PLUGIN) return null
+  try {
+    return requirePlugin('WechatSI').getRecordRecognitionManager()
+  } catch (e) {
+    return null
+  }
+}
+
 Page({
-  data: { items: [], text: '', busy: false, linked: false, chips: CHIPS.zh, bottom: '', t: {} },
+  data: { items: [], text: '', busy: false, linked: false, chips: CHIPS.zh, bottom: '', t: {},
+    nav: { top: 20, height: 44, reserve: 96 }, canSpeak: false, listening: false, heard: '' },
 
   // which chat is open, and the bank's conversation for it ('' until the bank has answered once)
   chatId: '',
   server: '',
+
+  onLoad() {
+    // our own title bar, as in Alipay's AI搜: 历史 at the top right, just left of WeChat's capsule (··· ⊙)
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+    const cap = wx.getMenuButtonBoundingClientRect()
+    const gap = Math.max(cap.top - win.statusBarHeight, 4)
+    this.setData({ nav: { top: win.statusBarHeight, height: gap * 2 + cap.height, reserve: win.windowWidth - cap.left + 6 } })
+    this.voice = speech()
+    this.setData({ canSpeak: !!this.voice })
+  },
 
   onShow() {
     // read back each time: 历史 may have opened another chat, and linking or unlinking clears them
@@ -29,7 +54,6 @@ Page({
     const app = getApp()
     const lang = app.globalData.lang
     this.setData({ chips: CHIPS[lang] || CHIPS.zh, t: this.words(lang) })
-    wx.setNavigationBarTitle({ title: lang === 'en' ? 'Central Union Bank · Foxy' : '中联银行 · 小狐' })
     this.scroll()
     if (!app.globalData.token) {
       this.setData({ linked: false })
@@ -51,10 +75,15 @@ Page({
 
   words(lang) {
     const en = lang === 'en'
+    const voice = !!this.voice
     return {
+      title: en ? 'Foxy · Central Union Bank' : '中联银行 · 小狐',
       unlinked: en ? "This Mini Program isn't linked to a bank account yet." : '这个小程序还没有绑定银行账户。',
       link: en ? 'Link it' : '去绑定',
-      placeholder: en ? 'Tell Foxy what you need' : '跟小狐说说要办什么',
+      placeholder: voice ? (en ? 'Type, or hold the mic to speak' : '输入，或按住话筒说话') : (en ? 'Tell Foxy what you need' : '跟小狐说说要办什么'),
+      holdToTalk: en ? 'Hold to speak' : '按住说话',
+      listening: en ? 'Listening…' : '正在听…',
+      release: en ? 'Release to finish' : '松开结束',
       send: en ? 'Send' : '发送',
       thinking: en ? 'Foxy is thinking…' : '小狐正在想…',
       settings: en ? 'Settings' : '设置',
@@ -143,6 +172,30 @@ Page({
       data: url,
       success: () => wx.showToast({ title: api.t('链接已复制，在手机浏览器打开', 'Link copied: open it in the browser'), icon: 'none' })
     })
+  },
+
+  // press and hold the mic: what was heard goes into the input, to check before sending (an amount misheard is
+  // still caught on the confirm card, but it's better seen first)
+  onTalkStart() {
+    const v = this.voice
+    if (!v || this.data.busy || this.data.listening) return
+    v.onRecognize = (res) => this.setData({ heard: (res && res.result) || '' })
+    v.onStop = (res) => {
+      const text = ((res && res.result) || '').trim()
+      this.setData({ listening: false, heard: '' })
+      if (text) this.setData({ text })
+      else wx.showToast({ title: api.t('没听清，请按住再说一次', "Didn't catch that. Hold and speak again."), icon: 'none' })
+    }
+    v.onError = () => {
+      this.setData({ listening: false, heard: '' })
+      wx.showToast({ title: api.t('语音暂时用不了，请打字', "Voice isn't available now. Please type."), icon: 'none' })
+    }
+    this.setData({ listening: true, heard: '' })
+    v.start({ duration: 30000, lang: getApp().globalData.lang === 'en' ? 'en_US' : 'zh_CN' })
+  },
+
+  onTalkEnd() {
+    if (this.voice && this.data.listening) this.voice.stop()
   },
 
   newChat() {

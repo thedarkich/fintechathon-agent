@@ -1,13 +1,15 @@
 .page { display: flex; flex-direction: column; height: 100vh; }
 
-/* 新对话 on the left, 历史 on the right (WeChat's capsule owns the title bar's right corner) */
-.toolbar {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 0 28rpx; height: 80rpx; background: var(--card); border-bottom: 1rpx solid var(--rule);
+/* our own title bar: the title on the left; 新对话 and 历史 at the top right, just left of WeChat's capsule */
+.nav { background: var(--green); color: #ffffff; flex-shrink: 0; }
+.nav-row { display: flex; align-items: center; gap: 20rpx; padding-left: 32rpx; box-sizing: border-box; }
+.nav-title { flex: 1; min-width: 0; font-size: 34rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-btn { flex-shrink: 0; display: flex; align-items: center; gap: 8rpx; font-size: 28rpx; padding: 10rpx 0; }
+.nav-btn.dim { opacity: 0.5; }
+.plus-ring {
+  width: 36rpx; height: 36rpx; border: 3rpx solid currentColor; border-radius: 50%;
+  font-size: 28rpx; line-height: 36rpx; text-align: center;
 }
-.tool { display: flex; align-items: center; gap: 10rpx; font-size: 28rpx; color: var(--ink); padding: 12rpx 0; }
-.tool.dim { color: var(--ink-2); opacity: 0.6; }
-.plus { font-size: 32rpx; line-height: 1; }
 .clock {
   position: relative; width: 26rpx; height: 26rpx; border: 3rpx solid currentColor; border-radius: 50%;
 }
@@ -85,3 +87,30 @@
 .gear { font-size: 24rpx; color: var(--ink-2); flex-shrink: 0; }
 .input { flex: 1; min-width: 0; min-height: 76rpx; padding: 0 20rpx; background: var(--paper); border-radius: 14rpx; }
 .btn.send { min-height: 76rpx; padding: 0 28rpx; flex-shrink: 0; }
+
+/* press and hold to speak (only with WeChat's speech plugin) */
+.mic {
+  flex-shrink: 0; width: 76rpx; height: 76rpx; border-radius: 50%; border: 2rpx solid var(--green);
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+}
+.mic.on { background: var(--green); }
+.mic-icon {
+  position: relative; width: 20rpx; height: 30rpx; margin-top: -8rpx;
+  border: 4rpx solid var(--green); border-radius: 12rpx; box-sizing: border-box;
+}
+.mic-icon::after {
+  content: ''; position: absolute; left: 50%; bottom: -14rpx; width: 4rpx; height: 10rpx;
+  background: var(--green); transform: translateX(-50%);
+}
+.mic.on .mic-icon { border-color: #ffffff; }
+.mic.on .mic-icon::after { background: #ffffff; }
+.listening {
+  position: fixed; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.listen-box {
+  min-width: 320rpx; max-width: 80%; padding: 36rpx 40rpx; border-radius: 24rpx;
+  background: rgba(19, 34, 27, 0.85); color: #ffffff; text-align: center;
+}
+.listen-text { font-size: 32rpx; line-height: 1.5; }
+.listen-hint { margin-top: 12rpx; font-size: 24rpx; opacity: 0.7; }
