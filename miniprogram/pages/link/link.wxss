@@ -1,0 +1,11 @@
+.wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 28rpx; }
+.lead { font-weight: 600; margin-bottom: 16rpx; }
+.step { display: flex; gap: 16rpx; align-items: flex-start; margin-top: 14rpx; font-size: 28rpx; }
+.num {
+  flex-shrink: 0; width: 40rpx; height: 40rpx; border-radius: 50%; background: var(--green-wash); color: var(--green);
+  font-size: 24rpx; font-weight: 700; display: flex; align-items: center; justify-content: center; line-height: 40rpx;
+}
+.code { font-size: 44rpx; letter-spacing: 16rpx; text-align: center; min-height: 104rpx; }
+.safe { line-height: 1.6; }
+.server { display: flex; justify-content: space-between; gap: 16rpx; word-break: break-all; }
+.change { color: var(--green); flex-shrink: 0; }

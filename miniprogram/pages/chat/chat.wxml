@@ -1,0 +1,55 @@
+<view class="page">
+  <view wx:if="{{!linked}}" class="banner">
+    <text>{{t.unlinked}}</text>
+    <button class="btn btn-ink small" bindtap="goLink">{{t.link}}</button>
+  </view>
+
+  <scroll-view scroll-y class="log" scroll-into-view="{{bottom}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
+    <block wx:for="{{items}}" wx:key="id">
+      <view wx:if="{{item.from === 'me'}}" class="row me">
+        <view class="bubble mine"><text user-select>{{item.text}}</text></view>
+      </view>
+
+      <view wx:elif="{{item.from === 'note'}}" class="note"><text>{{item.text}}</text></view>
+
+      <view wx:elif="{{item.kind === 'confirm'}}" class="row bot">
+        <view class="avatar">狐</view>
+        <view class="card confirm {{item.tier === 'red' ? 'red' : 'amber'}}">
+          <view class="confirm-head">
+            <text class="confirm-title">{{item.text}}</text>
+            <text class="tag {{item.tier === 'red' ? 'tag-red' : 'tag-amber'}}">{{item.tier === 'red' ? t.red : t.yellow}}</text>
+          </view>
+          <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="line">· {{line}}</view>
+          <view class="muted">{{item.needs}}</view>
+          <button class="btn btn-ink" data-id="{{item.id}}" bindtap="onConfirm">{{t.confirmIn}}</button>
+        </view>
+      </view>
+
+      <view wx:elif="{{item.kind === 'link'}}" class="row bot">
+        <view class="avatar ghost"></view>
+        <view class="link" data-url="{{item.url}}" bindtap="onLink">{{item.text}}</view>
+      </view>
+
+      <view wx:else class="row bot">
+        <view class="avatar">狐</view>
+        <view class="bubble theirs"><text user-select>{{item.text}}</text></view>
+      </view>
+    </block>
+    <view wx:if="{{busy}}" class="row bot">
+      <view class="avatar">狐</view>
+      <view class="bubble theirs typing">{{t.thinking}}</view>
+    </view>
+    <view id="end" class="end"></view>
+  </scroll-view>
+
+  <scroll-view scroll-x class="chips" enhanced show-scrollbar="{{false}}">
+    <view wx:for="{{chips}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="onChip">{{item}}</view>
+  </scroll-view>
+
+  <view class="bar">
+    <view class="gear" bindtap="goSettings">{{t.settings}}</view>
+    <input class="input" value="{{text}}" placeholder="{{t.placeholder}}" confirm-type="send" maxlength="500"
+      bindinput="onInput" bindconfirm="onSend" disabled="{{busy}}" />
+    <button class="btn btn-ink send" disabled="{{busy || !text}}" bindtap="onSend">{{t.send}}</button>
+  </view>
+</view>

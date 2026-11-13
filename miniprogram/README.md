@@ -1,0 +1,57 @@
+# 中联银行 · 小狐（微信小程序）
+
+The WeChat Mini Program for the bank's assistant. It follows the rule the rest of the bank follows, “IM 里说，App 里确认”: in WeChat the customer asks and plans, and every yes is given in the bank's own app. Native WXML/WXSS/JS with no npm packages, so WeChat DevTools (微信开发者工具) opens the folder as it is.
+
+小程序里能问余额、看账单、安排转账；需要确认的事（转账、改限额等）会生成一张卡片和一个链接，回到中联银行 App 里用交易密码或短信验证码确认。小程序本身拿到的只是一个“只能发消息”的令牌，批准不了任何操作。
+
+## 在开发者工具里运行
+
+1. **启动银行。** Windows 双击仓库根目录的 `一键启动-Windows.bat`（macOS 用 `一键启动-Mac.command`，Linux/WSL 运行 `bash scripts/start.sh`）。终端会打印两个地址：“电脑打开”和“手机打开”。
+2. **导入项目。** 打开微信开发者工具 → 导入项目 → 目录选这个 `miniprogram` 文件夹。
+   - AppID：有自己的小程序 AppID 就填；没有就点“测试号”。
+   - 后端服务：不使用云服务。
+   - 如果开发者工具打不开 `\\wsl.localhost\...` 这样的路径，先把文件夹复制到 Windows 盘上再导入（见下文）。
+3. **允许本地地址。** 右上角“详情” → “本地设置”，勾选“不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书”。`project.config.json` 里已经设了 `urlCheck: false`，这里确认一下即可。
+4. **绑定账户。** 在电脑浏览器里打开银行（“电脑打开”的地址）→ 打开演示银行 → 微信助手 → “微信小程序（真实）”一栏输入交易密码（演示账户可以点“填入”），拿到 6 位绑定码。回到开发者工具的模拟器，点“去绑定”，输入绑定码。
+5. **对话。** 试试“我还有多少钱”“给妈妈转200”。转账会回一张“需确认”卡片：点“去 App 里确认” → 复制链接 → 在浏览器里打开，按卡片要求确认。
+
+银行服务器地址默认是 `http://127.0.0.1:8000`（`config.js`）。端口不同的话，在小程序“设置”里改。
+
+### 真机预览
+
+1. 手机和电脑连同一个 Wi-Fi。在小程序“设置”里把服务器地址改成启动脚本打印的“手机打开”地址（例如 `http://192.168.1.5:8000`）。
+2. 开发者工具点“预览”，用手机微信扫码。
+3. 未上线的小程序在真机上访问 http 地址时，可能需要在小程序右上角“···”里打开“开发调试”，再重新进入。
+4. 确认链接也指向“手机打开”的地址（启动脚本已设置 `WECOM_APP_URL`），所以复制后可以直接在手机浏览器里打开。
+
+### 从 WSL 复制到 Windows
+
+DevTools may not open a folder on the WSL file system. Copy it to a Windows folder and import that copy (the copy goes stale when the repo changes: copy again):
+
+```powershell
+robocopy \\wsl.localhost\Ubuntu-24.04\home\darkhan\fintechathon-agent\miniprogram $HOME\Documents\foxy-miniprogram /MIR
+```
+
+## Linking and what the token can do
+
+- **The code takes the PIN.** In the bank app, `POST /api/miniprogram/code` asks for the transaction PIN (and is refused under a safety lock). The code is six digits, works once for ten minutes, and is stored as a hash. Guesses are limited per address and overall.
+- **What the Mini Program gets** (`POST /api/channels/miniprogram/link`): a random token, stored by the bank only as a hash. With it the Mini Program can send messages (`/message`), see whose account it is (`/me`, name masked) and unlink (`/unlink`). It can't approve, verify or call any other part of the bank: approving needs the bank app's own session, the plan's hash and the PIN or SMS code.
+- **One link each way.** Linking again ends the customer's earlier link and any link held by the same WeChat account. Unlinking works from either side, and both are audited.
+- **Who the WeChat account is.** With `MP_APPID` and `MP_SECRET` in the bank's `.env`, linking also needs `wx.login`'s code, which the bank checks with WeChat's `jscode2session` to learn the account's openid. Without them (DevTools, the test AppID) it runs in test mode: the link works, but WeChat hasn't vouched for the account, and the bank app says so.
+- **Numbers are masked** in every reply, and the same screening, locks and rate limits apply as in the app's own assistant.
+
+## Going live
+
+A real release needs a registered Mini Program (a bank's would need company qualifications), `MP_APPID` and `MP_SECRET` in `.env`, and the bank served over https on a domain with ICP filing, added in the Mini Program console as a request domain (服务器域名). Opening the confirm link inside the Mini Program (`pages/web`) also needs that domain as a business domain (业务域名), which some account types can't set; without it the confirm page copies the link, which is how it works today.
+
+## Files
+
+- `app.js`, `config.js`: the bank's address, the token and the language, kept in WeChat storage.
+- `utils/api.js`: the four calls to `/api/channels/miniprogram`.
+- `pages/chat`: the chat with 小狐: replies, confirm cards, links and suggested questions.
+- `pages/link`: entering the code.
+- `pages/confirm`: what was planned, and how to confirm it in the bank app.
+- `pages/settings`: the server address, the language, unlinking.
+- `pages/web`: the bank app in a web-view, used only over https.
+
+The bank's side is `backend/app/api/miniprogram.py`, tested in `backend/tests/test_miniprogram.py`.

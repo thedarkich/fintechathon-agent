@@ -1,0 +1,54 @@
+/* The bank app's look: green accent, ruled panels, red for what needs verifying. */
+page {
+  --green: #156b42;
+  --green-wash: #e8f5ee;
+  --ink: #13221b;
+  --ink-2: #5a6b62;
+  --rule: #dce3df;
+  --paper: #f4f6f5;
+  --card: #ffffff;
+  --amber: #b26a00;
+  --amber-wash: #fff4e0;
+  --red: #b3261e;
+  --red-wash: #fdecea;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  font-size: 30rpx;
+  line-height: 1.5;
+}
+
+.card {
+  background: var(--card);
+  border: 1rpx solid var(--rule);
+  border-radius: 20rpx;
+  padding: 28rpx;
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88rpx;
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  padding: 0 32rpx;
+  margin: 0;
+}
+.btn::after { border: none; }
+.btn-ink { background: var(--green); color: #ffffff; }
+.btn-line { background: var(--card); color: var(--ink); border: 1rpx solid var(--rule); }
+.btn[disabled] { opacity: 0.45; }
+
+.muted { color: var(--ink-2); font-size: 26rpx; }
+.error { color: var(--red); font-size: 26rpx; }
+
+.field {
+  background: var(--card);
+  border: 1rpx solid var(--rule);
+  border-radius: 16rpx;
+  min-height: 88rpx;
+  padding: 0 24rpx;
+  font-size: 30rpx;
+}

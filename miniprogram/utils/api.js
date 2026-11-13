@@ -1,0 +1,62 @@
+// Calls to the bank's Mini Program channel (backend/app/api/miniprogram.py). Every call carries only this Mini
+// Program's own token; none can approve, verify or reach any other part of the bank.
+const PREFIX = '/api/channels/miniprogram'
+
+function app() {
+  return getApp()
+}
+
+function t(zh, en) {
+  return app().globalData.lang === 'en' ? en : zh
+}
+
+// The bank answers errors as { message_zh, message_en, code }; anything else is the network.
+function errorOf(res) {
+  const data = (res && res.data) || {}
+  const detail = data.detail || data
+  const message = app().globalData.lang === 'en' ? detail.message_en : detail.message_zh
+  const error = new Error(message || t('银行暂时没有回应，请稍后再试。', 'The bank did not answer. Try again in a moment.'))
+  error.code = detail.code || (res ? `HTTP_${res.statusCode}` : 'NETWORK')
+  return error
+}
+
+function call(method, path, data) {
+  const { base, token } = app().globalData
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url: base.replace(/\/$/, '') + PREFIX + path,
+      method,
+      data,
+      timeout: 60000, // a plan by the AI model can take several seconds
+      header: Object.assign({ 'content-type': 'application/json' }, token ? { Authorization: `Bearer ${token}` } : {}),
+      success(res) {
+        if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
+        else reject(errorOf(res))
+      },
+      fail() {
+        const error = new Error(t(`连不上银行服务器（${base}）。请确认银行已启动，或在“设置”里改地址。`,
+          `Can't reach the bank at ${base}. Check it's running, or change the address in Settings.`))
+        error.code = 'NETWORK'
+        reject(error)
+      }
+    })
+  })
+}
+
+// wx.login's code, for the bank to check with WeChat whose phone this is (used when the bank has the AppSecret).
+function wechatCode() {
+  return new Promise((resolve) => {
+    wx.login({ success: (res) => resolve(res.code || null), fail: () => resolve(null) })
+  })
+}
+
+module.exports = {
+  t,
+  async link(code) {
+    const wxCode = await wechatCode()
+    return call('POST', '/link', { code, wx_code: wxCode })
+  },
+  me: () => call('GET', '/me'),
+  send: (text) => call('POST', '/message', { text, lang: app().globalData.lang }),
+  unlink: () => call('POST', '/unlink', {})
+}

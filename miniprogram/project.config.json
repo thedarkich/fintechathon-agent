@@ -1,0 +1,14 @@
+{
+  "description": "中联银行 AI 助手小狐：微信小程序。IM 里说，App 里确认。",
+  "appid": "touristappid",
+  "projectname": "central-union-bank-foxy",
+  "compileType": "miniprogram",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  },
+  "condition": {}
+}

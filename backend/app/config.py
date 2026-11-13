@@ -64,6 +64,9 @@ class Settings(BaseSettings):
 
     # The real WeCom (企业微信) assistant (app/channels/wecom.py): a 智能机器人 created in API mode with "use the long
     # connection". Set both to switch it on; the bank dials out, so it needs no public address.
+    # The WeChat Mini Program (api/miniprogram.py): with both set, linking checks the WeChat sign-in (jscode2session)
+    mp_appid: str = ""
+    mp_secret: SecretStr = Field(default=SecretStr(""), repr=False)
     wecom_bot_id: str = ""
     wecom_bot_secret: SecretStr = Field(default=SecretStr(""), repr=False)
     wecom_ws_url: str = "wss://openws.work.weixin.qq.com"

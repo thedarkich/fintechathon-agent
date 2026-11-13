@@ -1,0 +1,4 @@
+{
+  "desc": "A banking assistant's chat holds account answers: not for WeChat search.",
+  "rules": [{ "action": "disallow", "page": "*" }]
+}

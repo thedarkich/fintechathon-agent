@@ -1,0 +1,19 @@
+{
+  "pages": [
+    "pages/chat/chat",
+    "pages/link/link",
+    "pages/confirm/confirm",
+    "pages/settings/settings",
+    "pages/web/web"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#156b42",
+    "navigationBarTitleText": "中联银行 · 小狐",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f4f6f5",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

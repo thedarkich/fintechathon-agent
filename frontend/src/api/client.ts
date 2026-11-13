@@ -145,6 +145,9 @@ export const api = {
   wecomLink: () => request<WecomLink>('/api/wecom/link'),
   wecomCode: (pin: string) => post<{ code: string; expires_at: number }>('/api/wecom/code', { pin }),
   unlinkWecom: () => post<WecomLink>('/api/wecom/unlink'),
+  miniLink: () => request<MiniLink>('/api/miniprogram/link'),
+  miniCode: (pin: string) => post<{ code: string; expires_at: number }>('/api/miniprogram/code', { pin }),
+  unlinkMini: () => post<MiniLink>('/api/miniprogram/unlink'),
   health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; wecom: WecomLink['bot'] }>('/api/health'),
 
   // the assistant
@@ -241,6 +244,9 @@ export const api = {
     post<ModelStatus>('/api/operator/model', body, true),
   operatorModelTest: () => post<{ ok: boolean; error: string | null }>('/api/operator/model/test', {}, true),
 }
+
+/** The WeChat Mini Program's link, as the bank app shows it (the openid masked). */
+export interface MiniLink { linked: boolean; openid?: string; linked_at?: string; verified_by_wechat?: boolean }
 
 /** The AI model as the operator's page shows it: never the key itself, only whether one is set and its last four. */
 export interface ModelStatus {

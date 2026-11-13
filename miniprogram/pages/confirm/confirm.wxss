@@ -1,0 +1,21 @@
+.wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
+.plan { display: flex; flex-direction: column; gap: 12rpx; }
+.plan.amber { border-left: 8rpx solid var(--amber); }
+.plan.red { border-left: 8rpx solid var(--red); }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx; }
+.title { font-weight: 600; }
+.tag { flex-shrink: 0; font-size: 22rpx; padding: 4rpx 14rpx; border-radius: 999rpx; }
+.tag-amber { background: var(--amber-wash); color: var(--amber); }
+.tag-red { background: var(--red-wash); color: var(--red); }
+.line { font-size: 28rpx; }
+.how { font-weight: 600; margin-bottom: 8rpx; }
+.step { display: flex; gap: 16rpx; align-items: flex-start; margin-top: 14rpx; font-size: 28rpx; }
+.num {
+  flex-shrink: 0; width: 40rpx; height: 40rpx; border-radius: 50%; background: var(--green-wash); color: var(--green);
+  font-size: 24rpx; font-weight: 700; display: flex; align-items: center; justify-content: center; line-height: 40rpx;
+}
+.url {
+  margin-top: 20rpx; padding: 16rpx 20rpx; background: var(--paper); border-radius: 12rpx;
+  font-size: 24rpx; color: var(--ink-2); word-break: break-all;
+}
+.why { line-height: 1.6; }

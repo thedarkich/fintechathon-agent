@@ -105,6 +105,81 @@ function WecomSection() {
 }
 
 /**
+ * The real WeChat Mini Program (miniprogram/ in the repository): the app hands out a one-time code for the PIN, the
+ * customer types it into the Mini Program, and from then on it can ask and plan; the yes is still given here.
+ */
+function MiniProgramSection() {
+  const { tr, lang } = useLang()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [code, setCode] = useState<{ code: string; expires_at: number } | null>(null)
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  // while a code is out, look every few seconds whether the Mini Program has used it
+  const link = useQuery({ queryKey: ['mini-link'], queryFn: api.miniLink, refetchInterval: code ? 3000 : false })
+  const data = link.data
+  useEffect(() => { if (data?.linked) setCode(null) }, [data?.linked])
+  if (!data) return null
+
+  async function getCode(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setMessage('')
+    try {
+      setCode(await api.miniCode(pin)); setPin('')
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function unlink() {
+    setBusy(true); setMessage('')
+    try {
+      await api.unlinkMini()
+      void qc.invalidateQueries({ queryKey: ['mini-link'] })
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const until = code ? new Date(code.expires_at * 1000).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+  const state = data.linked ? <Badge tone="green">{tr('Linked', '已绑定')}</Badge> : <Badge tone="grey">{tr('Not linked', '未绑定')}</Badge>
+  return (
+    <Section title={tr('WeChat Mini Program (real)', '微信小程序（真实）')} aside={state}>
+      <div className="card space-y-3 p-5 max-sm:p-4" data-testid="mini-program">
+        {data.linked ? <>
+          <p className="text-sm">{tr(`Linked, ${data.linked_at?.slice(0, 10)}${data.verified_by_wechat ? `, WeChat account ${data.openid}` : ' (test mode: without the AppSecret WeChat did not check the account)'}. Ask Foxy in the Mini Program: anything that needs your OK comes with a link back to this app.`,
+            `已绑定（${data.linked_at?.slice(0, 10)}${data.verified_by_wechat ? `，微信账号 ${data.openid}` : '，测试模式：未配置 AppSecret，微信没有核实账号'}）。在小程序里问小狐：需要确认的操作会给你一个链接回到 App。`)}</p>
+          <button type="button" className="btn btn-line text-cinnabar" disabled={busy} onClick={() => void unlink()}>{tr('Unlink', '解除绑定')}</button>
+        </> : code ? <>
+          <p className="text-sm">{tr('In the Mini Program “中联银行小狐”, enter this link code:', '在「中联银行小狐」小程序里输入这个绑定码：')}</p>
+          <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-3xl font-semibold tracking-[0.3em]">{code.code}</p>
+          <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
+          <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
+        </> : <form onSubmit={getCode} className="grid gap-2">
+          <p className="text-sm text-ink2">{tr('Talk to Foxy in WeChat. Get a one-time code here, which takes your transaction PIN, then enter it in the Mini Program.',
+            '在微信小程序里和小狐对话。先在这里获取一次性绑定码（需要交易密码），再在小程序里输入。')}</p>
+          <input className="field num tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN for the Mini Program', '小程序绑定用的交易密码')} />
+          {user?.demo_pin && (
+            <p className="flex items-center justify-between gap-2 text-xs text-ink2">
+              {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
+              <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
+            </p>
+          )}
+          <button className="btn btn-ink" disabled={busy || pin.length !== 6}>{busy ? tr('Getting a code…', '获取中…') : tr('Get a link code', '获取绑定码')}</button>
+        </form>}
+        {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
+      </div>
+    </Section>
+  )
+}
+
+/**
  * The WeChat assistant, simulated: the chat on the left stands in for the WeChat Mini Program, the panel on the right
  * is the bank app. "IM 里说，App 里确认": the chat holds only its own token, so it can ask and plan; every yes is
  * given in the app, on the same confirm card as everywhere else.
@@ -212,7 +287,7 @@ export default function Wechat() {
   return (
     <main tabIndex={-1} className="page-content">
       <PageHead title={tr('WeChat assistant (simulated)', '微信助手（模拟）')} />
-      <Notice icon="chat" title={tr('A simulation of the coming WeChat Mini Program', '模拟演示：将来会做成微信小程序')}>
+      <Notice icon="chat" title={tr('The chat here simulates the WeChat Mini Program; the real one links under “WeChat Mini Program (real)”', '这里的聊天是模拟演示；真实的微信小程序在“微信小程序（真实）”一栏绑定')}>
         {tr('Ask in WeChat, confirm in the app. In the chat you can ask and start requests; anything that moves money or changes a setting is confirmed only in the bank app.',
           'IM 里说，App 里确认。在微信里可以查询、可以发起请求；任何动钱或改设置的操作，都只能回到银行 App 里确认。')}
       </Notice>
@@ -242,6 +317,7 @@ export default function Wechat() {
         </section>
 
         <div className={`space-y-8 ${ready ? '' : 'max-lg:order-first'}`}>
+          <MiniProgramSection />
           <WecomSection />
           <Section title={tr('Link WeChat (in the bank app)', '绑定微信（在银行 App 里）')}
             aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Linked', '已绑定') : tr('Not linked', '未绑定')}</Badge>}>

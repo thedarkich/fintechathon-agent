@@ -1,0 +1,25 @@
+<view class="wrap">
+  <view class="card group">
+    <view class="label">{{t.server}}</view>
+    <input class="field" value="{{base}}" placeholder="http://127.0.0.1:8000" bindinput="onBase" bindconfirm="onSave" />
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <view class="muted">{{t.serverHint}}</view>
+    <button class="btn btn-ink" bindtap="onSave">{{t.save}}</button>
+  </view>
+
+  <view class="card group">
+    <view class="label">{{t.language}}</view>
+    <view class="toggle">
+      <view class="opt {{lang === 'zh' ? 'on' : ''}}" data-lang="zh" bindtap="onLang">中文</view>
+      <view class="opt {{lang === 'en' ? 'on' : ''}}" data-lang="en" bindtap="onLang">English</view>
+    </view>
+  </view>
+
+  <view class="card group">
+    <view class="label">{{t.account}}</view>
+    <view>{{linked ? t.linkedAs + name : t.notLinked}}</view>
+    <button wx:if="{{linked}}" class="btn btn-line danger" bindtap="onUnlink">{{t.unlink}}</button>
+    <button wx:else class="btn btn-ink" bindtap="goLink">{{t.link}}</button>
+    <button class="btn btn-line" bindtap="onClear">{{t.clear}}</button>
+  </view>
+</view>

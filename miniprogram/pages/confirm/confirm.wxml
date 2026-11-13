@@ -1,0 +1,26 @@
+<view class="wrap">
+  <block wx:if="{{item}}">
+    <view class="card plan {{item.tier === 'red' ? 'red' : 'amber'}}">
+      <view class="head">
+        <text class="title">{{item.text}}</text>
+        <text class="tag {{item.tier === 'red' ? 'tag-red' : 'tag-amber'}}">{{item.tier === 'red' ? t.red : t.yellow}}</text>
+      </view>
+      <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="line">· {{line}}</view>
+      <view class="muted">{{item.needs}}</view>
+    </view>
+
+    <view class="card">
+      <view class="how">{{t.how}}</view>
+      <view class="step"><text class="num">1</text><text>{{t.step1}}</text></view>
+      <view class="step"><text class="num">2</text><text>{{t.step2}}</text></view>
+      <view class="step"><text class="num">3</text><text>{{t.step3}}</text></view>
+      <view class="url"><text user-select>{{item.url}}</text></view>
+    </view>
+
+    <button class="btn btn-ink" bindtap="onCopy">{{t.copy}}</button>
+    <button wx:if="{{https}}" class="btn btn-line" bindtap="onOpen">{{t.open}}</button>
+
+    <view class="muted why">{{t.why}}</view>
+  </block>
+  <view wx:else class="muted">{{t.none}}</view>
+</view>

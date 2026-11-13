@@ -163,14 +163,14 @@ Next to the assistant, the app has screens for what people do most: a home scree
 
 ### 3.12 The WeChat assistant (simulated): ask in the chat, confirm in the app
 
-The brief asks for channels such as apps and IM. The 微信助手（模拟） page simulates the coming WeChat Mini Program: a chat window that stands in for WeChat, and the bank app beside it. Messages from the chat go through exactly the same pipeline as the assistant (screening, planner, validation, resolution, tiers, audit, with `channel: wechat` on each request), in a conversation of its own. What is different is who the channel is and what it may do (`app/api/wechat.py`, `app/channels/wechat.py`):
+The brief asks for channels such as apps and IM. The 微信助手（模拟） page shows, inside the web app, how the WeChat Mini Program (below) works: a chat window that stands in for WeChat, and the bank app beside it. Messages from the chat go through exactly the same pipeline as the assistant (screening, planner, validation, resolution, tiers, audit, with `channel: wechat` on each request), in a conversation of its own. What is different is who the channel is and what it may do (`app/api/wechat.py`, `app/channels/wechat.py`):
 
 - **Linking takes the PIN.** The customer links a chat account in the app (`POST /api/wechat/link`) with the transaction PIN; a wrong PIN counts towards the safety lock, and nothing can be linked while a lock is on. Linking issues the channel's own credential, shown once to the chat side; the bank keeps only its hash. Linking again replaces it; unlinking ends it. Both are audited.
 - **The channel can ask, never approve.** The chat side calls `POST /api/channels/wechat/message` with that credential and never with the app's session, as a chat app's servers would. No other route accepts it, so a plan started in the chat can only be approved in the app: its reply is a link (`/#/confirm/{plan}`) to the same confirm card, with the same approval hash, PIN and SMS code.
 - **Replies are written for a chat.** The code-written replies are turned into chat messages: phone and account numbers masked, long lists cut short with a link to the app, choices numbered so a reply of "2" picks one.
 - **The rest still applies.** A PIN typed in the chat is hidden; the safety lock stops the chat as it stops the assistant; messages are rate-limited per linked account.
 
-A real Mini Program or Official Account would call the same endpoint, with WeChat's signature check in place of the simulated credential.
+The real Mini Program and the WeCom bot below are built the same way, each on a route of its own; an Official Account would be too, with WeChat's signature check on each callback.
 
 **The real WeCom (企业微信) assistant** (`app/channels/wecom.py`, `app/api/wecom.py`) is the same channel in a real chat app. It runs as a WeCom 智能机器人 in API mode on WeCom's long connection: the server dials out to `wss://openws.work.weixin.qq.com`, subscribes with the bot's id and secret (`WECOM_BOT_ID`, `WECOM_BOT_SECRET`), sends a ping every 30 seconds and reconnects with back-off, so it needs no public address or callback URL. The frames follow Tencent's official SDK (`@wecom/aibot-node-sdk` 1.0.7). Each message goes through `service.handle` with `channel: wecom` and the simulated channel's reply rules, and comes back as one markdown stream message: a "working on it" frame at once, then the answer. Voice messages arrive already transcribed by WeCom.
 
@@ -179,6 +179,14 @@ A real Mini Program or Official Account would call the same endpoint, with WeCha
 - **One-to-one only.** Account answers are never given in a group chat.
 - **The yes is in the app.** Anything that needs approval is a link to `/#/confirm/{plan}` at `WECOM_APP_URL` (the one-click start sets it to the computer's Wi-Fi address, so a phone can open it).
 - **Tested without WeCom.** `tests/test_wecom.py` runs the bot against a stand-in server that speaks the same frames: subscribe and refusal, pings, a takeover by another connection, repeated pushes, linking, group chats, voice, unlinking from either side.
+
+**The real WeChat Mini Program** (`miniprogram/`, the bank's side in `app/api/miniprogram.py`) is the same channel inside WeChat itself: a native Mini Program (WXML, WXSS and plain JavaScript, no packages) that WeChat DevTools opens as it is. It has a chat with 小狐, a page to enter the link code, a confirm page and settings. The Mini Program calls the bank directly with `wx.request`; each message goes through `service.handle` with `channel: miniprogram` and comes back as the simulated channel's chat replies.
+
+- **Linking is a one-time code for the PIN**, as for WeCom: the app's `POST /api/miniprogram/code` takes the transaction PIN (refused under a safety lock); the customer types the six digits into the Mini Program, which sends them to `POST /api/channels/miniprogram/link`. Guesses are limited per address and overall. What comes back is a random token that the bank keeps only as a hash.
+- **Who the WeChat account is.** With `MP_APPID` and `MP_SECRET` set, linking also needs `wx.login`'s code, which the bank exchanges with WeChat (`jscode2session`) for the account's openid, so WeChat vouches for whose phone it is. Without them (WeChat DevTools, the test AppID) the link works in test mode, and the app says WeChat hasn't checked the account.
+- **The token can ask, never approve.** It is accepted only by `/api/channels/miniprogram/{me,message,unlink}`. A reply that needs a yes is a card whose link opens `/#/confirm/{plan}` in the bank app (at `WECOM_APP_URL` or `PUBLIC_BASE_URL`); the Mini Program copies it, or opens it in a web-view when the bank is served over https on a business domain set for the AppID.
+- **One link each way.** Linking again ends the customer's earlier Mini Program link and any link held by the same openid; Unlink in the app or in the Mini Program ends it at once. All of it is audited.
+- **Tested.** `tests/test_miniprogram.py`: the code takes the PIN and works once; a request plans and its confirm link is absolute; the token can't approve; numbers are masked; unlinking from either side; with an AppID and secret, a `wx.login` code is required and the openid is kept.
 
 ### 3.13 Real places and bookings
 

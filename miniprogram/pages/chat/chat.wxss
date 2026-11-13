@@ -1,0 +1,54 @@
+.page { display: flex; flex-direction: column; height: 100vh; }
+
+.banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 20rpx;
+  background: var(--amber-wash); color: var(--ink); padding: 20rpx 28rpx; font-size: 26rpx;
+}
+.btn.small { min-height: 64rpx; font-size: 26rpx; padding: 0 24rpx; }
+
+.log { flex: 1; min-height: 0; padding: 24rpx 24rpx 0; box-sizing: border-box; }
+.end { height: 24rpx; }
+
+.row { display: flex; gap: 16rpx; margin-bottom: 24rpx; align-items: flex-start; }
+.row.me { justify-content: flex-end; }
+
+.avatar {
+  flex-shrink: 0; width: 64rpx; height: 64rpx; border-radius: 50%;
+  background: var(--green); color: #ffffff; font-size: 30rpx; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.avatar.ghost { background: transparent; }
+
+.bubble { max-width: 76%; padding: 18rpx 24rpx; border-radius: 20rpx; white-space: pre-wrap; word-break: break-all; }
+.bubble.mine { background: var(--green); color: #ffffff; border-bottom-right-radius: 6rpx; }
+.bubble.theirs { background: var(--card); border: 1rpx solid var(--rule); border-top-left-radius: 6rpx; }
+.typing { color: var(--ink-2); }
+
+.note { text-align: center; color: var(--ink-2); font-size: 24rpx; margin: 0 40rpx 24rpx; }
+
+.confirm { flex: 1; display: flex; flex-direction: column; gap: 12rpx; }
+.confirm.amber { border-left: 8rpx solid var(--amber); }
+.confirm.red { border-left: 8rpx solid var(--red); }
+.confirm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx; }
+.confirm-title { font-weight: 600; }
+.tag { flex-shrink: 0; font-size: 22rpx; padding: 4rpx 14rpx; border-radius: 999rpx; }
+.tag-amber { background: var(--amber-wash); color: var(--amber); }
+.tag-red { background: var(--red-wash); color: var(--red); }
+.line { font-size: 28rpx; }
+
+.link { color: var(--green); font-weight: 600; font-size: 28rpx; padding: 8rpx 0; }
+
+.chips { white-space: nowrap; padding: 12rpx 24rpx; box-sizing: border-box; }
+.chip {
+  display: inline-block; margin-right: 16rpx; padding: 12rpx 24rpx; border-radius: 999rpx;
+  background: var(--card); border: 1rpx solid var(--rule); font-size: 26rpx;
+}
+
+.bar {
+  display: flex; align-items: center; gap: 16rpx; padding: 16rpx 24rpx;
+  padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1rpx solid var(--rule);
+}
+.gear { font-size: 24rpx; color: var(--ink-2); flex-shrink: 0; }
+.input { flex: 1; min-height: 76rpx; padding: 0 20rpx; background: var(--paper); border-radius: 14rpx; }
+.btn.send { min-height: 76rpx; padding: 0 28rpx; }

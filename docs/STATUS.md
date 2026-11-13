@@ -386,6 +386,21 @@ architecture slide says about 5 s, and the close asks for a pilot. Speaker notes
 `zh-submission` stays as submitted. The action count is 55 everywhere current (was 48). Judge questions with answers:
 [QA.zh.md](QA.zh.md).
 
+The real WeChat Mini Program (13 November; ARCHITECTURE §3.12, SECURITY risk 15):
+
+- `miniprogram/`: a native Mini Program (no npm packages) with a chat with 小狐 (replies, confirm cards, suggested
+  questions, history kept on the phone), a link page, a confirm page (copies the bank-app link, or opens it in a
+  web-view over https) and settings (server address, 中文/English, unlink). How to open it in WeChat DevTools:
+  [miniprogram/README.md](../miniprogram/README.md).
+- The bank's side, `app/api/miniprogram.py`: a one-time code for the PIN in the app, linking with an optional
+  `wx.login` check (`MP_APPID` / `MP_SECRET`; test mode without them), a message route on the Mini Program's own
+  token, unlinking from either side. The 微信助手 page has a 微信小程序（真实） section. 5 tests in
+  `tests/test_miniprogram.py`.
+- Checked: every file parses and every page has its files, and the pages' own code ran in Node against a live bank
+  with a stand-in for the `wx` API (30 checks: link, balance, transfer card, confirm page, English, unlink from either
+  side, an unreachable bank). **Not yet opened in WeChat DevTools or on a phone.** Now 892 tests: 881 in the backend
+  and 11 in a browser, all passing; the live decks and README say 892.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
@@ -399,8 +414,9 @@ afternoon. Freeze code on 25 November.
    Wi-Fi, with the demo video as backup.
 3. **WeCom, live**: needs a teammate's WeCom enterprise and the bot's Bot ID and Secret in `.env`.
 4. **Where to push**: everything since 2 November is on the local `final` branch only; the GitHub repository is public.
-5. Later: a real WeChat Mini Program on the same channel (WeChat DevTools, an AppID; publishing a bank Mini Program
-   likely needs company qualifications).
+5. **The Mini Program in WeChat DevTools and on a phone** (preview by QR code, same Wi-Fi). Publishing a bank Mini
+   Program likely needs company qualifications, an https domain with ICP filing and the AppSecret in `.env`; for the
+   final, a DevTools or preview demo is the realistic aim.
 
 ## Checks
 

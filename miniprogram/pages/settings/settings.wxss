@@ -1,0 +1,7 @@
+.wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
+.group { display: flex; flex-direction: column; gap: 20rpx; }
+.label { font-weight: 600; }
+.toggle { display: flex; border: 1rpx solid var(--rule); border-radius: 16rpx; overflow: hidden; }
+.opt { flex: 1; text-align: center; padding: 20rpx 0; color: var(--ink-2); }
+.opt.on { background: var(--green); color: #ffffff; font-weight: 600; }
+.danger { color: var(--red); }

@@ -13,6 +13,8 @@ from app.api.accounts import router as accounts
 from app.api.agent import router as agent
 from app.api.bank import router as bank
 from app.api.demo import router as demo
+from app.api.miniprogram import app_side as miniprogram_app
+from app.api.miniprogram import channel_side as miniprogram_channel
 from app.api.operator import router as operator
 from app.api.places import router as places
 from app.api.screens import router as screens
@@ -93,6 +95,8 @@ def create_app(settings=None, *, runtime=None):
     app.include_router(places_trust)
     app.include_router(screens)
     app.include_router(uploads)
+    app.include_router(miniprogram_app)
+    app.include_router(miniprogram_channel)
     app.include_router(wechat_app)
     app.include_router(wechat_channel)
     app.include_router(wecom)

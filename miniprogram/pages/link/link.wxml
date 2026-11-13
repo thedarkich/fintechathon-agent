@@ -1,0 +1,20 @@
+<view class="wrap">
+  <view class="card">
+    <view class="lead">{{t.lead}}</view>
+    <view class="step"><text class="num">1</text><text>{{t.step1}}</text></view>
+    <view class="step"><text class="num">2</text><text>{{t.step2}}</text></view>
+    <view class="step"><text class="num">3</text><text>{{t.step3}}</text></view>
+  </view>
+
+  <input class="field code" type="number" maxlength="6" value="{{code}}" placeholder="{{t.placeholder}}"
+    focus confirm-type="done" bindinput="onInput" bindconfirm="onLink" />
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <button class="btn btn-ink" disabled="{{busy || code.length !== 6}}" loading="{{busy}}" bindtap="onLink">{{t.link}}</button>
+
+  <view class="muted safe">{{t.safe}}</view>
+
+  <view class="server muted">
+    <text>{{t.server}}：{{base}}</text>
+    <text class="change" bindtap="goSettings">{{t.change}}</text>
+  </view>
+</view>

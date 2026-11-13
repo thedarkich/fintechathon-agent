@@ -1,0 +1,90 @@
+"""The WeChat Mini Program channel (13 November): linked with a one-time code from the bank app (which takes the PIN),
+then it can ask and plan, but anything that needs a yes goes back to the bank app."""
+
+from conftest import CUSTOMER, ORIGIN, PIN, Bank, settings
+from fastapi.testclient import TestClient
+
+from app.api import miniprogram
+from app.main import create_app
+from app.runtime import Runtime
+
+
+def code_for(bank) -> str:
+    response = bank.post("/api/miniprogram/code", {"pin": PIN})
+    assert response.status_code == 200, response.text
+    return response.json()["code"]
+
+
+def phone(bank) -> TestClient:
+    """A client like the Mini Program: the same bank, but no browser session and no Origin."""
+    return TestClient(bank.client.app)
+
+
+def mini(bank, path, json=None, token=None):
+    """A request as the Mini Program sends it, with only its own token."""
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return phone(bank).post("/api/channels/miniprogram" + path, json=json or {}, headers=headers)
+
+
+def linked(bank) -> str:
+    response = mini(bank, "/link", {"code": code_for(bank)})
+    assert response.status_code == 200, response.text
+    return response.json()["token"]
+
+
+def test_a_code_takes_the_pin_and_links_once(bank):
+    assert bank.post("/api/miniprogram/code", {"pin": "000000"}).status_code in (401, 403)
+    code = code_for(bank)
+    first = mini(bank, "/link", {"code": code})
+    assert first.status_code == 200 and first.json()["verified_by_wechat"] is False  # no AppSecret: DevTools mode
+    assert mini(bank, "/link", {"code": code}).json()["code"] == "BAD_CODE"  # once only
+    status = bank.get("/api/miniprogram/link").json()
+    assert status["linked"] is True and status["verified_by_wechat"] is False
+
+
+def test_the_mini_program_asks_and_plans_but_the_yes_is_in_the_app(bank):
+    token = linked(bank)
+    balance = mini(bank, "/message", {"text": "我还有多少钱"}, token).json()["replies"]
+    assert balance and balance[0]["kind"] == "text"
+    transfer = mini(bank, "/message", {"text": "给妈妈转200"}, token).json()["replies"]
+    confirm = next(r for r in transfer if r["kind"] == "confirm")
+    assert confirm["url"].startswith("http") and "/#/confirm/" in confirm["url"]  # absolute: the Mini Program opens it
+    plan_id = confirm["plan_id"]
+    # its token reaches no other route: it can't approve, and it isn't a signed-in session either
+    refused = phone(bank).post(f"/api/plans/{plan_id}/approve", json={"approval_hash": "0" * 64},
+                               headers={"Authorization": f"Bearer {token}", **ORIGIN})
+    assert refused.status_code in (401, 403)
+
+
+def test_numbers_stay_masked_in_the_mini_program(bank):
+    token = linked(bank)
+    replies = mini(bank, "/message", {"text": "给13612345678转50块"}, token).json()["replies"]
+    assert "13612345678" not in str(replies)
+
+
+def test_unlinking_from_either_side_stops_the_token(bank):
+    token = linked(bank)
+    assert mini(bank, "/unlink", token=token).status_code == 200
+    assert mini(bank, "/message", {"text": "我还有多少钱"}, token).json()["code"] == "NOT_LINKED"
+    token = linked(bank)
+    assert bank.post("/api/miniprogram/unlink").status_code == 200
+    assert phone(bank).get("/api/channels/miniprogram/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_with_an_app_secret_the_link_is_to_the_wechat_account(tmp_path, monkeypatch):
+    runtime = Runtime(settings(tmp_path, mp_appid="wx0123456789abcdef", mp_secret="s" * 32), background=False)
+    asked = []
+
+    async def fake_openid(settings_, wx_code):
+        asked.append(wx_code)
+        return "oWECHAT" + "x" * 20
+
+    monkeypatch.setattr(miniprogram, "wechat_openid", fake_openid)
+    with TestClient(create_app(runtime=runtime)) as client:
+        assert client.post("/api/register", json=CUSTOMER, headers=ORIGIN).status_code == 201
+        bank = Bank(client, runtime)
+        code = code_for(bank)
+        assert mini(bank, "/link", {"code": code}).json()["code"] == "WECHAT_LOGIN_NEEDED"
+        done = mini(bank, "/link", {"code": code, "wx_code": "071abc"})
+        assert done.status_code == 200 and done.json()["verified_by_wechat"] is True and asked == ["071abc"]
+        assert bank.get("/api/miniprogram/link").json()["openid"].startswith("oWEC")

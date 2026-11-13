@@ -18,6 +18,9 @@ data/
 deploy/runtime.env
 deploy/backups/
 
+# WeChat DevTools' own per-computer settings for the Mini Program
+miniprogram/project.private.config.json
+
 # PDFs the submission builders write
 submission/pdf/
 
