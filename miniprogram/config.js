@@ -7,5 +7,8 @@ module.exports = {
   // AppID (Mini Program console → 设置 → 第三方设置 → 插件管理), declare it in app.json
   //   "plugins": { "WechatSI": { "version": "<the version the console shows>", "provider": "wx069ba97219f66d99" } }
   // and set this to true. Speech recognition works on a phone, not in the DevTools simulator.
-  SPEECH_PLUGIN: false
+  SPEECH_PLUGIN: false,
+  // Open bank-app links inside the Mini Program (a web-view). Only once the bank's https domain is a business domain
+  // (业务域名, needs ICP filing) in the Mini Program console; until then links are copied to open in the browser.
+  WEB_VIEW: false
 }

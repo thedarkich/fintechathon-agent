@@ -1,12 +1,14 @@
 // Where a yes is given. The Mini Program shows what 小狐 planned, then hands the customer to the bank app: the link
 // opens the same confirm card as in the app, where the PIN and the SMS code are asked. Nothing here can approve.
+const { WEB_VIEW } = require('../../config')
+
 Page({
   data: { item: null, https: false, t: {} },
 
   onLoad() {
     let item = null
     try { item = wx.getStorageSync('confirm') || null } catch (e) { item = null }
-    this.setData({ item, https: !!(item && /^https:\/\//.test(item.url)) })
+    this.setData({ item, https: !!(WEB_VIEW && item && /^https:\/\//.test(item.url)) })
   },
 
   onShow() {

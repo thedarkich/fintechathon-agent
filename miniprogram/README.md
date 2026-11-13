@@ -64,7 +64,9 @@ Then a microphone appears next to the input when it's empty: hold it, speak, rel
 
 ## Going live
 
-A real release needs a registered Mini Program (a bank's would need company qualifications), `MP_APPID` and `MP_SECRET` in `.env`, and the bank served over https on a domain with ICP filing, added in the Mini Program console as a request domain (服务器域名). Opening the confirm link inside the Mini Program (`pages/web`) also needs that domain as a business domain (业务域名), which some account types can't set; without it the confirm page copies the link, which is how it works today.
+A real release needs a registered Mini Program (a bank's would need company qualifications), `MP_APPID` and `MP_SECRET` in `.env`, and the bank served over https on a domain with ICP filing, added in the Mini Program console as a request domain (服务器域名). Opening the confirm link inside the Mini Program (`pages/web`) also needs that domain as a business domain (业务域名), which some account types can't set; it stays off (`WEB_VIEW` in `config.js`) and the confirm page copies the link, which is how it works today.
+
+The bank's server must be reachable from phones in mainland China without a VPN. An Osaka server tried on 13 November answered only through a VPN (every port timed out from China), so pick a Hong Kong or mainland region and test it from a phone off the VPN first.
 
 ## Files
 

@@ -13,7 +13,7 @@ const CHIPS = {
 let seq = 0
 const nextId = () => `m${Date.now()}${seq++}`
 
-const { SPEECH_PLUGIN } = require('../../config')
+const { SPEECH_PLUGIN, WEB_VIEW } = require('../../config')
 
 // WeChat's speech plugin (微信同声传译). Only when switched on in config.js, after it is added to this AppID in the
 // Mini Program console and declared in app.json: asking for a plugin that isn't declared stalls the app's launch.
@@ -164,7 +164,7 @@ Page({
 
   onLink(e) {
     const url = e.currentTarget.dataset.url
-    if (/^https:\/\//.test(url)) {
+    if (WEB_VIEW && /^https:\/\//.test(url)) {
       wx.navigateTo({ url: '/pages/web/web?url=' + encodeURIComponent(url) })
       return
     }
