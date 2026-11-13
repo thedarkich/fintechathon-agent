@@ -33,9 +33,11 @@ function call(method, path, data) {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
         else reject(errorOf(res))
       },
-      fail() {
-        const error = new Error(t(`连不上银行服务器（${base}）。请确认银行已启动，或在“设置”里改地址。`,
-          `Can't reach the bank at ${base}. Check it's running, or change the address in Settings.`))
+      fail(res) {
+        // WeChat's own reason, e.g. "url not in domain list" in a preview without 开发调试, helps tell the cases apart
+        const why = res && res.errMsg ? ` [${String(res.errMsg).replace(/^request:fail ?/, '') || 'fail'}]` : ''
+        const error = new Error(t(`连不上银行服务器（${base}）。请确认银行已启动，或在“设置”里改地址。${why}`,
+          `Can't reach the bank at ${base}. Check it's running, or change the address in Settings.${why}`))
         error.code = 'NETWORK'
         reject(error)
       }
