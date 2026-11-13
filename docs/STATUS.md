@@ -378,19 +378,29 @@ decisions the user authorized and the agent's own; the official reports I could 
 clause, so check the official text before it goes on a slide. Now 887 tests: 876 in the backend and 11
 in a browser, all passing.
 
+Pitch for the final (13 November): the live decks (`zh-live`, `en-live`) now carry the 11 November evidence (judge
+tasks 62/65, held-out 64/64, 0 of 89 attacks moving money, 887 tests, 218/224 and 69/69, median 5.0 s), slide 8 maps
+item 6 of the three-ministry 《智能体规范应用与创新发展实施意见》 (checked against the full text on cac.gov.cn, 8 May 2026:
+§6 decision boundaries and 不得超出用户授权范围, §7 verifiable and traceable actions, §21 finance) onto our design, the
+architecture slide says about 5 s, and the close asks for a pilot. Speaker notes: 9:20 (Chinese), 9:50 (English).
+`zh-submission` stays as submitted. The action count is 55 everywhere current (was 48). Judge questions with answers:
+[QA.zh.md](QA.zh.md).
+
 ## Still to do
 
-1. **WeChat Mini Program** (later, for the final if the entry gets there): a real Mini Program on the same channel
-   endpoint, with WeChat's signature check in place of the simulated credential. Needs WeChat DevTools and an AppID
-   (the team's); publishing a bank Mini Program likely needs company qualifications.
-2. **Demo video and decks**: done 29 October (below). The MP4s are not in git; the team uploads one with the
-   submission (both are under 5 minutes).
-3. **Submit** on the competition platform by 2 November (the team does this): the team name (Callisto), the project
-   name and the 200-character brief ([BRIEF.md](BRIEF.md), the Chinese text), the 技术文档 and 安全自评 (as PDFs from
-   `submission/build_docs.py`, or links), the PPT (PDF from `submission/build_slides.py`; a `.pptx` can be downloaded
-   from the deck on claude.ai if a PowerPoint file is required), the repository link and, if made, the video.
-4. Optional: a second full Qwen evaluation on the final prompt (`scripts/eval_model.py`: about 300 paid calls and 80
-   minutes; ask the team first). If it runs, update its numbers everywhere they appear.
+Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
+afternoon. Freeze code on 25 November.
+
+1. **Model capacity for the final.** The TokenRouter key (topped up 11 November) allows about 5 calls a minute: fine
+   for one presenter, not for several judges at once (the rest fall back to the built-in planner, which still works).
+   A higher tier or a second provider is the team's call. `LLM_ENABLED` in `.env` is still off: turn it on there or on
+   the operator page before the demo.
+2. **Rehearse the live demo with Qwen on** (the checks below), on the presenting laptop and from a phone on the same
+   Wi-Fi, with the demo video as backup.
+3. **WeCom, live**: needs a teammate's WeCom enterprise and the bot's Bot ID and Secret in `.env`.
+4. **Where to push**: everything since 2 November is on the local `final` branch only; the GitHub repository is public.
+5. Later: a real WeChat Mini Program on the same channel (WeChat DevTools, an AppID; publishing a bank Mini Program
+   likely needs company qualifications).
 
 ## Checks
 
@@ -417,8 +427,8 @@ Before submitting:
 - The bank is simulated: no real money moves (stated in the docs and the app).
 - The TokenRouter key allows about 5 requests a minute: enough for a demo, not for many judges at once. Without the key
   the offline planner answers and everything still works.
-- **The TokenRouter key is out of credit (10 November):** about $0.013 per planning call and $0.0116 left, so every
-  model call now fails and the offline planner answers. Top it up before the final, or the live demo runs offline.
+- **The TokenRouter key** ran out of credit on 10 November and was topped up on 11 November (about $0.013 per planning
+  call; the three runs that day used 371 calls). If it runs dry, every model call fails and the offline planner answers.
 - `react-router` 6.x has two moderate `npm audit` advisories; judged not exploitable here (hash routes, no server
   rendering). The fix is a breaking upgrade to v7, left by the team's decision (22 October).
 - Vite 5 / esbuild (high) and Tailwind 3 / PostCSS (moderate) `npm audit` advisories concern the development server and
@@ -427,7 +437,7 @@ Before submitting:
 - The market slide's McKinsey figure was confirmed through finews.asia (mckinsey.com was down) and WeBank's "800+ AI
   agents" comes from a newspaper quoting bank staff; the team chose to keep both (24 October).
 - The last pre-push `npm audit` (24 October) couldn't reach the registry, so it didn't run.
-- The Qwen numbers come from the run before the last prompt fixes (see above).
+- The Qwen numbers are from 11 November; the fixes made after those runs were re-run with Qwen on the failing cases only.
 - The card, invest and subscription buttons send a sentence to the assistant: **Buy** always asks for ¥5,000 and
   **Redeem** for ¥1,000 (the confirm card shows it and can be cancelled), and each tap is a model call when Qwen is on.
 - In English, transaction lists show counterparties as the bank recorded them (Chinese names such as 美团外卖, 刘洋),

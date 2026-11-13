@@ -1,11 +1,16 @@
 """Process-wide services, created once at startup."""
 
 import asyncio
-import fcntl
 import logging
 import os
 import secrets
 import time
+
+try:  # the data directory's lock: fcntl on Linux and macOS, msvcrt on Windows (the one-click start runs natively there)
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 from sqlmodel import Session, select
 
@@ -48,8 +53,11 @@ class Runtime:
         descriptor = os.open(self.settings.data_dir / ".runtime.lock", os.O_CREAT | os.O_RDWR, 0o600)
         self.lease = os.fdopen(descriptor, "w")
         try:
-            fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if fcntl is not None:
+                fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:  # the first byte, without waiting: a second process gets OSError at once
+                msvcrt.locking(self.lease.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:  # BlockingIOError on Linux and macOS
             self.lease.close()
             self.lease = None
             raise RuntimeError("Only one backend process may own this data directory") from None

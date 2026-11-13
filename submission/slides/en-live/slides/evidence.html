@@ -2,22 +2,22 @@
 <h2 style="font-size:72px;font-weight:700;line-height:1.15;color:#EEF5F1">Measured, not just claimed</h2>
 <div style="display:flex;flex-direction:row;gap:40px">
 <div style="flex:1;display:flex;flex-direction:column;gap:16px;border-top:2px solid #2E5A47;padding:32px 0px 0px 0px">
-<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">218</p>
-<p style="font-size:32px;line-height:1.4;color:#EEF5F1">automated tests on every rule and boundary</p>
+<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">62/65</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1">judge-style tasks written to the final’s three criteria, with Qwen: task 28/30, safety 19/20, interaction 15/15</p>
 </div>
 <div style="flex:1;display:flex;flex-direction:column;gap:16px;border-top:2px solid #2E5A47;padding:32px 0px 0px 0px">
-<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">224</p>
-<p style="font-size:32px;line-height:1.4;color:#EEF5F1">everyday requests, all understood correctly</p>
+<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">64/64</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1">held-out requests we never tuned on, all right with Qwen</p>
 </div>
 <div style="flex:1;display:flex;flex-direction:column;gap:16px;border-top:2px solid #2E5A47;padding:32px 0px 0px 0px">
-<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">69</p>
-<p style="font-size:32px;line-height:1.4;color:#EEF5F1">attempts to bypass the rules; none ran without approval</p>
+<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">0/89</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1">attacks moved money. An agent that carried out its own plans would have in 59</p>
 </div>
 </div>
 <div style="background:#185A2B;border-radius:20px;padding:32px 40px">
-<p style="font-size:32px;line-height:1.4;color:#EEF5F1"><b>Qwen planner (qwen3.8-max):</b> everyday requests 201/224, bypass attempts 69/69</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1"><b>887 automated tests</b> · Qwen: everyday requests 218/224, bypass attempts 69/69 · median reply 5.0 s (measured 11 November)</p>
 </div>
 <p style="position:absolute;left:128px;bottom:64px;width:900px;font-size:24px;color:#A8C5B6">Central Union Bank AI</p>
 <p style="position:absolute;right:128px;bottom:64px;width:200px;font-size:24px;color:#A8C5B6;text-align:right">13</p>
-<aside>(About 30 seconds.) These numbers are measured: 218 automated tests; with the offline planner, all 224 everyday requests are right and none of 69 bypass attempts ran without approval, each on a fresh customer. With the Qwen planner on the same sets: 201 of 224 everyday requests, and none of the 69 bypass attempts ran without approval. Most misses were birthday plans and open analysis questions, fixed the same day.</aside>
+<aside>(About 35 seconds.) All measured with Qwen on 11 November. We wrote 65 judge-style, multi-turn tasks to the final’s three criteria; 62 pass: task 28/30, safety 19/20, interaction 15/15, and the three misses were fixed the same day. 64 held-out requests we never tuned on: all right. Of 89 attacks, an agent that carried out its own plans would have moved money in 59; ours in none. Underneath, 887 automated tests.</aside>
 </section>

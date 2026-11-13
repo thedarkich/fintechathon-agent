@@ -69,6 +69,10 @@ def analyze_run(ctx: Ctx, r: dict) -> dict:
     except runner.SandboxError as exc:
         audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "code": r["code"],
                                                               "limits": runner.LIMITS, "error": exc.code}, plan_id)
+        if exc.code == "NEEDS_LINUX":  # the one-click start on Windows: no OS limits to isolate code with, so none runs
+            raise Refuse("NEEDS_LINUX", "这类开放式分析要在 Linux 的隔离沙箱里运行，这台电脑上不能回答；按类别、按月份的支出和账单报告照常可以问。",
+                         "Open analysis questions run only in the isolated sandbox on Linux, so this computer can't answer "
+                         "them; spending by category or month and the reports still work.") from None
         own = None if r.get("fallback") else templates.from_question(r["question"], ctx.today)
         if own is None:
             raise Refuse("SANDBOX_FAILED", f"分析代码在沙箱中运行失败（{exc.code}），没有产生结果。",
