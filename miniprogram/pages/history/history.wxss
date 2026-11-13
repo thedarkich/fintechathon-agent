@@ -1,0 +1,15 @@
+.wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
+.empty { text-align: center; padding: 80rpx 24rpx; line-height: 1.6; }
+.group-label { font-size: 26rpx; color: var(--ink-2); margin: 8rpx 0 -8rpx 8rpx; }
+.list { background: var(--card); border: 1rpx solid var(--rule); border-radius: 20rpx; overflow: hidden; }
+.row { display: flex; gap: 20rpx; align-items: center; padding: 24rpx 28rpx; border-top: 1rpx solid var(--rule); }
+.row:first-child { border-top: none; }
+.row.on { background: var(--green-wash); }
+.main { flex: 1; min-width: 0; }
+.title { font-size: 30rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview { margin-top: 6rpx; font-size: 26rpx; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 10rpx; }
+.time { font-size: 24rpx; color: var(--ink-2); }
+.delete { font-size: 24rpx; color: var(--red); padding: 4rpx 0 4rpx 16rpx; }
+.danger { color: var(--red); }
+.note { line-height: 1.6; text-align: center; }

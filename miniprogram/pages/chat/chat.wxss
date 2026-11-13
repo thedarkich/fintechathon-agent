@@ -1,5 +1,37 @@
 .page { display: flex; flex-direction: column; height: 100vh; }
 
+/* 新对话 on the left, 历史 on the right (WeChat's capsule owns the title bar's right corner) */
+.toolbar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0 28rpx; height: 80rpx; background: var(--card); border-bottom: 1rpx solid var(--rule);
+}
+.tool { display: flex; align-items: center; gap: 10rpx; font-size: 28rpx; color: var(--ink); padding: 12rpx 0; }
+.tool.dim { color: var(--ink-2); opacity: 0.6; }
+.plus { font-size: 32rpx; line-height: 1; }
+.clock {
+  position: relative; width: 26rpx; height: 26rpx; border: 3rpx solid currentColor; border-radius: 50%;
+}
+.clock::before {
+  content: ''; position: absolute; left: 50%; top: 18%; width: 3rpx; height: 36%; background: currentColor;
+  transform: translateX(-50%);
+}
+.clock::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30%; height: 3rpx; background: currentColor; }
+
+/* an empty chat: what 小狐 does, and questions to tap */
+.welcome { padding: 40rpx 8rpx 24rpx; }
+.mark {
+  width: 88rpx; height: 88rpx; border-radius: 26rpx; background: var(--green); color: #ffffff;
+  font-size: 44rpx; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.hello { margin-top: 28rpx; font-size: 46rpx; font-weight: 700; color: var(--green); line-height: 1.3; }
+.hello-sub { margin-top: 16rpx; font-size: 28rpx; color: var(--ink-2); line-height: 1.6; }
+.try { margin: 56rpx 0 20rpx; font-size: 28rpx; color: var(--ink-2); }
+.pill {
+  display: table; margin-bottom: 20rpx; padding: 20rpx 28rpx; border-radius: 999rpx;
+  background: var(--card); border: 1rpx solid var(--rule); font-size: 30rpx;
+}
+.hash { color: var(--green); font-weight: 700; margin-right: 14rpx; }
+
 .banner {
   display: flex; align-items: center; justify-content: space-between; gap: 20rpx;
   background: var(--amber-wash); color: var(--ink); padding: 20rpx 28rpx; font-size: 26rpx;

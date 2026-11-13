@@ -25,7 +25,7 @@ from app.agent.verify import VerifyError
 from app.api.accounts import throttle
 from app.api.security import problem, require_user
 from app.channels import wechat
-from app.models import Challenge, ChannelLink, UserAccount, now_iso
+from app.models import Challenge, ChannelLink, Conversation, UserAccount, now_iso
 
 CHANNEL = "miniprogram"
 CODE_SECONDS = 600
@@ -47,6 +47,9 @@ class LinkIn(BaseModel):
 class MessageIn(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
     lang: Literal["zh", "en"] = "zh"
+    # the Mini Program keeps several chats (历史): which one this message continues, or a new one
+    conversation: str | None = Field(default=None, max_length=64)
+    new: bool = False
 
 
 def masked(openid: str) -> str:
@@ -197,14 +200,34 @@ async def message(request: Request, body: MessageIn):
         row = channel_link(request, session)
         throttle(request, [("mp-message", row.id, 60, 20)])
         user = session.get(UserAccount, row.user_id)
-        conversation = service.screens_conversation(session, user, CHANNEL)
+        conversation = chat(session, user, body)
         _, messages, _ = await service.handle(session, user, runtime.planner, body.text, conversation_id=conversation.id,
                                               lang=body.lang, channel=CHANNEL)
         lang = next((m.lang for m in reversed(messages) if m.role != "user"), body.lang)
         # links into the bank app are made absolute: the Mini Program opens or copies them
         base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
         replies = [{**r, "url": base + r["url"]} if r.get("url") else r for r in wechat.replies(messages, lang)]
-        return {"replies": replies}
+        return {"replies": replies, "conversation": conversation.id}
+
+
+def chat(session: Session, user: UserAccount, body: MessageIn) -> Conversation:
+    """The conversation a message belongs to. A chat the Mini Program names continues, if it is this customer's
+    Mini Program chat; a new chat, or one this customer doesn't have (the phone was linked to someone else before),
+    starts a conversation of its own; with neither, the latest one continues. Safety locks count per customer over
+    time, never per conversation, so starting a new chat resets nothing."""
+    if body.conversation:
+        found = session.get(Conversation, body.conversation)
+        if found is not None and found.user_id == user.id and found.kind == CHANNEL:
+            return found
+    if not (body.new or body.conversation):
+        latest = session.exec(select(Conversation).where(Conversation.user_id == user.id, Conversation.kind == CHANNEL)
+                              .order_by(Conversation.created_at.desc()).limit(1)).first()
+        if latest is not None:
+            return latest
+    conversation = Conversation(user_id=user.id, kind=CHANNEL)
+    session.add(conversation)
+    session.flush()
+    return conversation
 
 
 @channel_side.post("/unlink")

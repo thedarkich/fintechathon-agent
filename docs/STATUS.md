@@ -395,11 +395,26 @@ The real WeChat Mini Program (13 November; ARCHITECTURE §3.12, SECURITY risk 15
 - The bank's side, `app/api/miniprogram.py`: a one-time code for the PIN in the app, linking with an optional
   `wx.login` check (`MP_APPID` / `MP_SECRET`; test mode without them), a message route on the Mini Program's own
   token, unlinking from either side. The 微信助手 page has a 微信小程序（真实） section. 5 tests in
-  `tests/test_miniprogram.py`.
+  `tests/test_miniprogram.py` (7 after the chats below).
 - Checked: every file parses and every page has its files, and the pages' own code ran in Node against a live bank
   with a stand-in for the `wx` API (30 checks: link, balance, transfer card, confirm page, English, unlink from either
-  side, an unreachable bank). **Not yet opened in WeChat DevTools or on a phone.** Now 892 tests: 881 in the backend
-  and 11 in a browser, all passing; the live decks and README say 892.
+  side, an unreachable bank). Now 892 tests: 881 in the backend and 11 in a browser, all passing.
+
+In WeChat DevTools (13 November, the team's AppID 小狐智能工作室 in the git-ignored `project.private.config.json`;
+DevTools driven through its own `wechatide` CLI):
+
+- Ran end to end in the simulator: settings, link with a code from the bank app, balance, a ¥200 transfer card, the
+  confirm page and its copied link, and the yes given in the bank app (the transfer shows Done). With the real AppID,
+  `wx.login` returns real codes, so `MP_SECRET` would let the bank verify the WeChat account.
+- Fixed what the real renderer showed: WeChat's own button width (184px) and margins, the greeting with the masked
+  name, words split across lines, and curly apostrophes rendered full width.
+- Added chats, as in Alipay's AI搜 (screenshot from the user): a welcome screen with questions to tap, 新对话 and
+  历史 (grouped by day, open, delete, delete all). Each chat is its own bank conversation (`conversation` / `new` on
+  `/message`); safety locks count per customer, so a new chat resets nothing. 7 tests now; the Node harness has 37
+  checks; checked in the simulator in Chinese and English.
+- Behind the user's VPN, DevTools needed its app excluded from the VPN and two `hosts` lines (servicewechat.com,
+  res.servicewechat.com) pinned to mainland servers: miniprogram/README.md says how. Remove them after the final.
+- Now 894 tests: 883 in the backend and 11 in a browser; the live decks and README say 894. Not yet tried on a phone.
 
 ## Still to do
 
@@ -414,9 +429,10 @@ afternoon. Freeze code on 25 November.
    Wi-Fi, with the demo video as backup.
 3. **WeCom, live**: needs a teammate's WeCom enterprise and the bot's Bot ID and Secret in `.env`.
 4. **Where to push**: everything since 2 November is on the local `final` branch only; the GitHub repository is public.
-5. **The Mini Program in WeChat DevTools and on a phone** (preview by QR code, same Wi-Fi). Publishing a bank Mini
-   Program likely needs company qualifications, an https domain with ICP filing and the AppSecret in `.env`; for the
-   final, a DevTools or preview demo is the realistic aim.
+5. **The Mini Program on a phone** (DevTools 预览, scan the QR code, same Wi-Fi; set the server address to the
+   start script's phone address). It runs in DevTools. Publishing a bank Mini Program likely needs company
+   qualifications, an https domain with ICP filing and the AppSecret in `.env`; for the final, a DevTools or phone
+   preview demo is the realistic aim.
 
 ## Checks
 

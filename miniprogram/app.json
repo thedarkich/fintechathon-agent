@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/chat/chat",
+    "pages/history/history",
     "pages/link/link",
     "pages/confirm/confirm",
     "pages/settings/settings",

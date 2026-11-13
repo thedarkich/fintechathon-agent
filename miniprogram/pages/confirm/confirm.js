@@ -18,9 +18,9 @@ Page({
         yellow: en ? 'Needs your OK' : '需确认',
         how: en ? 'How to confirm' : '怎么确认',
         step1: en ? 'Copy the link below.' : '复制下面的链接。',
-        step2: en ? 'Open it in the phone’s browser, signed in to the Central Union Bank app.' : '在手机浏览器里打开（已登录中联银行 App）。',
+        step2: en ? "Open it in the phone's browser, signed in to the Central Union Bank app." : '在手机浏览器里打开（已登录中联银行 App）。',
         step3: en ? 'Check every line, then confirm with what the card asks for.' : '逐条核对，再按卡片要求确认。',
-        why: en ? 'Why not here? This Mini Program can only ask and plan. Payments are approved only in the bank app, so someone holding your WeChat still can’t move your money.'
+        why: en ? "Why not here? This Mini Program can only ask and plan. Payments are approved only in the bank app, so someone holding your WeChat still can't move your money."
           : '为什么不在这里确认？小程序只能提问和安排，付款只在银行 App 里批准。这样即使微信被别人拿到，也转不走你的钱。',
         copy: en ? 'Copy the link' : '复制链接',
         open: en ? 'Open it here' : '在小程序里打开',

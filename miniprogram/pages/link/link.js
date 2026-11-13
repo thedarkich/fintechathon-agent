@@ -1,6 +1,7 @@
 // Linking: the customer gets a 6-digit code in the bank app (after their transaction PIN) and types it here. The code
 // works once, for 10 minutes; what comes back is a token that can only send messages.
 const api = require('../../utils/api')
+const chats = require('../../utils/chats')
 
 Page({
   data: { code: '', busy: false, error: '', base: '', t: {} },
@@ -38,10 +39,8 @@ Page({
     api.link(this.data.code).then((res) => {
       const app = getApp()
       app.globalData.token = res.token
-      try {
-        wx.setStorageSync('token', res.token)
-        wx.removeStorageSync('history') // a new account starts a new chat
-      } catch (e) { /* storage unavailable: linked for this visit only */ }
+      try { wx.setStorageSync('token', res.token) } catch (e) { /* storage unavailable: linked for this visit only */ }
+      chats.clear() // a new link may be another account: its chats start empty
       wx.showToast({ title: api.t(`已绑定：${res.name}`, `Linked: ${res.name}`), icon: 'success' })
       setTimeout(() => wx.navigateBack({ fail: () => wx.reLaunch({ url: '/pages/chat/chat' }) }), 800)
     }).catch((err) => {

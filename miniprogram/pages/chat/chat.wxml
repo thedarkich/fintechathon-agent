@@ -1,10 +1,23 @@
 <view class="page">
+  <view class="toolbar">
+    <view class="tool {{items.length ? '' : 'dim'}}" bindtap="newChat"><text class="plus">＋</text>{{t.newChat}}</view>
+    <view class="tool" bindtap="goHistory"><view class="clock"></view>{{t.history}}</view>
+  </view>
+
   <view wx:if="{{!linked}}" class="banner">
     <text>{{t.unlinked}}</text>
     <button class="btn btn-ink small" bindtap="goLink">{{t.link}}</button>
   </view>
 
   <scroll-view scroll-y class="log" scroll-into-view="{{bottom}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
+    <view wx:if="{{!items.length}}" class="welcome">
+      <view class="mark">狐</view>
+      <view class="hello">{{t.helloTitle}}</view>
+      <view class="hello-sub">{{t.helloSub}}</view>
+      <view class="try">{{t.tryAsk}}</view>
+      <view wx:for="{{chips}}" wx:key="*this" class="pill" data-text="{{item}}" bindtap="onChip"><text class="hash">#</text>{{item}}</view>
+    </view>
+
     <block wx:for="{{items}}" wx:key="id">
       <view wx:if="{{item.from === 'me'}}" class="row me">
         <view class="bubble mine"><text user-select>{{item.text}}</text></view>
@@ -42,7 +55,7 @@
     <view id="end" class="end"></view>
   </scroll-view>
 
-  <scroll-view scroll-x class="chips" enhanced show-scrollbar="{{false}}">
+  <scroll-view wx:if="{{items.length}}" scroll-x class="chips" enhanced show-scrollbar="{{false}}">
     <view wx:for="{{chips}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="onChip">{{item}}</view>
   </scroll-view>
 

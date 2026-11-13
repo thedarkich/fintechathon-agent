@@ -4,6 +4,8 @@ The WeChat Mini Program for the bank's assistant. It follows the rule the rest o
 
 小程序里能问余额、看账单、安排转账；需要确认的事（转账、改限额等）会生成一张卡片和一个链接，回到中联银行 App 里用交易密码或短信验证码确认。小程序本身拿到的只是一个“只能发消息”的令牌，批准不了任何操作。
 
+空白对话先显示欢迎页（小狐能做什么、“试试问我：”一组可点的问题）；顶部“新对话”开新一段，“历史”列出这部手机上保存的对话（按今天、昨天、更早分组），点开可以接着聊，银行那边对应的会话和上下文也接着用。删除只删手机上的记录，银行的请求和审计记录不受影响。这些参考了支付宝「AI搜」的做法（欢迎页、推荐问题、右上角历史）。
+
 ## 在开发者工具里运行
 
 1. **启动银行。** Windows 双击仓库根目录的 `一键启动-Windows.bat`（macOS 用 `一键启动-Mac.command`，Linux/WSL 运行 `bash scripts/start.sh`）。终端会打印两个地址：“电脑打开”和“手机打开”。
@@ -29,8 +31,17 @@ The WeChat Mini Program for the bank's assistant. It follows the rule the rest o
 DevTools may not open a folder on the WSL file system. Copy it to a Windows folder and import that copy (the copy goes stale when the repo changes: copy again):
 
 ```powershell
-robocopy \\wsl.localhost\Ubuntu-24.04\home\darkhan\fintechathon-agent\miniprogram $HOME\Documents\foxy-miniprogram /MIR
+robocopy \\wsl.localhost\Ubuntu-24.04\home\darkhan\fintechathon-agent\miniprogram $HOME\Documents\foxy-miniprogram /MIR /XF project.config.json
 ```
+
+`/XF project.config.json` keeps the copy's own AppID. DevTools may not notice files that robocopy changed: close and reopen the project (or press 编译) after copying.
+
+### Behind a VPN
+
+If DevTools says the AppID doesn't exist, or the simulator stays blank, check its log (`%LOCALAPPDATA%\微信开发者工具\User Data\<id>\WeappLog\logs`). Seen on 13 November with a VPN that routes everything abroad:
+
+- `ETIMEDOUT` on login and AppID checks: connections abroad were slower than DevTools waits for. Exclude 微信开发者工具.exe from the VPN (split tunnelling).
+- Then `ECONNRESET`, and `vendor ... not found` with a blank simulator: DNS still went through the VPN and returned Tencent's overseas servers for `servicewechat.com` and `res.servicewechat.com`, which reset connections from China. Pin both to mainland servers in the `hosts` file (look up current addresses with a mainland DNS such as 223.5.5.5), then reopen the project so it downloads the base library (基础库).
 
 ## Linking and what the token can do
 
@@ -39,6 +50,7 @@ robocopy \\wsl.localhost\Ubuntu-24.04\home\darkhan\fintechathon-agent\miniprogra
 - **One link each way.** Linking again ends the customer's earlier link and any link held by the same WeChat account. Unlinking works from either side, and both are audited.
 - **Who the WeChat account is.** With `MP_APPID` and `MP_SECRET` in the bank's `.env`, linking also needs `wx.login`'s code, which the bank checks with WeChat's `jscode2session` to learn the account's openid. Without them (DevTools, the test AppID) it runs in test mode: the link works, but WeChat hasn't vouched for the account, and the bank app says so.
 - **Numbers are masked** in every reply, and the same screening, locks and rate limits apply as in the app's own assistant.
+- **Each chat is its own conversation.** A message names the bank conversation of its chat (`conversation`), or asks for a new one (`new: true`); the reply says which. A conversation that isn't this customer's Mini Program chat is never continued. Safety locks count per customer over time, not per conversation, so 新对话 resets nothing (tested).
 
 ## Going live
 
@@ -48,7 +60,9 @@ A real release needs a registered Mini Program (a bank's would need company qual
 
 - `app.js`, `config.js`: the bank's address, the token and the language, kept in WeChat storage.
 - `utils/api.js`: the four calls to `/api/channels/miniprogram`.
-- `pages/chat`: the chat with 小狐: replies, confirm cards, links and suggested questions.
+- `utils/chats.js`: the chats kept on the phone (at most 20, 60 messages each), each with its bank conversation.
+- `pages/chat`: the chat with 小狐: the welcome screen, replies, confirm cards, links, suggested questions, 新对话 and 历史.
+- `pages/history`: the chats on this phone, grouped by day; open, delete, delete all.
 - `pages/link`: entering the code.
 - `pages/confirm`: what was planned, and how to confirm it in the bank app.
 - `pages/settings`: the server address, the language, unlinking.

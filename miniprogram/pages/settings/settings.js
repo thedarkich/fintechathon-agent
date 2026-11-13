@@ -1,6 +1,7 @@
 // The bank server's address (DevTools reaches http://127.0.0.1:8000; a phone needs the computer's Wi-Fi address,
 // which scripts/start.py prints), the language, and unlinking.
 const api = require('../../utils/api')
+const chats = require('../../utils/chats')
 
 Page({
   data: { base: '', lang: 'zh', linked: false, name: '', error: '', t: {} },
@@ -79,10 +80,8 @@ Page({
         // forget the token here even if the bank can't be reached; the bank app can unlink too
         api.unlink().catch(() => null).then(() => {
           getApp().globalData.token = ''
-          try {
-            wx.removeStorageSync('token')
-            wx.removeStorageSync('history')
-          } catch (e) { /* storage unavailable */ }
+          try { wx.removeStorageSync('token') } catch (e) { /* storage unavailable */ }
+          chats.clear()
           this.setData({ linked: false, name: '' })
           this.words()
         })
@@ -91,7 +90,7 @@ Page({
   },
 
   onClear() {
-    try { wx.removeStorageSync('history') } catch (e) { /* storage unavailable */ }
+    chats.clear()
     wx.showToast({ title: this.data.t.cleared, icon: 'none' })
   }
 })

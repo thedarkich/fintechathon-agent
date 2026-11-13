@@ -1,0 +1,25 @@
+<view class="wrap">
+  <button class="btn btn-ink" bindtap="onNew">＋ {{t.newChat}}</button>
+
+  <view wx:if="{{!count}}" class="empty muted">{{t.empty}}</view>
+
+  <block wx:for="{{groups}}" wx:key="label">
+    <view class="group-label">{{item.label}}</view>
+    <view class="list">
+      <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="id" class="row {{row.id === current ? 'on' : ''}}"
+        data-id="{{row.id}}" bindtap="onOpen">
+        <view class="main">
+          <view class="title">{{row.title}}</view>
+          <view class="preview">{{row.preview}}</view>
+        </view>
+        <view class="side">
+          <view class="time">{{row.time}}</view>
+          <view class="delete" data-id="{{row.id}}" catchtap="onDelete">{{t.delete}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <button wx:if="{{count}}" class="btn btn-line danger" bindtap="onClear">{{t.clearAll}}</button>
+  <view class="muted note">{{t.note}}</view>
+</view>
