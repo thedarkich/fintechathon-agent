@@ -67,6 +67,7 @@ module.exports = {
       wx.removeStorageSync(KEY)
       wx.removeStorageSync(CURRENT)
       wx.removeStorageSync('history') // the single chat kept before 历史
+      wx.removeStorageSync('aiConversation') // WeChat AI's conversation with 小狐 (agent/foxyBank)
     } catch (e) { /* storage unavailable */ }
   }
 }

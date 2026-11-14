@@ -187,6 +187,7 @@ flowchart LR
 - **令牌只能问，不能确认。** 只有 `/api/channels/miniprogram/{me,message,unlink}` 接受它。需要确认的回复是一张卡片，链接打开银行 App 里的 `/#/confirm/{plan}`（地址取 `WECOM_APP_URL` 或 `PUBLIC_BASE_URL`）；小程序复制这个链接，银行用 https 并在小程序后台配置了业务域名时，也可以在 web-view 里直接打开。
 - **一对一。** 重新绑定会结束这个客户之前的小程序绑定，以及同一个 openid 的其他绑定；在 App 或小程序里解除绑定立即生效。全部记入审计。
 - **多段对话（历史），各自独立。** 参考支付宝「AI搜」：空白对话显示欢迎页和可点的推荐问题，“新对话”开新一段，“历史”列出手机上保存的对话。每条消息带上这段对话在银行的会话（`conversation`），或要求新开一个（`new`），所以重新打开的对话保留上下文。不是这个客户的小程序会话一律不接着用；安全锁按客户和时间计数、不按会话，所以开新对话不会重置任何限制。删除对话只删手机上的记录。
+- **给微信 AI 用的技能。** 微信自己的 AI（小程序 AI 开发模式）可以通过 `miniprogram/agent/foxyBank` 调用小狐：`mcp.json` 声明五个原子接口（getAccountSummary、getSpendingReport、listPayees、prepareTransfer、askFoxy），`SKILL.md` 写业务流程和跨接口规则。原子接口用绑定令牌调用 `/api/channels/miniprogram/skill/*`。这正是我们的原则换成微信的说法：他们的 AI 选接口、填参数，我们的代码检查并决定。查询只返回打码后的数据；`prepareTransfer` 只接受 `listPayees` 返回的收款人 id（其他 id 一律拒绝），走 `service.screen_plan`（校验、分级、筛查、审计，渠道记为 `wechat_ai`），返回等待在银行 App 里确认的计划，并接力到确认页；`askFoxy` 把用户原话交给完整流程。安全锁开启时所有接口停止。还没有在微信 AI 里实际运行（需要该 AppID 申请通过开发模式）；原子接口已在 Node 里用替身 `wx` 对真实银行跑通。
 - **有测试。** `tests/test_miniprogram.py`：绑定码需要交易密码、只能用一次；提问能生成计划，确认链接是完整地址；令牌不能确认；数字打码；两边都能解除绑定；配置了 AppID 和 Secret 时必须带 `wx.login` 的 code，并保存 openid；每段对话有自己的会话，不会接着用别人的；开新对话躲不过安全锁。11 月 13 日在微信开发者工具里实际跑过各页面（绑定、对话、确认卡片、确认页、在银行 App 里确认、历史、英文）。
 
 ### 3.13 真实地点与订座

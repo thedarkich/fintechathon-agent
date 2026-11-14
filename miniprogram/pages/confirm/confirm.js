@@ -5,9 +5,18 @@ const { WEB_VIEW } = require('../../config')
 Page({
   data: { item: null, https: false, t: {} },
 
-  onLoad() {
+  onLoad(query) {
+    // opened from WeChat's AI (page handoff: the plan comes with it), or from a card in our own chat (storage)
     let item = null
-    try { item = wx.getStorageSync('confirm') || null } catch (e) { item = null }
+    const handoffs = getApp().globalData.agentHandoffs || {}
+    const pageId = typeof this.getPageId === 'function' ? this.getPageId() : null
+    const handed = pageId !== null ? handoffs[pageId] : null
+    if (handed && handed.item && (!query || !query.planId || handed.item.plan_id === query.planId)) {
+      item = handed.item
+      delete handoffs[pageId]
+    } else {
+      try { item = wx.getStorageSync('confirm') || null } catch (e) { item = null }
+    }
     this.setData({ item, https: !!(WEB_VIEW && item && /^https:\/\//.test(item.url)) })
   },
 

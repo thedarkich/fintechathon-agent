@@ -416,6 +416,25 @@ DevTools driven through its own `wechatide` CLI):
   res.servicewechat.com) pinned to mainland servers: miniprogram/README.md says how. Remove them after the final.
 - Now 894 tests: 883 in the backend and 11 in a browser; the live decks and README say 894. Not yet tried on a phone.
 
+14 November:
+
+- **On a phone**: works against the Hong Kong server through DevTools' real-device debugging (link and account check
+  went through). A plain preview is blocked until 开发调试 is on, because the sslip.io name can't be a registered
+  request domain (that needs ICP filing).
+- **Redesign** in the web app's palette: the fox as avatar and in the title bar, SVG icons, an Alipay-like welcome,
+  a pill composer, typing dots, confirm cards with a coloured stripe. Checked page by page in the simulator.
+- **A skill for WeChat's own AI** (小程序 AI 开发模式, built from WeChat's docs of 13 November): `miniprogram/agent/
+  foxyBank` with five atomic interfaces and the bank's `/api/channels/miniprogram/skill/*` routes (ARCHITECTURE
+  §3.12). 2 more tests; a Node check of the contract (sizes, names) and of every interface against a live bank
+  passes. Not yet run inside WeChat's AI: the admin must apply for 开发模式 (基础功能 → AI 能力), and DevTools needs
+  the Nightly build's「小程序 AI 编译」. Voice input stays off: the speech plugin can't be found from the console
+  here (search errors even for the admin, likely the VPN's foreign address).
+- **Security pass on the demo server**: only 22/80/443 open, the bank's port internal; containers read-only, all
+  capabilities dropped, non-root, memory and process limits; HSTS, CSP, X-Frame-Options and nosniff on every
+  response; SSH by key only, no X11 forwarding, 3 tries per connection; automatic security updates on; secrets files
+  root-only. The API docs (`/api/docs`) are public because demo tools are on, which a real deployment turns off.
+- Now 896 tests: 885 in the backend and 11 in a browser; the live decks, README and PITCH say 896.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

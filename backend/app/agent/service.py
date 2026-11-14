@@ -62,18 +62,19 @@ class ScreenError(Exception):
         self.errors = errors
 
 
-def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *, lang: str) -> Plan:
-    """A request made with a screen's own buttons (transfer by phone, pay a bill, pay by QR).
+def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *, lang: str, channel: str = "screen") -> Plan:
+    """A request made with a screen's own buttons (transfer by phone, pay a bill, pay by QR), or by another program with
+    structured arguments (channel "wechat_ai": WeChat's own AI calling the Mini Program's skill).
 
-    No model is involved, but everything after planning is the same as for the assistant: the step is
+    No model of ours is involved, but everything after planning is the same as for the assistant: the step is
     validated, resolved, put in a tier by the bank's rules, confirmed (PIN and code when red) and audited.
     Typed notes are screened for scam and injection wording like chat messages."""
     ctx = Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang if lang in ("zh", "en") else "zh")
-    conversation = screens_conversation(session, user)
+    conversation = screens_conversation(session, user, "screens" if channel == "screen" else channel)
     proposed = PlanOut(steps=[StepOut(id="s1", action=action, args=args)])
     words = " ".join(str(v) for k, v in args.items() if k == "memo" and v)
     clean, _ = screening.redact(words) if words else ("", False)
-    audit.append(session, user.id, "request", {"text": f"[{action}] {clean}".strip(), "lang": ctx.lang, "channel": "screen",
+    audit.append(session, user.id, "request", {"text": f"[{action}] {clean}".strip(), "lang": ctx.lang, "channel": channel,
                                                "conversation": conversation.id})
     errors = validate(proposed, "", screen=True)
     audit.append(session, user.id, "plan_proposed", {"source": "screen", "model": None, "plan": proposed.model_dump(),

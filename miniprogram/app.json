@@ -14,6 +14,23 @@
     "backgroundColor": "#f5f6f8",
     "backgroundTextStyle": "dark"
   },
+  "subPackages": [
+    {
+      "root": "agent",
+      "independent": true,
+      "pages": []
+    }
+  ],
+  "agent": {
+    "instruction": "agent/AGENTS.md",
+    "skills": [
+      {
+        "name": "foxyBank",
+        "description": "中联银行小狐：查余额、看支出、准备给已保存收款人的转账（需回到银行 App 确认），以及其他与本人账户有关的银行问题",
+        "path": "/agent/foxyBank"
+      }
+    ]
+  },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents"

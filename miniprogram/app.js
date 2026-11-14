@@ -14,5 +14,12 @@ App({
     } catch (e) {
       // storage unavailable: start unlinked, on the default address
     }
+    // WeChat's AI (agent/foxyBank) hands a prepared transfer to the confirm page: keep it for that page
+    if (wx.onAgentHandoff) {
+      wx.onAgentHandoff(({ pageId, payload }) => {
+        this.globalData.agentHandoffs = this.globalData.agentHandoffs || {}
+        this.globalData.agentHandoffs[pageId] = payload
+      })
+    }
   }
 })

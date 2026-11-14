@@ -53,6 +53,17 @@ Uses WeChat's speech plugin 微信同声传译 (`WechatSI`, provider `wx069ba972
 
 Then a microphone appears next to the input when it's empty: hold it, speak, release. What was heard goes into the input to check before sending. Recognition works on a phone (预览), not in the DevTools simulator.
 
+## 微信 AI 技能（小程序 AI 开发模式）
+
+WeChat's own AI (微信AI / 小程序 AI) can call 小狐 through a skill, built to WeChat's 开发模式 spec ([guide](https://developers.weixin.qq.com/miniprogram/dev/ai/guide), [integration](https://developers.weixin.qq.com/miniprogram/dev/ai/integration)):
+
+- `agent/` is an independent subpackage; `app.json` declares it under `agent.skills` with the global prompt `agent/AGENTS.md`.
+- `agent/foxyBank/`: `SKILL.md` (the flow and cross-interface rules), `mcp.json` (each interface's description and parameters), `index.js` (registers them with `wx.modelContext.createSkill`), `apis/` (the atomic interfaces).
+- Interfaces: `getAccountSummary`, `getSpendingReport`, `listPayees`, `prepareTransfer`, `askFoxy`. They call `/api/channels/miniprogram/skill/*` (and `/message` for `askFoxy`) with the Mini Program's link token, which they read from storage.
+- The same rule as everywhere: WeChat's AI picks the interface and fills its arguments; the bank's code checks them and decides. `prepareTransfer` takes a `payeeId` from `listPayees` (an id from anywhere else is refused) and only ever makes a plan waiting for the yes in the bank app; it hands the plan to the confirm page (page handoff). `askFoxy` passes the user's own words (`_meta.context.query`) to 小狐's pipeline, with its screening. Under a safety lock every interface stops.
+
+To try it: the admin applies for 开发模式 in the console (基础功能 → AI 能力), then DevTools (Nightly build) shows the「小程序 AI 编译」mode; on a phone (iOS WeChat 8.0.74+, Android 8.0.78+) the preview's capsule menu has「小程序 AI 开发模式」. Not tried with WeChat's AI yet: the interfaces were run in Node against a live bank with a stand-in for `wx` (all checks pass), and the Mini Program still compiles and runs with the skill declared.
+
 ## Linking and what the token can do
 
 - **The code takes the PIN.** In the bank app, `POST /api/miniprogram/code` asks for the transaction PIN (and is refused under a safety lock). The code is six digits, works once for ten minutes, and is stored as a hash. Guesses are limited per address and overall.
@@ -75,6 +86,7 @@ The bank's server must be reachable from phones in mainland China without a VPN.
 - `utils/chats.js`: the chats kept on the phone (at most 20, 60 messages each), each with its bank conversation.
 - `pages/chat`: the chat with 小狐: its own title bar (新对话 and 历史 by WeChat's capsule), the welcome screen, replies, confirm cards, links, suggested questions, and hold-to-speak when the speech plugin is on.
 - `pages/history`: the chats on this phone, grouped by day; open, delete, delete all.
+- `agent/`: the skill for WeChat's AI (see above); `images/`: the fox and the icons.
 - `pages/link`: entering the code.
 - `pages/confirm`: what was planned, and how to confirm it in the bank app.
 - `pages/settings`: the server address, the language, unlinking.

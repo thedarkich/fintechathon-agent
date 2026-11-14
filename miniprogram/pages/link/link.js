@@ -39,7 +39,11 @@ Page({
     api.link(this.data.code).then((res) => {
       const app = getApp()
       app.globalData.token = res.token
-      try { wx.setStorageSync('token', res.token) } catch (e) { /* storage unavailable: linked for this visit only */ }
+      try {
+        wx.setStorageSync('token', res.token)
+        wx.setStorageSync('base', app.globalData.base) // the AI skill (agent/foxyBank) reads both from storage
+        wx.removeStorageSync('aiConversation')
+      } catch (e) { /* storage unavailable: linked for this visit only */ }
       chats.clear() // a new link may be another account: its chats start empty
       wx.showToast({ title: api.t(`已绑定：${res.name}`, `Linked: ${res.name}`), icon: 'success' })
       setTimeout(() => wx.navigateBack({ fail: () => wx.reLaunch({ url: '/pages/chat/chat' }) }), 800)
