@@ -1,116 +1,125 @@
-.page { display: flex; flex-direction: column; height: 100vh; }
+.page {
+  display: flex; flex-direction: column; height: 100vh;
+  background: linear-gradient(180deg, var(--green-wash) 0, var(--paper) 640rpx) no-repeat, var(--paper);
+}
 
-/* our own title bar: the title on the left; 新对话 and 历史 at the top right, just left of WeChat's capsule */
-.nav { background: var(--green); color: #ffffff; flex-shrink: 0; }
-.nav-row { display: flex; align-items: center; gap: 20rpx; padding-left: 32rpx; box-sizing: border-box; }
-.nav-title { flex: 1; min-width: 0; font-size: 34rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-btn { flex-shrink: 0; display: flex; align-items: center; gap: 8rpx; font-size: 28rpx; padding: 10rpx 0; }
-.nav-btn.dim { opacity: 0.5; }
-.plus-ring {
-  width: 36rpx; height: 36rpx; border: 3rpx solid currentColor; border-radius: 50%;
-  font-size: 28rpx; line-height: 36rpx; text-align: center;
-}
-.clock {
-  position: relative; width: 26rpx; height: 26rpx; border: 3rpx solid currentColor; border-radius: 50%;
-}
-.clock::before {
-  content: ''; position: absolute; left: 50%; top: 18%; width: 3rpx; height: 36%; background: currentColor;
-  transform: translateX(-50%);
-}
-.clock::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30%; height: 3rpx; background: currentColor; }
+/* our own title bar: the fox and the title on the left; 新对话 and 历史 at the top right, just left of WeChat's capsule */
+.nav { background: linear-gradient(135deg, #1f8a57 0%, var(--green) 55%, var(--green-deep) 100%); color: #ffffff; flex-shrink: 0; }
+.nav-row { display: flex; align-items: center; gap: 18rpx; padding-left: 28rpx; box-sizing: border-box; }
+.nav-fox { width: 52rpx; height: 52rpx; border-radius: 50%; background: #ffffff; flex-shrink: 0; }
+.nav-title { flex: 1; min-width: 0; font-size: 32rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-btn { flex-shrink: 0; display: flex; align-items: center; gap: 8rpx; font-size: 26rpx; padding: 12rpx 4rpx; }
+.nav-btn.dim { opacity: 0.45; }
+.nav-icon { width: 38rpx; height: 38rpx; }
 
-/* an empty chat: what 小狐 does, and questions to tap */
-.welcome { padding: 40rpx 8rpx 24rpx; }
-.mark {
-  width: 88rpx; height: 88rpx; border-radius: 26rpx; background: var(--green); color: #ffffff;
-  font-size: 44rpx; font-weight: 700; display: flex; align-items: center; justify-content: center;
+/* an empty chat: the fox, what 小狐 does, and questions to tap (as Alipay's AI搜 opens) */
+.welcome { padding: 48rpx 16rpx 32rpx; }
+.hero-fox {
+  width: 120rpx; height: 120rpx; border-radius: 36rpx; background: #ffffff; box-shadow: var(--shadow);
 }
-.hello { margin-top: 28rpx; font-size: 46rpx; font-weight: 700; color: var(--green); line-height: 1.3; }
-.hello-sub { margin-top: 16rpx; font-size: 28rpx; color: var(--ink-2); line-height: 1.6; }
-.try { margin: 56rpx 0 20rpx; font-size: 28rpx; color: var(--ink-2); }
+.hello {
+  margin-top: 32rpx; font-size: 48rpx; font-weight: 700; line-height: 1.3; color: var(--green);
+  background: linear-gradient(90deg, var(--green-deep), #2bb673); -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.hello-sub { margin-top: 16rpx; font-size: 28rpx; color: var(--ink-2); line-height: 1.65; }
+.try { margin: 64rpx 0 22rpx; font-size: 28rpx; color: var(--ink-2); }
 .pill {
-  display: table; margin-bottom: 20rpx; padding: 20rpx 28rpx; border-radius: 999rpx;
-  background: var(--card); border: 1rpx solid var(--rule); font-size: 30rpx;
+  display: flex; width: fit-content; max-width: 100%; box-sizing: border-box; align-items: center;
+  margin-bottom: 20rpx; padding: 22rpx 32rpx; border-radius: 999rpx;
+  background: var(--card); box-shadow: var(--shadow); font-size: 30rpx;
 }
-.hash { color: var(--green); font-weight: 700; margin-right: 14rpx; }
+.pill-down { background: var(--green-wash); }
+.hash {
+  width: 40rpx; height: 40rpx; border-radius: 50%; margin-right: 18rpx; flex-shrink: 0;
+  background: var(--green-wash); color: var(--green); font-size: 24rpx; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
 
 .banner {
   display: flex; align-items: center; justify-content: space-between; gap: 20rpx;
-  background: var(--amber-wash); color: var(--ink); padding: 20rpx 28rpx; font-size: 26rpx;
+  margin: 20rpx 24rpx 0; padding: 20rpx 20rpx 20rpx 28rpx; border-radius: 24rpx;
+  background: var(--amber-wash); color: var(--amber); font-size: 26rpx;
 }
-.btn.small { min-height: 64rpx; font-size: 26rpx; padding: 0 24rpx; flex-shrink: 0; }
-.banner text { flex: 1; }
+.banner-text { flex: 1; }
+.btn.small { min-height: 64rpx; font-size: 26rpx; padding: 0 28rpx; flex-shrink: 0; }
 
-.log { flex: 1; min-height: 0; padding: 24rpx 24rpx 0; box-sizing: border-box; }
-.end { height: 24rpx; }
+.log { flex: 1; min-height: 0; padding: 0 24rpx; box-sizing: border-box; }
+.end { height: 28rpx; }
 
-.row { display: flex; gap: 16rpx; margin-bottom: 24rpx; align-items: flex-start; }
+.row { display: flex; gap: 16rpx; margin-top: 28rpx; align-items: flex-start; }
 .row.me { justify-content: flex-end; }
 
 .avatar {
-  flex-shrink: 0; width: 64rpx; height: 64rpx; border-radius: 50%;
-  background: var(--green); color: #ffffff; font-size: 30rpx; font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; width: 68rpx; height: 68rpx; border-radius: 50%; background: #ffffff; box-shadow: var(--shadow);
 }
-.avatar.ghost { background: transparent; }
+.avatar.ghost { background: transparent; box-shadow: none; }
 
-.bubble { max-width: 76%; padding: 18rpx 24rpx; border-radius: 20rpx; white-space: pre-wrap; overflow-wrap: break-word; }
-.bubble.mine { background: var(--green); color: #ffffff; border-bottom-right-radius: 6rpx; }
-.bubble.theirs { background: var(--card); border: 1rpx solid var(--rule); border-top-left-radius: 6rpx; }
-.typing { color: var(--ink-2); }
+.bubble { max-width: 76%; padding: 20rpx 28rpx; border-radius: 32rpx; white-space: pre-wrap; overflow-wrap: break-word; line-height: 1.6; }
+.bubble.mine { background: var(--green); color: #ffffff; border-bottom-right-radius: 10rpx; }
+.bubble.theirs { background: var(--card); box-shadow: var(--shadow); border-top-left-radius: 10rpx; }
 
-.note { text-align: center; color: var(--ink-2); font-size: 24rpx; margin: 0 40rpx 24rpx; }
+/* 小狐 is thinking: three dots */
+.typing { display: flex; gap: 10rpx; align-items: center; padding: 30rpx 28rpx; }
+.tdot { width: 12rpx; height: 12rpx; border-radius: 50%; background: var(--ink-3); animation: blink 1.2s infinite ease-in-out; }
+.tdot:nth-child(2) { animation-delay: 0.2s; }
+.tdot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-6rpx); } }
 
-.confirm { flex: 1; display: flex; flex-direction: column; gap: 12rpx; }
-.confirm.amber { border-left: 8rpx solid var(--amber); }
-.confirm.red { border-left: 8rpx solid var(--red); }
+.note { text-align: center; color: var(--ink-2); font-size: 24rpx; margin: 28rpx 40rpx 0; line-height: 1.6; }
+
+/* a step that needs a yes: amber (your OK) or red (PIN and a code), confirmed in the bank app */
+.confirm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14rpx; padding: 28rpx; border-top-left-radius: 10rpx; }
+.confirm.amber { border-top: 8rpx solid var(--amber-line); }
+.confirm.red { border-top: 8rpx solid var(--red); }
 .confirm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx; }
-.confirm-title { font-weight: 600; }
-.tag { flex-shrink: 0; font-size: 22rpx; padding: 4rpx 14rpx; border-radius: 999rpx; }
+.confirm-title { font-weight: 600; font-size: 28rpx; }
+.tag { flex-shrink: 0; font-size: 22rpx; font-weight: 600; padding: 6rpx 16rpx; border-radius: 999rpx; }
 .tag-amber { background: var(--amber-wash); color: var(--amber); }
 .tag-red { background: var(--red-wash); color: var(--red); }
-.line { font-size: 28rpx; }
+.line { display: flex; gap: 14rpx; font-size: 28rpx; line-height: 1.6; padding: 16rpx 20rpx; background: var(--paper); border-radius: 16rpx; }
+.dot { flex-shrink: 0; width: 10rpx; height: 10rpx; border-radius: 50%; background: var(--green); margin-top: 18rpx; }
+.needs { font-size: 24rpx; color: var(--ink-2); }
 
-.link { color: var(--green); font-weight: 600; font-size: 28rpx; padding: 8rpx 0; }
+.link { color: var(--green); font-weight: 600; font-size: 28rpx; padding: 6rpx 4rpx; margin-top: -8rpx; }
+.link-down { opacity: 0.6; }
 
-.chips { white-space: nowrap; padding: 12rpx 24rpx; box-sizing: border-box; }
+.chips { white-space: nowrap; padding: 16rpx 24rpx 4rpx; box-sizing: border-box; flex-shrink: 0; }
 .chip {
-  display: inline-block; margin-right: 16rpx; padding: 12rpx 24rpx; border-radius: 999rpx;
-  background: var(--card); border: 1rpx solid var(--rule); font-size: 26rpx;
+  display: inline-block; margin-right: 16rpx; padding: 14rpx 26rpx; border-radius: 999rpx;
+  background: var(--card); box-shadow: var(--shadow); font-size: 26rpx; color: var(--ink);
 }
 
-.bar {
-  display: flex; align-items: center; gap: 16rpx; padding: 16rpx 24rpx;
-  padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
-  background: var(--card); border-top: 1rpx solid var(--rule);
+/* the composer: one white pill with settings, the input and send (or the microphone) */
+.bar { flex-shrink: 0; padding: 16rpx 24rpx; padding-bottom: calc(16rpx + env(safe-area-inset-bottom)); }
+.composer {
+  display: flex; align-items: center; gap: 8rpx; padding: 10rpx 10rpx 10rpx 12rpx;
+  background: var(--card); border-radius: 999rpx; box-shadow: var(--shadow);
 }
-.gear { font-size: 24rpx; color: var(--ink-2); flex-shrink: 0; }
-.input { flex: 1; min-width: 0; min-height: 76rpx; padding: 0 20rpx; background: var(--paper); border-radius: 14rpx; }
-.btn.send { min-height: 76rpx; padding: 0 28rpx; flex-shrink: 0; }
+.icon-btn { flex-shrink: 0; width: 72rpx; height: 72rpx; display: flex; align-items: center; justify-content: center; }
+.icon { width: 40rpx; height: 40rpx; }
+.input { flex: 1; min-width: 0; height: 76rpx; font-size: 30rpx; }
+.ph { color: var(--ink-3); }
+.send {
+  flex-shrink: 0; width: 76rpx; height: 76rpx; border-radius: 50%; background: var(--green);
+  display: flex; align-items: center; justify-content: center;
+}
+.send.off { background: #c9d1cc; }
+.send-icon { width: 36rpx; height: 36rpx; }
 
 /* press and hold to speak (only with WeChat's speech plugin) */
 .mic {
-  flex-shrink: 0; width: 76rpx; height: 76rpx; border-radius: 50%; border: 2rpx solid var(--green);
-  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  flex-shrink: 0; width: 76rpx; height: 76rpx; border-radius: 50%; background: var(--green-wash);
+  display: flex; align-items: center; justify-content: center;
 }
-.mic.on { background: var(--green); }
-.mic-icon {
-  position: relative; width: 20rpx; height: 30rpx; margin-top: -8rpx;
-  border: 4rpx solid var(--green); border-radius: 12rpx; box-sizing: border-box;
-}
-.mic-icon::after {
-  content: ''; position: absolute; left: 50%; bottom: -14rpx; width: 4rpx; height: 10rpx;
-  background: var(--green); transform: translateX(-50%);
-}
-.mic.on .mic-icon { border-color: #ffffff; }
-.mic.on .mic-icon::after { background: #ffffff; }
+.mic.on { background: #cdeedb; transform: scale(1.08); }
 .listening {
   position: fixed; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
   pointer-events: none;
 }
 .listen-box {
-  min-width: 320rpx; max-width: 80%; padding: 36rpx 40rpx; border-radius: 24rpx;
-  background: rgba(19, 34, 27, 0.85); color: #ffffff; text-align: center;
+  min-width: 320rpx; max-width: 80%; padding: 36rpx 40rpx; border-radius: 28rpx;
+  background: rgba(17, 24, 39, 0.86); color: #ffffff; text-align: center;
 }
 .listen-text { font-size: 32rpx; line-height: 1.5; }
 .listen-hint { margin-top: 12rpx; font-size: 24rpx; opacity: 0.7; }

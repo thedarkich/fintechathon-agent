@@ -1,26 +1,31 @@
 <view class="page">
   <view class="nav" style="padding-top: {{nav.top}}px">
     <view class="nav-row" style="height: {{nav.height}}px; padding-right: {{nav.reserve}}px">
+      <image class="nav-fox" src="/images/foxy-small.png" mode="aspectFit"></image>
       <view class="nav-title">{{t.title}}</view>
       <view class="nav-btn {{items.length ? '' : 'dim'}}" bindtap="newChat" aria-role="button" aria-label="{{t.newChat}}">
-        <view class="plus-ring">＋</view>
+        <image class="nav-icon" src="/images/new-chat.svg" mode="aspectFit"></image>
       </view>
-      <view class="nav-btn" bindtap="goHistory" aria-role="button"><view class="clock"></view><text>{{t.history}}</text></view>
+      <view class="nav-btn" bindtap="goHistory" aria-role="button">
+        <image class="nav-icon" src="/images/history.svg" mode="aspectFit"></image><text>{{t.history}}</text>
+      </view>
     </view>
   </view>
 
   <view wx:if="{{!linked}}" class="banner">
-    <text>{{t.unlinked}}</text>
+    <view class="banner-text">{{t.unlinked}}</view>
     <button class="btn btn-ink small" bindtap="goLink">{{t.link}}</button>
   </view>
 
   <scroll-view scroll-y class="log" scroll-into-view="{{bottom}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
     <view wx:if="{{!items.length}}" class="welcome">
-      <view class="mark">狐</view>
+      <image class="hero-fox" src="/images/foxy.png" mode="aspectFit"></image>
       <view class="hello">{{t.helloTitle}}</view>
       <view class="hello-sub">{{t.helloSub}}</view>
       <view class="try">{{t.tryAsk}}</view>
-      <view wx:for="{{chips}}" wx:key="*this" class="pill" data-text="{{item}}" bindtap="onChip"><text class="hash">#</text>{{item}}</view>
+      <view wx:for="{{chips}}" wx:key="*this" class="pill" hover-class="pill-down" data-text="{{item}}" bindtap="onChip">
+        <text class="hash">#</text><text>{{item}}</text>
+      </view>
     </view>
 
     <block wx:for="{{items}}" wx:key="id">
@@ -31,46 +36,54 @@
       <view wx:elif="{{item.from === 'note'}}" class="note"><text>{{item.text}}</text></view>
 
       <view wx:elif="{{item.kind === 'confirm'}}" class="row bot">
-        <view class="avatar">狐</view>
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit"></image>
         <view class="card confirm {{item.tier === 'red' ? 'red' : 'amber'}}">
           <view class="confirm-head">
             <text class="confirm-title">{{item.text}}</text>
             <text class="tag {{item.tier === 'red' ? 'tag-red' : 'tag-amber'}}">{{item.tier === 'red' ? t.red : t.yellow}}</text>
           </view>
-          <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="line">· {{line}}</view>
-          <view class="muted">{{item.needs}}</view>
+          <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="line"><view class="dot"></view><text>{{line}}</text></view>
+          <view class="needs">{{item.needs}}</view>
           <button class="btn btn-ink" data-id="{{item.id}}" bindtap="onConfirm">{{t.confirmIn}}</button>
         </view>
       </view>
 
       <view wx:elif="{{item.kind === 'link'}}" class="row bot">
         <view class="avatar ghost"></view>
-        <view class="link" data-url="{{item.url}}" bindtap="onLink">{{item.text}}</view>
+        <view class="link" hover-class="link-down" data-url="{{item.url}}" bindtap="onLink">{{item.text}}</view>
       </view>
 
       <view wx:else class="row bot">
-        <view class="avatar">狐</view>
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit"></image>
         <view class="bubble theirs"><text user-select>{{item.text}}</text></view>
       </view>
     </block>
     <view wx:if="{{busy}}" class="row bot">
-      <view class="avatar">狐</view>
-      <view class="bubble theirs typing">{{t.thinking}}</view>
+      <image class="avatar" src="/images/foxy-small.png" mode="aspectFit"></image>
+      <view class="bubble theirs typing" aria-label="{{t.thinking}}"><view class="tdot"></view><view class="tdot"></view><view class="tdot"></view></view>
     </view>
     <view id="end" class="end"></view>
   </scroll-view>
 
   <scroll-view wx:if="{{items.length}}" scroll-x class="chips" enhanced show-scrollbar="{{false}}">
-    <view wx:for="{{chips}}" wx:key="*this" class="chip" data-text="{{item}}" bindtap="onChip">{{item}}</view>
+    <view wx:for="{{chips}}" wx:key="*this" class="chip" hover-class="pill-down" data-text="{{item}}" bindtap="onChip">{{item}}</view>
   </scroll-view>
 
   <view class="bar">
-    <view class="gear" bindtap="goSettings">{{t.settings}}</view>
-    <input class="input" value="{{text}}" placeholder="{{t.placeholder}}" confirm-type="send" maxlength="500"
-      bindinput="onInput" bindconfirm="onSend" disabled="{{busy}}" />
-    <view wx:if="{{canSpeak && !text}}" class="mic {{listening ? 'on' : ''}}" aria-role="button" aria-label="{{t.holdToTalk}}"
-      bindtouchstart="onTalkStart" bindtouchend="onTalkEnd" bindtouchcancel="onTalkEnd"><view class="mic-icon"></view></view>
-    <button wx:else class="btn btn-ink send" disabled="{{busy || !text}}" bindtap="onSend">{{t.send}}</button>
+    <view class="composer">
+      <view class="icon-btn" bindtap="goSettings" aria-role="button" aria-label="{{t.settings}}">
+        <image class="icon" src="/images/settings.svg" mode="aspectFit"></image>
+      </view>
+      <input class="input" value="{{text}}" placeholder="{{t.placeholder}}" placeholder-class="ph" confirm-type="send"
+        maxlength="500" bindinput="onInput" bindconfirm="onSend" disabled="{{busy}}" />
+      <view wx:if="{{canSpeak && !text}}" class="mic {{listening ? 'on' : ''}}" aria-role="button" aria-label="{{t.holdToTalk}}"
+        bindtouchstart="onTalkStart" bindtouchend="onTalkEnd" bindtouchcancel="onTalkEnd">
+        <image class="icon" src="/images/mic.svg" mode="aspectFit"></image>
+      </view>
+      <view wx:else class="send {{busy || !text ? 'off' : ''}}" bindtap="onSend" aria-role="button" aria-label="{{t.send}}">
+        <image class="send-icon" src="/images/send.svg" mode="aspectFit"></image>
+      </view>
+    </view>
   </view>
 
   <view wx:if="{{listening}}" class="listening">

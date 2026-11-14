@@ -24,8 +24,8 @@ Page({
     this.setData({
       t: {
         server: en ? 'Bank server' : '银行服务器',
-        serverHint: en ? 'In DevTools: http://127.0.0.1:8000. On a phone: the “On a phone” address the start script prints (same Wi-Fi).'
-          : '开发者工具里用 http://127.0.0.1:8000。真机预览用启动脚本打印的“手机打开”地址（手机和电脑连同一个 Wi-Fi）。',
+        serverHint: en ? "The bank this Mini Program talks to: the demo server, or a computer running the one-click start (http://127.0.0.1:8000 in DevTools; the start script's phone address on the same Wi-Fi)."
+          : '小程序连接的银行：演示服务器，或运行一键启动的电脑（开发者工具里用 http://127.0.0.1:8000；手机用启动脚本打印的“手机打开”地址，连同一个 Wi-Fi）。',
         save: en ? 'Save' : '保存',
         saved: en ? 'Saved' : '已保存',
         badAddress: en ? 'Enter an address starting with http:// or https://' : '请输入以 http:// 或 https:// 开头的地址',

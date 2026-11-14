@@ -8,10 +8,10 @@
     "pages/web/web"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#156b42",
+    "navigationBarBackgroundColor": "#1a7f4f",
     "navigationBarTitleText": "中联银行 · 小狐",
     "navigationBarTextStyle": "white",
-    "backgroundColor": "#f4f6f5",
+    "backgroundColor": "#f5f6f8",
     "backgroundTextStyle": "dark"
   },
   "style": "v2",

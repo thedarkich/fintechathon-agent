@@ -1,16 +1,21 @@
-/* The bank app's look: green accent, ruled panels, red for what needs verifying. */
+/* The bank web app's palette (frontend/src/index.css): green for action, amber for "needs your OK", red for "needs
+   your PIN and a code"; white cards on a soft grey page, lifted by a light shadow rather than outlined. */
 page {
-  --green: #156b42;
+  --green: #1a7f4f;
+  --green-deep: #13633d;
   --green-wash: #e8f5ee;
-  --ink: #13221b;
-  --ink-2: #5a6b62;
-  --rule: #dce3df;
-  --paper: #f4f6f5;
+  --ink: #111827;
+  --ink-2: #5f6672;
+  --ink-3: #a3a9b2;
+  --rule: #eceef2;
+  --paper: #f5f6f8;
   --card: #ffffff;
-  --amber: #b26a00;
-  --amber-wash: #fff4e0;
-  --red: #b3261e;
-  --red-wash: #fdecea;
+  --shadow: 0 2rpx 4rpx rgba(16, 24, 40, 0.04), 0 8rpx 36rpx rgba(16, 24, 40, 0.07);
+  --amber: #8a5a00;
+  --amber-line: #e3a008;
+  --amber-wash: #fff6e5;
+  --red: #c62828;
+  --red-wash: #fdecec;
   background: var(--paper);
   color: var(--ink);
   font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
@@ -20,9 +25,9 @@ page {
 
 .card {
   background: var(--card);
-  border: 1rpx solid var(--rule);
-  border-radius: 20rpx;
-  padding: 28rpx;
+  border-radius: 28rpx;
+  padding: 32rpx;
+  box-shadow: var(--shadow);
 }
 
 /* WeChat's own button style (button.wx-button-size-normal) sets width 184px and auto side margins, which beat a plain
@@ -32,15 +37,16 @@ page {
   align-items: center;
   justify-content: center;
   width: auto !important;
-  min-height: 88rpx;
-  border-radius: 16rpx;
+  min-height: 92rpx;
+  border-radius: 999rpx;
   font-size: 30rpx;
   font-weight: 600;
-  padding: 0 32rpx;
+  padding: 0 36rpx;
   margin: 0 !important;
 }
 .btn::after { border: none; }
 .btn-ink { background: var(--green); color: #ffffff; }
+.btn-ink.button-hover { background: var(--green-deep); }
 .btn-line { background: var(--card); color: var(--ink); border: 1rpx solid var(--rule); }
 .btn[disabled] { opacity: 0.45; }
 
@@ -49,9 +55,9 @@ page {
 
 .field {
   background: var(--card);
-  border: 1rpx solid var(--rule);
-  border-radius: 16rpx;
-  min-height: 88rpx;
-  padding: 0 24rpx;
+  border: 2rpx solid var(--rule);
+  border-radius: 20rpx;
+  min-height: 92rpx;
+  padding: 0 28rpx;
   font-size: 30rpx;
 }

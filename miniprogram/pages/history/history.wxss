@@ -1,7 +1,7 @@
 .wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
 .empty { text-align: center; padding: 80rpx 24rpx; line-height: 1.6; }
 .group-label { font-size: 26rpx; color: var(--ink-2); margin: 8rpx 0 -8rpx 8rpx; }
-.list { background: var(--card); border: 1rpx solid var(--rule); border-radius: 20rpx; overflow: hidden; }
+.list { background: var(--card); box-shadow: var(--shadow); border-radius: 28rpx; overflow: hidden; }
 .row { display: flex; gap: 20rpx; align-items: center; padding: 24rpx 28rpx; border-top: 1rpx solid var(--rule); }
 .row:first-child { border-top: none; }
 .row.on { background: var(--green-wash); }
