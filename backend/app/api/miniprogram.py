@@ -346,7 +346,8 @@ async def skill_transfer(request: Request, body: SkillTransferIn):
             session.commit()
             raise problem(404, "No saved payee has that id. Look the payee up with listPayees first.",
                           "收款人列表里没有这个 id，请先用 listPayees 查找收款人。", "PAYEE_NOT_FOUND")
-        args = {"payee": payee.name, "amount_yuan": body.amount_yuan, **({"memo": body.memo} if body.memo else {})}
+        # the id, not the name: two payees can share a name, and the plan must hold the one the AI looked up
+        args = {"payee": payee.id, "amount_yuan": body.amount_yuan, **({"memo": body.memo} if body.memo else {})}
         try:
             plan = service.screen_plan(session, user, "transfer", args, lang=body.lang, channel=SKILL)
         except service.ScreenError as exc:

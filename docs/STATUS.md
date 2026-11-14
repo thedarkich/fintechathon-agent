@@ -433,7 +433,16 @@ DevTools driven through its own `wechatide` CLI):
   capabilities dropped, non-root, memory and process limits; HSTS, CSP, X-Frame-Options and nosniff on every
   response; SSH by key only, no X11 forwarding, 3 tries per connection; automatic security updates on; secrets files
   root-only. The API docs (`/api/docs`) are public because demo tools are on, which a real deployment turns off.
-- Now 896 tests: 885 in the backend and 11 in a browser; the live decks, README and PITCH say 896.
+- **Dependency audit** (pip-audit against OSV, npm audit): 5 known CVEs in two indirect Python packages, `pyasn1`
+  0.6.4 (under webauthn, which parses passkey data) and `opentelemetry-api` 1.45.1 (under FastAPI); both moved to the
+  fixed releases in `uv.lock`, and the audit is now clean. The frontend has two moderate React Router advisories
+  (GHSA-wrjc-x8rr-h8h6, an open redirect through a backslash in a link; GHSA-337j-9hxr-rhxg, server-side
+  hydration). Fixed only in v7, a major upgrade we leave until after the final: the app uses a HashRouter and no
+  server rendering, the one link target a visitor can set (`?next=`) passes an allow-list, and the others come from
+  the bank's own replies.
+- **A fix in the skill**: a transfer from WeChat's AI now carries the payee's id into the plan, not the name. With
+  two payees of the same name the plan stopped to ask which one, while the skill had already said which account.
+- Now 897 tests: 886 in the backend and 11 in a browser; the live decks, README and PITCH say 897.
 
 ## Still to do
 

@@ -172,3 +172,23 @@ def test_the_skill_takes_only_this_customers_payees_and_stops_under_a_lock(bank)
     from app.models import AuditEntry
     with Session(bank.runtime.engine) as session:
         assert any(e.data.get("channel") == "wechat_ai" for e in session.exec(select(AuditEntry)))
+
+
+def test_the_skill_plans_for_the_payee_it_named_even_when_two_share_a_name(bank):
+    """The AI picks a payee by id from listPayees; the plan must hold that payee, not whichever one the name finds."""
+    from sqlmodel import Session
+
+    from app.models import Payee, Plan
+    token = linked(bank)
+    first = skill(bank, "/payees", token).json()["payees"][0]
+    with Session(bank.runtime.engine) as session:
+        original = session.get(Payee, first["payee_id"])
+        twin = Payee(user_id=original.user_id, name=original.name, name_en=original.name_en, phone="13900000000",
+                     bank="招商银行", account_no="6214830000009876", created_at=original.created_at)
+        session.add(twin)
+        session.commit()
+        twin_id = twin.id
+    planned = skill(bank, "/transfer", token, {"payee_id": twin_id, "amount_yuan": 100}).json()
+    assert planned["status"] == "awaiting_approval" and planned["account_tail"] == "9876"
+    with Session(bank.runtime.engine) as session:
+        assert session.get(Plan, planned["plan_id"]).steps[0]["resolved"]["payee_id"] == twin_id
