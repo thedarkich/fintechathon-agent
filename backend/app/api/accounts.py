@@ -221,8 +221,10 @@ async def register(request: Request, response: Response, body: Registration):
 @router.post("/demo/start", status_code=201, response_model=AccountResponse, dependencies=[Depends(refuse_other_sites)])
 async def demo_start(request: Request, response: Response, body: DemoStart):
     """One click into a fresh simulated bank: no email or password to invent, the same rules as everyone."""
-    if not request.app.state.runtime.settings.demo_tools_enabled:
-        raise problem(403, "Demo accounts are turned off here. Create an account instead.", "这里没有开放演示账户，请注册账户。")
+    settings = request.app.state.runtime.settings
+    if not (settings.demo_tools_enabled and settings.demo_accounts_enabled):
+        raise problem(403, "Demo accounts are turned off here. Sign in or create an account instead.",
+                      "这里没有开放演示账户，请登录或注册账户。")
     throttle(request, [("demo-global", "global", 3600, 300), *device_limits(request, "demo-device", 3600, 20),
                        *ip_limits(request, "demo-ip", 3600, 200)])
     password_hash, pin_hash = await asyncio.gather(asyncio.to_thread(hash_password, secrets.token_urlsafe(24)),

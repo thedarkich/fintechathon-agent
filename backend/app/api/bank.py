@@ -25,6 +25,7 @@ from app.models import (
     BankAccount,
     Card,
     Collection,
+    Conversation,
     Notification,
     Passkey,
     Payee,
@@ -299,13 +300,17 @@ async def plans(request: Request, lang: Lang = "zh", limit: int = Query(50, ge=1
                 user_id: str = Depends(require_user)):
     with Session(request.app.state.runtime.engine) as session:
         rows = session.exec(select(Plan).where(Plan.user_id == user_id).order_by(Plan.created_at.desc()).limit(limit)).all()
+        # where each request was made (the app's assistant, a screen, WeChat, WeCom, the Mini Program, WeChat's AI):
+        # Home lists what waits for a yes with it, since a request from a chat app is confirmed here
+        kinds = dict(session.exec(select(Conversation.id, Conversation.kind).where(
+            Conversation.id.in_({p.conversation_id for p in rows}))).all()) if rows else {}
         items = []
         for p in rows:
             failed = next((s for s in p.steps if s.get("status") == "failed" and s.get("error")), None)
             outcome, outcome_text = bank_outcome(session, p, lang) if p.status == "done" else (None, None)
             items.append({
                 "id": p.id, "status": p.status, "tier": p.tier, "request": p.request, "created_at": p.created_at,
-                "source": p.source, "flags": p.flags, "steps": len(p.steps),
+                "source": p.source, "flags": p.flags, "steps": len(p.steps), "via": kinds.get(p.conversation_id),
                 "actions": [s["action"] for s in p.steps],
                 "fen": sum((s.get("resolved") or {}).get("fen") or 0 for s in p.steps if s["action"] in PAYMENT_ACTIONS) or None,
                 "reason": (failed["error"]["zh"] if lang == "zh" else failed["error"]["en"]) if failed else outcome_text,

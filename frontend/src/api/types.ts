@@ -155,6 +155,7 @@ export interface PlanRow {
   fen: number | null
   reason: string | null
   outcome: 'returned' | 'cancelled' | 'waiting' | null  // what the bank did with a finished plan's transfer
+  via?: string | null  // where it was asked: the conversation's kind (miniprogram, wechat, wecom, wechat_ai, screens…)
 }
 
 export interface ChatResult {

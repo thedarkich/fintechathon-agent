@@ -30,6 +30,12 @@ function hiddenStored(): boolean {
   try { return localStorage.getItem(HIDE_KEY) === '1' } catch { return false }
 }
 
+// where a request waiting for a yes was made, when not in this app: [zh, en]
+const VIA: Record<string, [string, string]> = {
+  miniprogram: ['来自微信小程序', 'from the Mini Program'], wechat: ['来自微信', 'from WeChat'], wecom: ['来自企业微信', 'from WeCom'],
+  wechat_ai: ['来自微信 AI', 'from WeChat AI'],
+}
+
 /** Home, laid out like a bank app: the balance with the services under it, the assistant, then what needs you and what just happened. */
 export default function Home() {
   const { tr, lang } = useLang()
@@ -39,6 +45,10 @@ export default function Home() {
   const subs = useQuery({ queryKey: ['subscriptions', lang], queryFn: () => api.subscriptions(lang) })
   const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang) })
   const recent = useQuery({ queryKey: ['transactions', 'home'], queryFn: () => api.transactions(30, '', 5) })
+  // what waits for the customer's yes, wherever it was asked: a transfer planned in the Mini Program or a chat app is
+  // confirmed here. Requests the screening flagged are left to History, so Home never invites a yes to a scam script.
+  const plans = useQuery({ queryKey: ['plans', 'waiting', lang], queryFn: () => api.plans(lang, 30), refetchInterval: 15000 })
+  const waiting = (plans.data?.items ?? []).filter((p) => p.status === 'awaiting_approval' && !p.flags.length).slice(0, 3)
   const forYou = (notes.data?.items ?? []).filter((n) => n.suggestion).slice(0, 2)
   const [hidden, setHidden] = useState(hiddenStored)
   const [ask, setAsk] = useState('')
@@ -49,7 +59,7 @@ export default function Home() {
   const hello = hour < 11 ? tr('Good morning', '早上好') : hour < 18 ? tr('Good afternoon', '下午好') : tr('Good evening', '晚上好')
   const next = (subs.data?.items ?? []).filter((s) => s.status === 'active').sort((a, b) => a.next_charge_on.localeCompare(b.next_charge_on))[0]
   const link = (to: string) => (to === 'birthday' ? `/assistant?ask=${encodeURIComponent(tr(BIRTHDAY[0], BIRTHDAY[1]))}` : to)
-  const todo = forYou.length + (next ? 1 : 0)
+  const todo = waiting.length + forYou.length + (next ? 1 : 0)
 
   const toggle = () => {
     setHidden(!hidden)
@@ -102,6 +112,16 @@ export default function Home() {
         <Section title={todo ? tr(`To do (${todo})`, `待办（${todo}）`) : tr('To do', '待办')}>
           {notes.data && subs.data && !todo ? <p className={EMPTY}>{tr('Nothing needs you right now.', '暂时没有要办的事。')}</p> : (
             <ul className={LIST}>
+              {waiting.map((p) => (
+                <li key={p.id} className="todo-row">
+                  <span className={`todo-icon tint-${p.tier === 'red' ? 'red' : 'amber'}`} aria-hidden><Icon name="lock" size={18} /></span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium leading-snug">{tr('Waiting for your OK', '等你确认')}{VIA[p.via ?? ''] ? ` · ${tr(VIA[p.via ?? ''][1], VIA[p.via ?? ''][0])}` : ''}</p>
+                    <p className="mt-0.5 line-clamp-2 text-sm text-ink2">{p.request}{p.fen ? ` · ${money(p.fen)}` : ''}</p>
+                  </div>
+                  <Link to={`/confirm/${p.id}`} className="btn btn-ink todo-action">{tr('Review', '去确认')}</Link>
+                </li>
+              ))}
               {forYou.map((n) => {
                 const alert = n.kind === 'anomaly'
                 return (

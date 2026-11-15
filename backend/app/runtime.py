@@ -98,4 +98,5 @@ class Runtime:
 
     def health(self) -> dict:
         return {"ok": True, "planner": "ai" if self.planner.online else "offline",
-                "demo_tools": self.settings.demo_tools_enabled, "wecom": self.wecom.status}
+                "demo_tools": self.settings.demo_tools_enabled, "demo_accounts": self.settings.demo_accounts_enabled,
+                "wecom": self.wecom.status}

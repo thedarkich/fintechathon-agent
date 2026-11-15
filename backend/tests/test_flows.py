@@ -568,3 +568,23 @@ def test_freezing_the_card_a_suspicious_payment_used_needs_no_question(bank):
     assert flagged and all(a["card_last4"] for a in flagged)
     plan = plan_of(bank.chat(f"冻结尾号{flagged[0]['card_last4']}的卡"))
     assert [s["action"] for s in plan["steps"]] == ["card_freeze"] and plan["status"] == "awaiting_approval"
+
+
+def test_the_one_click_demo_bank_can_be_switched_off_while_the_demo_tools_stay(tmp_path):
+    # a server for a team sharing one account: no throwaway demo accounts, but sign-up, sign-in and the demo tools work
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.runtime import Runtime
+    from tests.conftest import CUSTOMER, ORIGIN, settings
+
+    runtime = Runtime(settings(tmp_path, demo_accounts_enabled=False), background=False)
+    with TestClient(create_app(runtime=runtime)) as client:
+        assert client.post("/api/demo/start", json={"lang": "zh"}, headers=ORIGIN).status_code == 403
+        health = client.get("/api/health").json()
+        assert health["demo_accounts"] is False and health["demo_tools"] is True
+        assert client.post("/api/register", json=CUSTOMER, headers=ORIGIN).status_code == 201
+        assert client.get("/api/demo/clock").status_code == 200  # the demo tools are still on
+        client.post("/api/logout", headers=ORIGIN)
+        signed = client.post("/api/login", json={"email": CUSTOMER["email"], "password": CUSTOMER["password"]}, headers=ORIGIN)
+        assert signed.status_code == 200 and signed.json()["user"]["demo"] is False

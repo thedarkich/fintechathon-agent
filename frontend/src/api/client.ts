@@ -148,7 +148,7 @@ export const api = {
   miniLink: () => request<MiniLink>('/api/miniprogram/link'),
   miniCode: (pin: string) => post<{ code: string; expires_at: number }>('/api/miniprogram/code', { pin }),
   unlinkMini: () => post<MiniLink>('/api/miniprogram/unlink'),
-  health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; wecom: WecomLink['bot'] }>('/api/health'),
+  health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; demo_accounts?: boolean; wecom: WecomLink['bot'] }>('/api/health'),
 
   // the assistant
   conversation: (id?: string | null) => request<ChatResult>(`/api/conversation${id ? `?conversation_id=${id}` : ''}`),

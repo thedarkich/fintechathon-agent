@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n'
 import { SiteHeader, SiteFooter } from '../components/SiteChrome'
 import { Icon, type IconName } from '../components/Icon'
 import { Seal } from '../components/Seal'
 import { Badge, IconDot, TierTag, type Tint } from '../components/bits'
-import { getAdminToken } from '../api/client'
+import { api, getAdminToken } from '../api/client'
 import { useAuth, useStartDemo } from '../lib/auth'
 import '../landing.css'
 
@@ -65,6 +66,9 @@ export default function LandingPage() {
   const signedIn = !!user || !!getAdminToken()
   const navigate = useNavigate()
   const demo = useStartDemo()
+  // the server can switch the one-click demo bank off (DEMO_ACCOUNTS_ENABLED): the button then signs in instead
+  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const demoOn = health.data?.demo_accounts !== false
   const step = useDemoStep()
   // the four steps beside the phone, lit as the phone reaches them
   const now = step <= 1 ? 0 : step === 2 ? 1 : step <= 4 ? 2 : 3
@@ -72,6 +76,7 @@ export default function LandingPage() {
   // signed out, a click opens a fresh demo bank first: nothing to fill in before the first sentence
   const go = async (path: string) => {
     if (!user && getAdminToken()) { navigate('/operator'); return }
+    if (!user && !demoOn) { navigate(`/login?next=${encodeURIComponent(path)}`); return }
     const outcome = user ? 'ok' : await demo.start()
     if (outcome !== 'error') navigate(outcome === 'ok' ? path : '/signup')
   }
@@ -86,7 +91,8 @@ export default function LandingPage() {
     else window.scrollTo(0, 0)
   }, [section])
 
-  const start = demo.busy ? tr('Opening your bank…', '正在开通…') : signedIn ? tr('Open the app', '进入银行') : tr('Open the demo bank', '打开演示银行')
+  const start = demo.busy ? tr('Opening your bank…', '正在开通…') : signedIn ? tr('Open the app', '进入银行')
+    : demoOn ? tr('Open the demo bank', '打开演示银行') : tr('Sign in', '登录')
   const steps: [string, string][] = [
     [tr('Say it', '说一句'), tr('“Send Mom 200”', '“给妈妈转200”')],
     [tr('Check', '核对'), tr('The assistant lists who, how much and when', '助手列出收款人、金额和到账时间')],
@@ -129,7 +135,7 @@ export default function LandingPage() {
             <button type="button" className="site-button cta" disabled={demo.busy} onClick={() => void go('/home')}>{start}</button>
             <Link to="/how" className="site-button secondary">{tr('How it stays safe', '安全原理')}</Link>
           </div>
-          <p className="lp-hero-note">{signedIn ? tr('A simulated bank: no real money moves.', '模拟银行，不涉及真实资金。') : tr('No sign-up: it opens a demo account with simulated money.', '不用注册，自带模拟账户，不涉及真实资金。')}</p>
+          <p className="lp-hero-note">{signedIn || !demoOn ? tr('A simulated bank: no real money moves.', '模拟银行，不涉及真实资金。') : tr('No sign-up: it opens a demo account with simulated money.', '不用注册，自带模拟账户，不涉及真实资金。')}</p>
           {demo.error && <p role="alert" className="lp-error">{demo.error}</p>}
         </div>
         <div className="lp-hero-visual"><PhoneDemo step={step} /></div>

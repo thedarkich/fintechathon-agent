@@ -282,3 +282,15 @@ def test_the_mini_program_opens_its_own_pages_for_balances_and_spending(bank):
     from app.models import Message
     answer = Message(conversation_id="c", role="assistant", text="存款合计 ¥88,640.35", cards=[{"type": "balances"}])
     assert wechat.replies([answer], "zh")[-1] == {"kind": "link", "text": "在 App 里查看全部 →", "url": "/#/home"}
+
+
+def test_a_transfer_planned_in_the_mini_program_waits_in_the_bank_app_with_where_it_came_from(bank):
+    """The yes is given in the bank app: the plan list says where each request was made, so Home can show a transfer
+    planned in the Mini Program under To do, with 去确认."""
+    token = linked(bank)
+    replies = mini(bank, "/message", {"text": "给妈妈转200", "new": True}, token).json()["replies"]
+    planned = next(r for r in replies if r["kind"] == "confirm")
+    bank.chat("我还有多少钱")
+    rows = {p["id"]: p for p in bank.get("/api/plans").json()["items"]}
+    assert rows[planned["plan_id"]]["via"] == "miniprogram" and rows[planned["plan_id"]]["status"] == "awaiting_approval"
+    assert all(p["via"] != "miniprogram" for pid, p in rows.items() if pid != planned["plan_id"])

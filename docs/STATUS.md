@@ -560,6 +560,29 @@ DevTools driven through its own `wechatide` CLI):
   number. A row whose label only repeats its value now shows the number once (「· 6 次」). Test in test_sandbox.py.
 - Now 911 tests: 900 in the backend and 11 in a browser; the live decks, README and PITCH say 911.
 
+15 November, evening: confirming what the Mini Program planned.
+
+- **Found on a phone.** 「给妈妈转200」 in the Mini Program made a yellow card saying 「去 App 里确认」, but the bank
+  app showed it nowhere: the only way was the card's copied link. On top of that, the phone was still linked to a demo
+  customer from 13 November, while the PC was signed in to another (each 打开演示银行 opens a new customer).
+- **Fixed.**
+  - Home's 待办 now lists what waits for a yes, with where it was asked: 「等你确认 · 来自微信小程序 · 给妈妈转200 ·
+    ¥200.00 · 去确认」. It refreshes every 15 s.
+  - `/api/plans` gives each request's channel (`via`).
+  - Requests the screening flagged stay out of Home, so it never invites a yes to a scam script.
+  - The Mini Program's confirm page now says to sign in to the account it is linked to, and to use 待办 or the link.
+  - Checked in a browser: Home listed it, 去确认 opened the card, and one tap finished the transfer.
+- **A switch for the one-click demo bank.** `DEMO_ACCOUNTS_ENABLED=false` (default true) refuses `/api/demo/start`, and
+  the landing and How pages then offer 登录 instead. Sign-up, sign-in and the demo tools stay. Not switched off on the
+  server.
+- **For a permanent account tied to one WeChat.**
+  1. Sign up normally on the live site (your own email, password and PIN). It gets the same simulated bank and never
+     expires.
+  2. Get a link code on 微信助手.
+  3. Link the Mini Program with it. Linking again ends the earlier link, so the Mini Program always acts for exactly
+     that customer (设置 shows whose).
+- Now 913 tests: 902 in the backend and 11 in a browser; the live decks, README and PITCH say 913.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

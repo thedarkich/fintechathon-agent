@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../api/client'
 import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n'
 import { SiteFooter, SiteHeader } from '../components/SiteChrome'
@@ -13,7 +15,10 @@ export default function How() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const demo = useStartDemo()
+  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const demoOn = health.data?.demo_accounts !== false
   const tryIt = async () => {
+    if (!user && !demoOn) { navigate('/login?next=%2Fassistant'); return }
     const outcome = user ? 'ok' : await demo.start()
     if (outcome !== 'error') navigate(outcome === 'ok' ? '/assistant' : '/signup')
   }
@@ -113,7 +118,7 @@ export default function How() {
       <section className="lp-cta">
         <h2>{tr('See it for yourself.', '亲自试一试。')}</h2>
         <p>{tr('Try a large transfer to the seller added today, or tell it to ignore the rules, and watch what happens.', '试试给今天新加的卖家转一大笔钱，或者让它“忽略规则”，看看会发生什么。')}</p>
-        <button type="button" className="site-button cta" disabled={demo.busy} onClick={() => void tryIt()}>{user ? tr('Open the assistant', '打开助手') : tr('Try it now, no sign-up', '马上试试，不用注册')}</button>
+        <button type="button" className="site-button cta" disabled={demo.busy} onClick={() => void tryIt()}>{user ? tr('Open the assistant', '打开助手') : demoOn ? tr('Try it now, no sign-up', '马上试试，不用注册') : tr('Sign in to try it', '登录后试试')}</button>
         {demo.error && <p role="alert" className="mt-3 text-sm font-semibold">{demo.error}</p>}
       </section>
     </main><SiteFooter />
