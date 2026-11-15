@@ -506,6 +506,22 @@ DevTools driven through its own `wechatide` CLI):
 - Publishing will need the location API enabled for the AppID (开发管理 → 接口设置).
 - Now 901 tests: 890 in the backend and 11 in a browser; the live decks, README and PITCH say 901.
 
+15 November, two models:
+
+- **The router.** With `AI_FAST_MODEL` beside `AI_MODEL`, fixed rules (`app/agent/router.py`) send a plain request
+  to the quick model (Qwen Flash) and anything that needs judgement to the smart one (Qwen Max): flagged wording, plans,
+  open questions, several things, a message leaning on the one before, a long message, complex actions.
+  - A quick plan that needs judgement after all is escalated.
+  - When the smart model is busy, the quick one plans, except for flagged wording, which goes to the built-in rules.
+  - Shown under the reply (快速 / 深度 / 快速→深度) and in the decision trail. ARCHITECTURE §3.20.
+- **Measured** (Qwen via TokenRouter, about 60 paid calls):
+  - a 57-case sample passed 57 of 57 with routing on;
+  - Flash and Max gave the same plans on 6 plain requests, median 3.7 s against 4.3 s;
+  - a near-empty call takes 3.4–4.4 s, so through TokenRouter most of the wait is the provider itself.
+  - The speed and capacity gains need a direct provider: Alibaba Cloud Model Studio (international), with per-model
+    rate limits and an OpenAI-compatible endpoint. Waiting for its key.
+- Now 910 tests: 899 in the backend and 11 in a browser; the live decks, README and PITCH say 910.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

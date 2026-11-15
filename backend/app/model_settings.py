@@ -30,6 +30,7 @@ def status(runtime) -> dict:
     s, gateway = runtime.settings, runtime.gateway
     key = s.ai_api_key.get_secret_value()
     return {"online": runtime.planner.online, "enabled": bool(gateway.enabled), "model": runtime.planner.model,
+            "fast_model": runtime.planner.fast_model if runtime.planner.routing else None,
             "host": urlsplit(s.ai_base_url).hostname or "", "key_set": bool(key), "key_tail": key[-4:] if key else "",
             "hourly_cap": gateway.hourly_cap, "saves_to": ".env" if s.env_path else None}
 

@@ -288,6 +288,45 @@ how long the money is free, sends a period total to `spending`, and lets an AA w
 the sixth (「买5000块的稳健理财」) now plans the right action and the bank asks how long the money is free, which the
 case now accepts (`status_any`).
 
+### 3.20 Two models: quick for plain requests, smart for judgement (15 November)
+
+With `AI_FAST_MODEL` set beside `AI_MODEL` (Qwen Flash and Qwen Max), fixed rules in `app/agent/router.py` choose the
+model before either is asked, so the choice is instant, repeatable and written to the audit log:
+
+- **Smart model:**
+  - wording the screening flagged;
+  - a plan for later or several things at once (生日, 预留, 每月, 然后, and so on);
+  - an open question about spending (it writes the analysis code);
+  - a message that leans on the one before;
+  - a long message;
+  - one the built-in rules read as several steps or a complex action (analysis, a shop order, money set aside, a
+    payment for later, a bill split, a receipt).
+- **Quick model:** everything else, i.e. one plain request, small talk, and questions outside the bank.
+- **Escalation:** a quick plan that is invalid, marked suspicious, or has several steps or a complex action goes to
+  the smart model after all, and the audit log records why. Only the plan that's used can count towards the
+  misbehaving-model lock.
+- **When the smart model is busy:** a valid quick plan stands. A request that isn't flagged is planned by the quick
+  model instead. Flagged wording goes to the built-in rules, which handle all 69 of 69 attacks.
+
+The route is shown under the reply (AI 模型（…）· 快速 / 深度 / 快速→深度) and in the decision trail.
+
+Either way, everything after planning is the same code: validation, matching to the customer's records, the tier, the
+approval. A plan from either model can't make a transfer cheaper; this is tested.
+
+On the evaluation sets the rules send 171 of the 224 everyday requests to the quick model. All analysis, birthday and
+bill-split cases go to the smart one, as do 61 of the 69 attacks.
+
+Measured with Qwen via TokenRouter, 15 November:
+
+- **Accuracy:** a 57-case sample (3 cases per quick-routed category, 2 per smart-routed one) passed 57 of 57.
+- **Speed:** on the same six plain requests, Flash and Max returned the same plans, in a median of 3.7 s against 4.3 s.
+- **Where the time goes:** a near-empty call took 3.4–4.4 s, so through that provider most of the wait is the
+  provider itself, not the model or our 20,500-character prompt.
+- **What routing gives there:** lower cost (Flash's list price is about an eighth of Max's) and a model to fall back
+  on.
+- **On Alibaba Cloud Model Studio,** where each model has its own rate limit, it also adds capacity. The speed gain
+  needs that provider, and is not yet measured.
+
 ## 4. Data model
 
 `UserAccount`, `BankAccount` (checking, savings, reserve), `Txn`, `Payee`, `Card`, `Subscription`, `ScheduledTransfer`, `Transfer`, `PayeeMessage`, `Collection`, `WealthProduct`, `Holding`, `RiskProfile`, `Order`, `Plan`, `Conversation`, `Message`, `Challenge`, `Passkey`, `SmsMessage`, `Notification`, `SafetyLock`, `AuditEntry`, `DemoClock`, `Upload`, `ChannelLink` (a linked chat account; only its credential's hash). Money is stored as integer fen; times are China Standard Time. Every new customer gets a seeded bank: about 22 months of realistic transactions, family and friend payees (including two with the same pinyin name and a seller added today whose account is in someone else's name), two cards, subscriptions with an overlap and a forgotten trial, seeded anomalies, holdings and a risk profile.

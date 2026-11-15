@@ -6,7 +6,18 @@ import time
 from sqlmodel import Session, select
 
 from app import clock
-from app.agent import audit, executor, fastpath, followup, guard, locks, offline, replies, screening
+from app.agent import (
+    audit,
+    executor,
+    fastpath,
+    followup,
+    guard,
+    locks,
+    offline,
+    replies,
+    router,
+    screening,
+)
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.planner import Planner, PlanOut, StepOut, validate
@@ -131,10 +142,66 @@ def reply_for_plan(session: Session, ctx: Ctx, conversation: Conversation, plan:
                        cards=[*cards, source] if source else cards, summary=summary)
 
 
-def source_card(source: str, model: str | None, started: float) -> dict:
-    """Who understood the message and how long planning took, shown in small type under the reply."""
+def source_card(source: str, model: str | None, started: float, route: "router.Route | None" = None) -> dict:
+    """Who understood the message and how long planning took, shown in small type under the reply; with two models,
+    which one (quick or smart) and why."""
     return {"type": "source", "by": source, "model": model if source == "ai" else None,
-            "ms": round((time.perf_counter() - started) * 1000)}
+            "ms": round((time.perf_counter() - started) * 1000),
+            **({"route": route.view()} if route is not None and source == "ai" else {})}
+
+
+def model_failed(session: Session, user_id: str, exc: ModelUnavailable, model: str | None = None) -> None:
+    # 'error', not 'code': the audit hides any field named code (SMS codes)
+    audit.append(session, user_id, "model_unavailable", {"error": exc.code, **({"model": model} if model else {})})
+    if exc.code == "MODEL_OUTPUT_INVALID":  # counts towards the misbehaving-model lock
+        audit.append(session, user_id, "plan_rejected", {"errors": ["SCHEMA"]})
+        locks.evaluate(session, user_id)
+
+
+async def plan_with_models(session: Session, user_id: str, planner: Planner, text: str, earlier: list[str], today,
+                           versions: dict, route: "router.Route | None"):
+    """The model's plan for a message: (plan or None, source, route). With one model, AI_MODEL plans. With two
+    (app/agent/router.py), a plain request goes to the quick model first and its plan stands unless it needs judgement
+    after all (then the smart model plans it: escalated); anything else goes to the smart model at once. When the
+    smart model can't be reached, a valid quick plan stands, or, for a request that isn't flagged, the quick model
+    is asked instead; failing that, None (the built-in rules plan)."""
+    if route is None:
+        try:
+            return await planner.plan_with_model(text, earlier, today, versions), "ai", None
+        except ModelUnavailable as exc:
+            model_failed(session, user_id, exc)
+            return None, "offline_fallback", None
+    quick, quick_name = None, None
+    if route.tier == router.QUICK:
+        try:
+            quick = await planner.plan_with_model(text, earlier, today, versions, model=planner.fast_model)
+            quick_name = versions.get("planner")
+            more = router.escalate(quick, validate(quick, text))
+        except ModelUnavailable as exc:
+            # no lock count: the smart model plans it now, and its answer is the one that counts
+            audit.append(session, user_id, "model_unavailable", {"error": exc.code, "model": planner.fast_model})
+            more = ["quick_unavailable"]
+        if not more:
+            return quick, "ai", route
+        route = router.Route(router.SMART, [*route.why, *more], escalated=True)
+        audit.append(session, user_id, "route_escalated", {"why": more})
+    try:
+        return await planner.plan_with_model(text, earlier, today, versions, model=planner.model), "ai", route
+    except ModelUnavailable as exc:
+        model_failed(session, user_id, exc, planner.model)
+        if exc.code == "MODEL_OUTPUT_INVALID":
+            return None, "offline_fallback", route
+        if quick is not None and not validate(quick, text):
+            versions["planner"] = quick_name or planner.fast_model
+            return quick, "ai", router.Route(router.QUICK, [*route.why, "smart_unavailable"])
+        if not route.escalated and "flagged" not in route.why:
+            # the smart model is busy (its rate limit, say): the quick one plans rather than the built-in rules
+            try:
+                plan = await planner.plan_with_model(text, earlier, today, versions, model=planner.fast_model)
+                return plan, "ai", router.Route(router.QUICK, [*route.why, "smart_unavailable"])
+            except ModelUnavailable as again:
+                model_failed(session, user_id, again, planner.fast_model)
+        return None, "offline_fallback", route
 
 
 def option_match(plan: Plan, text: str):
@@ -326,20 +393,17 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         built = offline.plan(clean, ctx.today)
         if fastpath.accepts(fast, built):
             proposed, source = built, "rules"
+    route = None
     if planner.online and proposed is None:
         # save the request first: the call budget takes its own write lock (it waited on this one, timed out and every
         # request fell back), and nothing should hold the database while the model thinks
         session.commit()
-        try:
-            proposed = await planner.plan_with_model(planner_text, history(session, conversation.id)[:-1], ctx.today, versions)
-            source = "ai"
-        except ModelUnavailable as exc:
-            # 'error', not 'code': the audit hides any field named code (SMS codes)
-            audit.append(session, user.id, "model_unavailable", {"error": exc.code})
-            if exc.code == "MODEL_OUTPUT_INVALID":  # counts towards the misbehaving-model lock
-                audit.append(session, user.id, "plan_rejected", {"errors": ["SCHEMA"]})
-                locks.evaluate(session, user.id)
-            source = "offline_fallback"
+        earlier = history(session, conversation.id)[:-1]
+        if planner.routing:  # two models: fixed rules pick the quick or the smart one (app/agent/router.py)
+            route = router.choose(clean, flags=flags, has_history=bool(earlier), attachment=bool(attachment),
+                                  rules_plan=offline.plan(clean, ctx.today, suspicious=bool(flags)))
+        proposed, source, route = await plan_with_models(session, user.id, planner, planner_text, earlier, ctx.today,
+                                                         versions, route)
     if proposed is None:
         proposed = offline.plan(clean, ctx.today, suspicious=bool(flags), attachment=attachment.id if attachment else None)
     errors = validate(proposed, planner_text)
@@ -370,9 +434,10 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         proposed, source = offline.plan(clean, ctx.today, suspicious=bool(flags),
                                         attachment=attachment.id if attachment else None), "offline_fallback"
         errors = validate(proposed, planner_text)
-    planned = source_card(source, versions.get("planner"), started)
+    planned = source_card(source, versions.get("planner"), started, route)
     audit.append(session, user.id, "plan_proposed", {"source": source, "model": versions.get("planner"),
-                                                     "plan": proposed.model_dump(), "errors": errors, "ms": planned["ms"]})
+                                                     "plan": proposed.model_dump(), "errors": errors, "ms": planned["ms"],
+                                                     **({"route": route.view()} if route and source == "ai" else {})})
     if errors:
         audit.append(session, user.id, "plan_rejected", {"errors": errors})
         locks.evaluate(session, user.id)

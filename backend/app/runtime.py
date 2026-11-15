@@ -40,7 +40,7 @@ class Runtime:
                 timeout=settings.llm_timeout_seconds, thinking=settings.llm_thinking,
                 budget=ModelCallBudget(self.engine, settings.llm_hourly_call_cap))
         self.gateway = gateway
-        self.planner = Planner(gateway, settings.ai_model)
+        self.planner = Planner(gateway, settings.ai_model, settings.ai_fast_model)
         executor.COOLING_OFF_SECONDS = settings.cooling_off_seconds  # one server process, one setting
         self.places = Places(settings)
         self.wecom = WecomBot(self)

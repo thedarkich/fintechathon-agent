@@ -46,7 +46,12 @@ function SourceNote({ cards }: { cards: Card[] }) {
   }
   const label = by[source.by]
   if (!label) return null
-  return <p className="text-[11px] text-ink2">{tr(label[0], label[1])} · {tr(`${seconds(source.ms)} s`, `用时 ${seconds(source.ms)} 秒`)}</p>
+  // with two models (backend app/agent/router.py): the quick one, the smart one, or the quick one handing over
+  const route = source.route as { tier?: string; escalated?: boolean } | undefined
+  const routed = !route?.tier ? null
+    : route.escalated ? tr('quick → smart', '快速→深度')
+      : route.tier === 'quick' ? tr('quick', '快速') : tr('smart', '深度')
+  return <p className="text-[11px] text-ink2">{tr(label[0], label[1])}{routed ? ` · ${routed}` : ''} · {tr(`${seconds(source.ms)} s`, `用时 ${seconds(source.ms)} 秒`)}</p>
 }
 
 const WIDE = '(min-width: 1024px)'  // from here the chat list sits beside the chat; below, it is a drawer

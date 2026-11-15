@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     ai_base_url: str = ""
     ai_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     ai_model: str = ""
+    # a quicker model from the same provider for plain requests (app/agent/router.py); empty: AI_MODEL plans everything
+    ai_fast_model: str = ""
     ai_vision_model: str = ""
     llm_hourly_call_cap: int = Field(default=60, ge=1, le=5000)
     # where the operator's model page saves a changed key or model (None: apply until restart only)

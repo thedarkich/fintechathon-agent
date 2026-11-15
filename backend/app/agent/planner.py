@@ -197,21 +197,27 @@ Examples:
 
 
 class Planner:
-    def __init__(self, gateway: ModelGateway | None, model: str = ""):
-        self.gateway, self.model = gateway, model
+    def __init__(self, gateway: ModelGateway | None, model: str = "", fast_model: str = ""):
+        self.gateway, self.model, self.fast_model = gateway, model, fast_model
 
     @property
     def online(self) -> bool:
         return bool(self.gateway and self.gateway.enabled and self.model)
 
-    async def plan_with_model(self, text: str, history: list[str], today: date, versions: dict) -> PlanOut:
+    @property
+    def routing(self) -> bool:
+        """Two models to choose from: the quick one for plain requests, the smart one (AI_MODEL) for the rest."""
+        return self.online and bool(self.fast_model) and self.fast_model != self.model
+
+    async def plan_with_model(self, text: str, history: list[str], today: date, versions: dict, *,
+                              model: str | None = None) -> PlanOut:
         system = (PROMPT.replace("{today}", today.isoformat()).replace("{weekday}", WEEKDAYS[today.weekday()])
                   .replace("{catalogue}", catalogue()))
         hidden: dict[str, str] = {}
         text = mask_numbers(text, hidden)
         context = "\n".join(mask_numbers(line, hidden) for line in history[-8:])
         user = (f"Earlier in this conversation:\n{context}\n\n" if context else "") + f"Customer: {text}"
-        out = await self.gateway.json_response(model=self.model, system=system, user=user, schema=PlanOut,
+        out = await self.gateway.json_response(model=model or self.model, system=system, user=user, schema=PlanOut,
                                                on_model=lambda name: versions.update(planner=name))
         return restore_numbers(out, hidden)
 

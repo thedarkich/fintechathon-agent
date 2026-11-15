@@ -12,6 +12,7 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   places_search: { mark: 'query', zh: '搜索附近地点', en: 'Searched nearby places', group: 'requests' },
   skill_call: { mark: 'query', zh: '微信 AI 调用', en: 'WeChat AI call', group: 'requests' },
   plan_proposed: { mark: 'change', zh: '提出计划', en: 'Plan proposed', group: 'requests' },
+  route_escalated: { mark: 'change', zh: '转交深度模型', en: 'Handed to the smart model', group: 'requests' },
   plan_rejected: { mark: 'refused', zh: '计划被拒', en: 'Plan rejected', group: 'security' },
   followup_error: { mark: 'change', zh: '追问未能承接', en: 'Follow-up not linked', group: 'requests' },
   followup_invalid: { mark: 'change', zh: '追问未能承接', en: 'Follow-up not linked', group: 'requests' },
@@ -119,11 +120,17 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'plan_proposed': {
       const actions = ((d.plan as { steps?: { action: string }[] } | undefined)?.steps ?? []).map((x) => x.action)
       const errors = list(d.errors)
+      // two models (backend app/agent/router.py): which one planned, and the rules' reasons for choosing it
+      const routed = d.route as { tier?: string; escalated?: boolean; why?: string[] } | undefined
+      const route = !routed?.tier ? '' : routed.escalated ? tr('quick → smart model', '快速→深度模型')
+        : routed.tier === 'quick' ? tr('quick model', '快速模型') : tr('smart model', '深度模型')
+      const why = list(routed?.why)
       return {
-        text: `${pick(SOURCE[s(d.source)], s(d.source))}${d.model ? ` (${s(d.model)})` : ''}${zh ? '：' : ': '}${actions.map((a) => actionLabel(a, lang)).join(' → ') || tr('no steps', '无步骤')}`,
-        codes: `${s(d.source)}: ${actions.join(' → ') || '—'}${errors.length ? ` · ${errors.join(', ')}` : ''}`,
+        text: `${pick(SOURCE[s(d.source)], s(d.source))}${d.model ? ` (${s(d.model)}${route ? `, ${route}` : ''})` : ''}${zh ? '：' : ': '}${actions.map((a) => actionLabel(a, lang)).join(' → ') || tr('no steps', '无步骤')}`,
+        codes: `${s(d.source)}: ${actions.join(' → ') || '—'}${errors.length ? ` · ${errors.join(', ')}` : ''}${why.length ? ` · ${why.join(', ')}` : ''}`,
       }
     }
+    case 'route_escalated': return { text: tr("The quick model's plan needed more judgement, so the smart model planned it", '快速模型的计划需要更多判断，交给深度模型重新规划'), codes: list(d.why).join(', ') }
     case 'plan_rejected': return { text: tr("It failed the bank's checks and was not used", '没有通过银行的校验，没有使用'), codes: list(d.errors).join(', ') }
     case 'followup_error': case 'followup_invalid':
       return { text: tr('The message was read on its own instead', '改为单独理解这句话'), codes: d.error ? s(d.error) : list(d.errors).join(', ') }
