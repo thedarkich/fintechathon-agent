@@ -544,6 +544,21 @@ DevTools driven through its own `wechatide` CLI):
   Raising it for the final day is a cost decision: the worst case is about ¥0.07 a call.
 - **Billing gotcha.** With a ¥0 balance, a few test calls put the account into arrears (「账号已欠费」), and 百炼
   answered 403 AccessDenied.Unpurchased until it was topped up.
+- **The Mini Program on 百炼.** Checked in DevTools against a local bank with routing on. Every request below worked
+  and the audit log shows the planner of each:
+  - balance (Flash);
+  - the birthday plan (Max, 3 steps on one card);
+  - the coffee question (Max, sandboxed code);
+  - 给王秀英转300块 (rules, no model call);
+  - 川菜 near 福田 (Flash, 5 Amap places);
+  - 订第2家 明晚7点 4位 (a yellow booking card);
+  - 历史.
+
+  No console errors. On the live server, every Mini Program route refuses without a token (401). The simulator wasn't
+  linked to the live server, as that needs the demo PIN typed into a public site.
+- **Fixed on the demo path.** The coffee answer read 「· 6 6 次」: Qwen's analysis code had labelled a row with its own
+  number. A row whose label only repeats its value now shows the number once (「· 6 次」). Test in test_sandbox.py.
+- Now 911 tests: 900 in the backend and 11 in a browser; the live decks, README and PITCH say 911.
 
 ## Still to do
 

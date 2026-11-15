@@ -106,7 +106,11 @@ def analyze_reply(ctx: Ctx, r: dict, res: dict) -> str:
         head += ctx.t(f"（{len(rows)} 个月有记录，按月列出）", f" ({len(rows)} months with any, by month)")
     lines = [head]
     for row in rows[:12]:
-        lines.append(f"· {row[0]} {fmt(row[1], row[2] if len(row) > 2 else res['unit'], ctx.lang)}")
+        shown = fmt(row[1], row[2] if len(row) > 2 else res["unit"], ctx.lang)
+        label = str(row[0]).strip()
+        # the model's code sometimes labels a row with its own number ('6' beside 6 次): show the number once
+        same = label == shown or (isinstance(row[1], (int, float)) and label in (str(row[1]), f"{row[1]:g}"))
+        lines.append(f"· {shown}" if same or not label else f"· {label} {shown}")
     if len(rows) > 12:
         lines.append(ctx.t(f"（另有 {len(rows) - 12} 行未列出）", f"({len(rows) - 12} more rows not listed)"))
     scope = ctx.t(f"，数据范围为近 {r['days']} 天的交易", f" from the last {r['days']} days of transactions") if r.get("days") else ""

@@ -100,3 +100,12 @@ def test_reply_lists_the_rows_behind_the_total(count):
     text = analyze_reply(ctx, {}, {"title": "Coffee", "value": 10.0 * count, "unit": "yuan", "rows": rows, "ms": 5})
     assert all(f"· {label} " in text for label, _ in rows[:12])
     assert ("2 more rows not listed" in text) == (count == 14)
+
+
+def test_a_row_labelled_with_its_own_number_shows_the_number_once():
+    # Qwen's code for 「周末晚上8点后喝咖啡花了多少钱」 once returned [["6", 6, "count"]]: the reply read 「· 6 6 次」
+    zh = SimpleNamespace(lang="zh", t=lambda zh, en: zh)
+    result = {"title": "周末晚上8点后咖啡消费", "value": 214.8, "unit": "yuan", "ms": 49,
+              "rows": [["6", 6, "count"], [6, 6, "count"], ["笔数", 6, "count"], ["2026-10", 30.0]]}
+    lines = analyze_reply(zh, {}, result).splitlines()
+    assert lines[1:5] == ["· 6 次", "· 6 次", "· 笔数 6 次", "· 2026-10 ¥30.00"]
