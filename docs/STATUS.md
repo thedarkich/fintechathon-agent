@@ -480,15 +480,21 @@ afternoon. Freeze code on 25 November.
 
 1. **Model capacity for the final.** The TokenRouter key (topped up 11 November) allows about 5 calls a minute: fine
    for one presenter, not for several judges at once (the rest fall back to the built-in planner, which still works).
-   A higher tier or a second provider is the team's call. `LLM_ENABLED` in `.env` is still off: turn it on there or on
-   the operator page before the demo.
+   A higher tier or a second provider is the team's call. The Hong Kong demo server has the AI on since 15 November
+   (see 5). `LLM_ENABLED` in the local `.env` is still off: turn it on there, or on the operator page, before a demo
+   from the laptop.
 2. **Rehearse the live demo with Qwen on** (the checks below), on the presenting laptop and from a phone on the same
    Wi-Fi, with the demo video as backup.
 3. **WeCom, live**: needs a teammate's WeCom enterprise and the bot's Bot ID and Secret in `.env`.
 4. **Where to push**: everything since 2 November is on the local `final` branch only; the GitHub repository is public.
 5. **The Mini Program on a phone.** A demo server runs since 14 November: an Alibaba Cloud lightweight server in Hong
    Kong (international type, no ICP filing, ¥39 a month, expires 14 December), deployed with `deploy/` (Docker +
-   Caddy, Let's Encrypt on a free sslip.io name, SSH by key only, offline planner until the AI key is copied over).
+   Caddy, Let's Encrypt on a free sslip.io name, SSH by key only). Since 15 November it plans with Qwen. The URL, key
+   and model were copied from the local `.env` into the server's `runtime.env` (root-only), with thinking off and
+   `LLM_ENABLED=true`. A request the rules don't match word for word went to qwen3.8-max: a 3-step plan in 4.4 s,
+   6.2 s door to door. The server is public, so the global cap of 60 model calls an hour bounds what the key can spend;
+   past the cap, the rules planner answers. To turn the AI off again, restore `runtime.env.before-ai` there and recreate
+   the api container.
    It answers from mainland China without a VPN; a Japanese server tried first did not. The Mini Program's DevTools
    copy points at it and a preview was pushed to the team's WeChat; on the phone, turn on 开发调试 (··· menu) so the
    unregistered domain is allowed. It runs in DevTools. Publishing a bank Mini Program likely needs company
