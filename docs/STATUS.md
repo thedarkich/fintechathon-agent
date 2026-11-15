@@ -552,8 +552,12 @@ afternoon. Freeze code on 25 November.
 
 1. **Model capacity for the final.** The planner now runs on 百炼 Hong Kong (15 November). It has per-model limits far
    above TokenRouter's 5 calls a minute, though they haven't been load-tested. The limit that remains is ours:
-   LLM_HOURLY_CALL_CAP (60 an hour on the server). Decide before the final whether to raise it, and keep the 百炼 balance
-   topped up. `LLM_ENABLED` in the local `.env` is still off: turn it on there, or on the operator page, before a demo
+   LLM_HOURLY_CALL_CAP, raised from 60 to 300 an hour on the server (15 November; `runtime.env.before-cap300` keeps
+   the old file).
+   - Worst case, all on Max, about ¥0.09 a call, so 300 an hour could spend up to about ¥27 an hour.
+   - One full live demo (DEMO.md's five tasks) is about ¥0.4.
+   - ¥20 covers about 50 run-throughs, or roughly 700–800 calls at the usual quick/smart mix.
+   - Keep the 百炼 balance topped up. At ¥0 the models refuse, and the built-in rules plan instead. `LLM_ENABLED` in the local `.env` is still off: turn it on there, or on the operator page, before a demo
    from the laptop.
 2. **Rehearse the live demo with Qwen on** (the checks below), on the presenting laptop and from a phone on the same
    Wi-Fi, with the demo video as backup.
