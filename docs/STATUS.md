@@ -582,6 +582,15 @@ DevTools driven through its own `wechatide` CLI):
   3. Link the Mini Program with it. Linking again ends the earlier link, so the Mini Program always acts for exactly
      that customer (设置 shows whose).
 - Now 913 tests: 902 in the backend and 11 in a browser; the live decks, README and PITCH say 913.
+- **The Mini Program hears back.** After the yes in the bank app, the chat's card turns green (已办好) and says what
+  happened, and 小狐 posts it with a toast: 「已在 App 里确认，钱已到账」, or 「钱已转出，预计 … 到账」, or 「…退回，
+  钱已退回你的账户」.
+  - While the chat is open it asks `/plan/{id}` about the newest waiting card every 5 s, within that route's limit.
+  - The route now gives the money's `outcome`: arrived, waiting, returned or cancelled.
+  - A card from a previously linked account closes with a note instead of asking forever.
+  - Checked in DevTools against a local bank: confirmed in the browser, and about 5 s later the card and the message
+    appeared. A test covers the outcome.
+- Now 914 tests: 903 in the backend and 11 in a browser; the live decks, README and PITCH say 914.
 
 ## Still to do
 

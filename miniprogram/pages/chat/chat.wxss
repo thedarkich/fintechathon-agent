@@ -135,3 +135,9 @@
 .pick { font-size: 24rpx; font-weight: 600; text-align: center; padding: 8rpx 22rpx; border-radius: 999rpx; border: 1rpx solid var(--rule); color: var(--ink); background: var(--card); }
 .pick.ink { background: var(--green); border-color: var(--green); color: #ffffff; }
 .use-loc { color: var(--green); font-weight: 600; font-size: 26rpx; padding: 4rpx 0; }
+
+/* a confirm card the customer has answered in the bank app: green when the money went (or will), grey otherwise */
+.confirm.done { border-top: 8rpx solid var(--green); }
+.confirm.closed { border-top: 8rpx solid var(--ink-3); }
+.tag-done { background: var(--green-wash); color: var(--green); }
+.tag-closed { background: var(--paper); color: var(--ink-2); }

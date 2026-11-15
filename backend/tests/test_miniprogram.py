@@ -294,3 +294,20 @@ def test_a_transfer_planned_in_the_mini_program_waits_in_the_bank_app_with_where
     rows = {p["id"]: p for p in bank.get("/api/plans").json()["items"]}
     assert rows[planned["plan_id"]]["via"] == "miniprogram" and rows[planned["plan_id"]]["status"] == "awaiting_approval"
     assert all(p["via"] != "miniprogram" for pid, p in rows.items() if pid != planned["plan_id"])
+
+
+def test_once_confirmed_in_the_app_the_mini_program_hears_where_the_money_is(bank):
+    """After the yes in the bank app, the plan read by id says what happened to the money, for the Mini Program's
+    chat to tell the customer: here an instant transfer that has arrived."""
+    token = linked(bank)
+    planned = next(r for r in mini(bank, "/message", {"text": "给妈妈转200", "new": True}, token).json()["replies"]
+                   if r["kind"] == "confirm")
+    auth = {"Authorization": f"Bearer {token}"}
+    path = "/api/channels/miniprogram/plan/" + planned["plan_id"]
+    before = phone(bank).get(path, headers=auth).json()
+    assert before["waiting"] is True and before["outcome"] is None
+    view = bank.get(f"/api/plans/{planned['plan_id']}").json()
+    assert bank.approve(view.get("plan", view)).status_code == 200
+    after = phone(bank).get(path, headers=auth).json()
+    assert after["waiting"] is False and after["outcome"] in ("arrived", "waiting")
+    assert after["text"].startswith("已在 App 里确认，钱已")

@@ -110,6 +110,7 @@ Page({
     for (const item of this.data.items) {
       if (item.kind === 'places' && !item.found && !item.placesError) this.loadPlaces(item.id)
     }
+    this.watchConfirms()
     api.me().then(() => {
       this.setData({ linked: true })
     }).catch((err) => {
@@ -147,6 +148,8 @@ Page({
       confirmIn: en ? 'Confirm in the bank app' : '去 App 里确认',
       red: en ? 'Needs PIN + code' : '需验证',
       yellow: en ? 'Needs your OK' : '需确认',
+      doneTag: en ? 'Done' : '已办好',
+      closedTag: en ? 'Closed' : '已结束',
       placesFor: en ? 'Nearby: ' : '附近的',
       finding: en ? 'Looking on the maps…' : '正在地图上找…',
       retry: en ? 'Try again' : '重试',
@@ -167,6 +170,53 @@ Page({
     if (this.chatId) chats.save(this.chatId, items, this.server)
     this.scroll()
     return added
+  },
+
+  onHide() {
+    this.stopWatching()
+  },
+
+  onUnload() {
+    this.stopWatching()
+  },
+
+  // A card waiting for the customer's yes in the bank app: while the chat is open, the newest one is asked about every
+  // 5 s (12 a minute, within the bank's limit for this read). Once answered, the card says what happened and 小狐 says
+  // it in the chat: arrived, on its way and when, or returned and why.
+  watchConfirms() {
+    this.stopWatching()
+    this.checkConfirm()
+    this.confirmTimer = setInterval(() => this.checkConfirm(), 5000)
+  },
+
+  stopWatching() {
+    if (this.confirmTimer) clearInterval(this.confirmTimer)
+    this.confirmTimer = null
+  },
+
+  checkConfirm() {
+    if (this.checking || !getApp().globalData.token) return
+    const open = this.data.items.filter((i) => i.kind === 'confirm' && !i.closed && i.plan_id)
+    const item = open[open.length - 1]
+    if (!item) return
+    this.checking = true
+    api.plan(item.plan_id).then((plan) => {
+      if (plan.waiting) return
+      const good = plan.status === 'done' && plan.outcome !== 'returned' && plan.outcome !== 'cancelled'
+      this.patch(item.id, { closed: true, good, result: plan.text, lines: plan.lines && plan.lines.length ? plan.lines : item.lines })
+      this.add({ from: 'bot', kind: 'text', text: (good ? '✅ ' : '') + plan.text })
+      if (good) {
+        const title = plan.outcome === 'arrived' ? api.t('已到账', 'Arrived') : plan.outcome === 'waiting' ? api.t('已转出', 'Sent')
+          : api.t('已办好', 'Done')
+        wx.showToast({ title, icon: 'success' })
+      }
+    }).catch((err) => {
+      // a card from before this phone was linked to another account: that account's plan isn't readable from here
+      if (err.code === 'PLAN_NOT_FOUND') {
+        this.patch(item.id, { closed: true, good: false,
+          result: api.t('这一条属于之前绑定的账户，请在那个账户里查看。', 'This belongs to the account linked before; check it there.') })
+      }
+    }).then(() => { this.checking = false })
   },
 
   // change one message in place (a places card filling in) and keep the chat

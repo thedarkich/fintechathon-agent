@@ -27,6 +27,7 @@ from app.agent.core import Ctx
 from app.agent.verify import VerifyError
 from app.api import places
 from app.api.accounts import throttle
+from app.api.bank import bank_outcome
 from app.api.security import problem, require_user
 from app.api.views import plan_view
 from app.bank import analysis, categories, transfers
@@ -38,6 +39,7 @@ from app.models import (
     Conversation,
     Payee,
     Plan,
+    Transfer,
     UserAccount,
     now_iso,
 )
@@ -426,14 +428,36 @@ async def plan_status(request: Request, plan_id: str, lang: Literal["zh", "en"] 
         waiting = plan.status == "awaiting_approval"
         base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
         words = STATUS_WORDS.get(plan.status)
+        outcome, how = money_outcome(session, plan, lang) if plan.status == "done" else (None, None)
         if waiting:
             text = "需要你在中联银行 App 里确认：" if zh else "This needs your OK in the Central Union Bank app:"
+        elif outcome == "arrived":
+            text = "已在 App 里确认，钱已到账。" if zh else "Confirmed in the app. The money has arrived."
+        elif outcome == "waiting":
+            text = f"已在 App 里确认，钱已转出，{how}。" if zh else f"Confirmed in the app. The money is on its way: {how}."
+        elif outcome in ("returned", "cancelled"):
+            text = f"{how}。钱已退回你的账户。" if zh else f"{how}. The money is back in your account."
         elif words:
             text = words[0] if zh else words[1]
         else:
             text = "这项请求还没有准备好。" if zh else "This isn't ready yet."
         return {"kind": "confirm", "plan_id": plan.id, "status": plan.status, "waiting": waiting, "tier": plan.tier,
+                "outcome": outcome,
                 "lines": [wechat.mask(s["text"]) for s in view["steps"] if not s["removed"]], "text": text,
                 "needs": (("交易密码 + 短信验证码" if zh else "your PIN and an SMS code") if plan.tier == "red"
                           else ("点一下确认" if zh else "one tap to confirm")) if waiting else None,
                 "url": f"{base}/#/confirm/{plan.id}" if waiting else None}
+
+
+def money_outcome(session: Session, plan: Plan, lang: str) -> tuple[str | None, str | None]:
+    """What happened to a confirmed plan's money, for the Mini Program to tell the customer: arrived, on its way (and
+    when), returned by the payee's bank or cancelled; (None, None) when the plan moved no money (a booking, a card)."""
+    outcome, how = bank_outcome(session, plan, lang)
+    if outcome:
+        return outcome, how
+    for step in plan.steps:
+        transfer_id = (step.get("result") or {}).get("transfer_id")
+        row = session.get(Transfer, transfer_id) if transfer_id else None
+        if row is not None and row.status == "arrived":
+            return "arrived", None
+    return None, None
