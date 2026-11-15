@@ -498,8 +498,11 @@ DevTools driven through its own `wechatide` CLI):
   so the phone's real position never left this machine; the device-location path is covered by a test.
 - **Checked on the live server as a visitor, with Qwen**: the coffee question, 给妈妈转200 (yellow, confirmed with
   one tap), 给周凯转800 (red, 2-hour delay), the birthday plan in 4 steps, all transactions paged, and the safety
-  lock after three bypass attempts. All pass, 3–9 s per model answer. Places there come from OpenStreetMap only:
-  no Amap or Tencent key on the server, so no ratings or prices.
+  lock after three bypass attempts. All pass, 3–9 s per model answer.
+- **Amap on the live server.** With OpenStreetMap alone, places there had no ratings or prices, and 「川菜馆」 near
+  福田 found none. The Amap key was copied from the local `.env` into the server's root-only `runtime.env`. The same
+  search now finds 10 places with ratings and prices (1.9 s), and hot pot comes back as it does locally. There is
+  still no Tencent key.
 - Publishing will need the location API enabled for the AppID (开发管理 → 接口设置).
 - Now 901 tests: 890 in the backend and 11 in a browser; the live decks, README and PITCH say 901.
 
@@ -524,7 +527,8 @@ afternoon. Freeze code on 25 November.
    `LLM_ENABLED=true`. A request the rules don't match word for word went to qwen3.8-max: a 3-step plan in 4.4 s,
    6.2 s door to door. The server is public, so the global cap of 60 model calls an hour bounds what the key can spend;
    past the cap, the rules planner answers. To turn the AI off again, restore `runtime.env.before-ai` there and recreate
-   the api container.
+   the api container. The Amap key has been there since 15 November too; `runtime.env.before-maps` is the file from
+   before it.
    It answers from mainland China without a VPN; a Japanese server tried first did not. The Mini Program's DevTools
    copy points at it and a preview was pushed to the team's WeChat; on the phone, turn on 开发调试 (··· menu) so the
    unregistered domain is allowed. It runs in DevTools. Publishing a bank Mini Program likely needs company
