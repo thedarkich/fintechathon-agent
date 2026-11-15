@@ -33,6 +33,15 @@ check(fs.existsSync(SCHEMAS_FILE) && read(SCHEMAS_FILE) === generated, 'apis/sch
 const app = JSON.parse(read(path.join(MP, 'app.json')))
 const pages = new Set(app.pages)
 check(app.lazyCodeLoading === 'requiredComponents', 'app.json: lazyCodeLoading "requiredComponents"')
+// WeChat refuses to build (preview, upload) when a permission's reason is longer than 30 characters (error 80058); the
+// simulator doesn't check it, so it is checked here
+for (const [scope, { desc }] of Object.entries(app.permission || {})) {
+  check(typeof desc === 'string' && desc.length >= 1 && [...desc].length <= 30, `app.json: ${scope} reason within 30 characters`, desc && [...desc].length)
+}
+for (const api of app.requiredPrivateInfos || []) {
+  const scope = { getLocation: 'scope.userLocation', getFuzzyLocation: 'scope.userFuzzyLocation', chooseLocation: 'scope.userLocation' }[api]
+  check(!scope || (app.permission && app.permission[scope]), `app.json: ${api} has its permission reason`)
+}
 check(bytes(path.join(MP, app.agent.instruction)) <= 10000, 'AGENTS.md at most 10000 bytes', bytes(path.join(MP, app.agent.instruction)))
 check(app.agent.skills.length >= 1 && app.agent.skills.length <= 30, 'between 1 and 30 skills')
 for (const decl of app.agent.skills) {
