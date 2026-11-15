@@ -28,7 +28,9 @@ function call(method, path, data) {
       method,
       data,
       timeout: 60000, // a plan by the AI model can take several seconds
-      header: Object.assign({ 'content-type': 'application/json' }, token ? { Authorization: `Bearer ${token}` } : {}),
+      // X-Mp-Page: the customer opened a page here, so the bank's log says 小程序, not 微信 AI, for the same reads
+      header: Object.assign({ 'content-type': 'application/json', 'X-Mp-Page': '1' },
+        token ? { Authorization: `Bearer ${token}` } : {}),
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(res.data)
         else reject(errorOf(res))
@@ -62,5 +64,11 @@ module.exports = {
   // continue the bank's conversation for this chat, or start one for a new chat; the reply says which it was
   send: (text, conversation) => call('POST', '/message', Object.assign({ text, lang: app().globalData.lang },
     conversation ? { conversation } : { new: true })),
-  unlink: () => call('POST', '/unlink', {})
+  unlink: () => call('POST', '/unlink', {}),
+  // the same masked reads WeChat's AI gets (agent/foxyBank), for the pages its cards open
+  accounts: () => call('GET', '/skill/accounts', { lang: app().globalData.lang }),
+  spending: (period, offset) => call('GET', '/skill/spending', { period, offset, lang: app().globalData.lang }),
+  payees: () => call('GET', '/skill/payees', { lang: app().globalData.lang }),
+  // a plan handed to the confirm page, read again by its id: still waiting, or already confirmed in the bank app
+  plan: (id) => call('GET', '/plan/' + encodeURIComponent(id), { lang: app().globalData.lang })
 }

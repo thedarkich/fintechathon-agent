@@ -1,0 +1,46 @@
+<view class="wrap">
+  <view class="toggle" aria-role="tablist">
+    <view class="opt {{period === 'month' ? 'on' : ''}}" aria-role="tab" aria-selected="{{period === 'month'}}"
+      data-period="month" bindtap="onPeriod">{{t.month}}</view>
+    <view class="opt {{period === 'year' ? 'on' : ''}}" aria-role="tab" aria-selected="{{period === 'year'}}"
+      data-period="year" bindtap="onPeriod">{{t.year}}</view>
+  </view>
+
+  <block wx:if="{{data}}">
+    <view class="card hero">
+      <view class="steps">
+        <text class="step-btn {{offset <= -24 ? 'off' : ''}}" aria-role="button" bindtap="onEarlier">{{t.before}}</text>
+        <text class="label">{{data.title}}</text>
+        <text class="step-btn {{offset >= 0 ? 'off' : ''}}" aria-role="button" bindtap="onLater">{{t.after}}</text>
+      </view>
+      <view class="muted">{{t.spent}}</view>
+      <view class="big">{{data.spend}}</view>
+      <view wx:if="{{data.change}}" class="muted">{{data.change}}</view>
+      <view wx:if="{{!data.complete}}" class="muted small">{{t.notOver}}</view>
+      <view class="row"><text>{{t.came}}</text><text class="amount">{{data.income}}</text></view>
+      <view class="row last"><text>{{t.prev}}</text><text class="amount">{{data.previous}}</text></view>
+    </view>
+
+    <view class="card">
+      <view class="label">{{t.byCategory}}</view>
+      <view wx:if="{{!data.rows.length}}" class="muted">{{t.none}}</view>
+      <view wx:for="{{data.rows}}" wx:key="key" class="cat" aria-label="{{item.category}} {{item.spend}}，{{t.was}}{{item.previous}}">
+        <view class="cat-head"><text>{{item.category}}</text><text class="amount">{{item.spend}}</text></view>
+        <view class="bar"><view class="fill" style="width: {{item.width}}%"></view></view>
+        <view class="muted small">{{t.was}}{{item.previous}}</view>
+      </view>
+    </view>
+
+    <button class="btn btn-line" bindtap="goChat">{{t.ask}}</button>
+  </block>
+
+  <view wx:elif="{{state === 'unlinked'}}" class="card empty">
+    <view>{{t.unlinked}}</view>
+    <button class="btn btn-ink" bindtap="goLink">{{t.link}}</button>
+  </view>
+  <view wx:elif="{{state === 'error'}}" class="card empty">
+    <view class="error">{{error}}</view>
+    <button class="btn btn-line" bindtap="refresh">{{t.retry}}</button>
+  </view>
+  <view wx:else class="muted center">{{t.loading}}</view>
+</view>

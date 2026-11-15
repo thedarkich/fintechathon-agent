@@ -55,14 +55,52 @@ Then a microphone appears next to the input when it's empty: hold it, speak, rel
 
 ## 微信 AI 技能（小程序 AI 开发模式）
 
-WeChat's own AI (微信AI / 小程序 AI) can call 小狐 through a skill, built to WeChat's 开发模式 spec ([guide](https://developers.weixin.qq.com/miniprogram/dev/ai/guide), [integration](https://developers.weixin.qq.com/miniprogram/dev/ai/integration)):
+WeChat's own AI (微信AI / 小程序 AI) can call 小狐 through a skill, built to WeChat's 开发模式 spec ([guide](https://developers.weixin.qq.com/miniprogram/dev/ai/guide), [integration](https://developers.weixin.qq.com/miniprogram/dev/ai/integration), [best practices](https://developers.weixin.qq.com/miniprogram/dev/ai/best-practices/skill.html)).
 
-- `agent/` is an independent subpackage; `app.json` declares it under `agent.skills` with the global prompt `agent/AGENTS.md`.
-- `agent/foxyBank/`: `SKILL.md` (the flow and cross-interface rules), `mcp.json` (each interface's description and parameters), `index.js` (registers them with `wx.modelContext.createSkill`), `apis/` (the atomic interfaces).
-- Interfaces: `getAccountSummary`, `getSpendingReport`, `listPayees`, `prepareTransfer`, `askFoxy`. They call `/api/channels/miniprogram/skill/*` (and `/message` for `askFoxy`) with the Mini Program's link token, which they read from storage.
-- The same rule as everywhere: WeChat's AI picks the interface and fills its arguments; the bank's code checks them and decides. `prepareTransfer` takes a `payeeId` from `listPayees` (an id from anywhere else is refused) and only ever makes a plan waiting for the yes in the bank app; it hands the plan to the confirm page (page handoff). `askFoxy` passes the user's own words (`_meta.context.query`) to 小狐's pipeline, with its screening. Under a safety lock every interface stops.
+WeChat runs two modes side by side. In 开发模式 our skill answers. For anything the skill doesn't cover, WeChat falls back on its own 「AI 页面交互模式」 and operates the Mini Program's pages itself. The skill carries the flows where a mistake costs money (balances, spending, payees, a transfer). The pages are built so WeChat's page mode can use them too: states are written in words, never shown by colour alone, icon buttons have labels, and every flow can be reopened from its page's query.
 
-To try it: the admin applies for 开发模式 in the console (基础功能 → AI 能力), then DevTools (Nightly build) shows the「小程序 AI 编译」mode; on a phone (iOS WeChat 8.0.74+, Android 8.0.78+) the preview's capsule menu has「小程序 AI 开发模式」. Not tried with WeChat's AI yet: the interfaces were run in Node against a live bank with a stand-in for `wx` (all checks pass), and the Mini Program still compiles and runs with the skill declared.
+**The contract** (`agent/`, an independent subpackage):
+- `AGENTS.md`: the global prompt (scope, the principle, where to send what the skill doesn't do).
+- `foxyBank/SKILL.md`: the flow across interfaces, the dependencies, when a card is needed, and the rules. Nothing about a single interface goes here.
+- `foxyBank/mcp.json`: each interface's description and parameters, and its card page. Rules for one interface live here, since WeChat weighs them more than SKILL.md.
+- `page-meta.json`: the pages WeChat's account cards (服务直达) can open when no interface fits.
+
+**The interfaces** (`foxyBank/apis/`): `getAccountSummary`, `getSpendingReport`, `listPayees`, `prepareTransfer`, `askFoxy` and `linkBank`. They call `/api/channels/miniprogram/skill/*`, `/message` or `/me` with the link token, which they read from storage. Each answer's text states what happened, then the next step. That text sits closest to the model's decision, so it carries the most weight.
+
+**Cards.** WeChat's own atomic components can't be debugged yet. Its docs point to page handoff instead (接力到小程序页面, July 2026 changelog), so each interface has a card that opens a Mini Program page with the same data:
+
+| Interface | Card page |
+| --- | --- |
+| `getAccountSummary` | `pages/accounts` |
+| `getSpendingReport` | `pages/spending` (same period) |
+| `listPayees` | `pages/payees` |
+| `prepareTransfer` | `pages/confirm` |
+| `askFoxy` | `pages/chat` (carries the conversation on there) or `pages/confirm` |
+| `linkBank` | `pages/link` |
+
+Each page shows what was handed over, then reads the bank again. Replies can also hold an in-text link (`format: "page-link"`). The confirm link carries only the plan's id: the page reads the plan again, so it still works after WeChat ends the AI's session, and it says so if the customer already confirmed in the app.
+
+**Not linked.** The interface answers with `apiCalls: linkBank`, so the framework opens the link card straight away. The code is typed on the page, never in the AI chat.
+
+**The contract, enforced.** Middleware in `index.js` checks every call's arguments against `mcp.json`'s inputSchema (`apis/schemas.js` is generated from it) before anything reaches the bank. A wrong argument is refused with a plain reason. The bank checks everything again.
+
+**Observability.** Each call gets a trace id (`X-Skill-Trace`). The bank's audit log records it on the call and on the plan it made, and the bank app's activity log shows 「微信 AI：准备转账」. The phone keeps the last 30 calls in a log: what was called, when, how long it took and the result, but no arguments. Settings shows that log.
+
+The same rule as everywhere: WeChat's AI picks the interface and fills its arguments; the bank's code checks them and decides. `prepareTransfer` takes a `payeeId` from `listPayees` and only ever makes a plan that waits for the yes in the bank app. `askFoxy` passes the user's own words (`_meta.context.query`) to 小狐's pipeline, with its screening. Under a safety lock every interface stops.
+
+**Checks.** `node miniprogram/scripts/check-skill.js` is part of `scripts/check.sh`. It checks:
+- WeChat's size and naming limits;
+- `mcp.json` against the code, the pages and the bank's routes;
+- every interface, run offline through the middleware chain the way WeChat runs it, with its card page loaded on what it hands over.
+
+After changing `mcp.json`, run it with `--write`.
+
+To try it in WeChat itself:
+1. The admin applies for 开发模式 in the console (基础功能 → AI 能力).
+2. DevTools (Nightly build) then shows the「小程序 AI 编译」mode.
+3. On a phone (iOS WeChat 8.0.74+, Android 8.0.78+), the preview's capsule menu has「小程序 AI 开发模式」.
+
+Not tried with WeChat's AI yet. The pages were checked in the DevTools simulator against a local bank.
 
 ## Linking and what the token can do
 
@@ -82,14 +120,15 @@ The bank's server must be reachable from phones in mainland China without a VPN.
 ## Files
 
 - `app.js`, `config.js`: the bank's address, the token and the language, kept in WeChat storage.
-- `utils/api.js`: the four calls to `/api/channels/miniprogram`.
+- `utils/api.js`: the calls to `/api/channels/miniprogram` (messages, the reads the card pages show, a plan by its id); `utils/handoff.js`: takes what WeChat's AI handed to a page; `utils/format.js`: money and period names.
 - `utils/chats.js`: the chats kept on the phone (at most 20, 60 messages each), each with its bank conversation.
 - `pages/chat`: the chat with 小狐: its own title bar (新对话 and 历史 by WeChat's capsule), the welcome screen, replies, confirm cards, links, suggested questions, and hold-to-speak when the speech plugin is on.
 - `pages/history`: the chats on this phone, grouped by day; open, delete, delete all.
-- `agent/`: the skill for WeChat's AI (see above); `images/`: the fox and the icons.
+- `agent/`: the skill for WeChat's AI (see above); `scripts/check-skill.js`: its contract check; `images/`: the fox and the icons.
+- `pages/accounts`, `pages/spending`, `pages/payees`: balances, spending by category and saved payees, the pages WeChat's AI cards open (also reachable from anywhere else).
 - `pages/link`: entering the code.
-- `pages/confirm`: what was planned, and how to confirm it in the bank app.
-- `pages/settings`: the server address, the language, unlinking.
+- `pages/confirm`: what was planned, and how to confirm it in the bank app; opened with only a plan id, it reads the plan again and says if it was already confirmed.
+- `pages/settings`: the server address, the language, unlinking, and what WeChat's AI did recently.
 - `pages/web`: the bank app in a web-view, used only over https.
 
 The bank's side is `backend/app/api/miniprogram.py`, tested in `backend/tests/test_miniprogram.py`.

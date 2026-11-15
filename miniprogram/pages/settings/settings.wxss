@@ -5,3 +5,7 @@
 .opt { flex: 1; text-align: center; padding: 20rpx 0; color: var(--ink-2); }
 .opt.on { background: var(--green); color: #ffffff; font-weight: 600; }
 .danger { color: var(--red); }
+.small { font-size: 22rpx; word-break: break-all; }
+.log-row { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; padding: 12rpx 0; border-top: 1rpx solid var(--rule); }
+.result { flex-shrink: 0; font-size: 24rpx; font-weight: 600; color: var(--green); }
+.result.bad { color: var(--amber); }

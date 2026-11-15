@@ -15,6 +15,8 @@ build_log="${TMPDIR:-/tmp}/bank-agent-build.log"
 if [ -s "$HOME/.nvm/nvm.sh" ]; then set +u; . "$HOME/.nvm/nvm.sh" >/dev/null; set -u; fi
 (cd frontend && npm run build > "$build_log" 2>&1) || { tail -n 30 "$build_log"; exit 1; }
 tail -n 1 "$build_log"
+echo "== WeChat AI skill contract (miniprogram/agent: WeChat's limits, mcp.json in step, each interface run offline)"
+node miniprogram/scripts/check-skill.js
 
 echo "== browser tests (the live demo's flows, against the build above)"
 if [ ! -d e2e/node_modules ]; then

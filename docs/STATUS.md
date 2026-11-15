@@ -444,6 +444,35 @@ DevTools driven through its own `wechatide` CLI):
   two payees of the same name the plan stopped to ask which one, while the skill had already said which account.
 - Now 897 tests: 886 in the backend and 11 in a browser; the live decks, README and PITCH say 897.
 
+15 November, the rest of WeChat's AI spec (from its docs of 13 November, read in full this time):
+
+- **Cards.** WeChat says its atomic components can't be debugged yet and points to page handoff instead (changelog,
+  3 July 2026), so each interface now has a card that opens a Mini Program page on the same data:
+  - balances (`pages/accounts`), spending (`pages/spending`, same period) and payees (`pages/payees`): new pages;
+  - the confirm page, for prepareTransfer;
+  - the chat, for askFoxy, carrying the conversation on there;
+  - the link page, for linkBank.
+
+  Replies can also link a page in their text (`page-link`). WeChat's evaluation checks that each card's page matches
+  the reply.
+- **Resumable.** The confirm page reopens from the plan's id alone through a new read-only route, `/plan/{id}`, and
+  says when the yes was already given in the app.
+- **linkBank.** A new interface. An unlinked call chains to it (`apiCalls`), so the link card opens at once and the
+  code is never typed in the AI chat.
+- **The contract, enforced.** Middleware checks every call's arguments against `mcp.json` before the bank is called.
+- **A trace per call.** The trace id is kept in the audit log on the call (`skill_call`) and on its plan. The bank
+  app's log now says 「微信 AI：准备转账」 or 「小程序：查余额」. Settings in the Mini Program lists the AI's recent calls.
+- **The fallback.** What the skill doesn't cover, WeChat handles with its own page mode (AI 页面交互模式) on our pages.
+  For that mode, states are written in words, not colour alone, and icon buttons have labels. `agent/page-meta.json`
+  lists the pages for WeChat's account cards (服务直达).
+- **A check in the repo.** `miniprogram/scripts/check-skill.js` runs 80 checks and is now part of `scripts/check.sh`.
+  It covers WeChat's limits, `mcp.json` against the code, pages and routes, and every interface run offline into its
+  page.
+- **Checked in the DevTools simulator** against a local bank: balances, spending (last month), payees, a confirm page
+  reopened by id, and the AI log; no console errors. Still not run inside WeChat's AI: that needs 开发模式 approval and
+  DevTools Nightly.
+- Now 899 tests: 888 in the backend and 11 in a browser; the live decks, README and PITCH say 899.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

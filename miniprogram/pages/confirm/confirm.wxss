@@ -19,3 +19,5 @@
   font-size: 24rpx; color: var(--ink-2); word-break: break-all;
 }
 .why { line-height: 1.6; }
+.plan.closed { border-top: 8rpx solid var(--ink-3); }
+.tag-closed { background: var(--paper); color: var(--ink-2); }

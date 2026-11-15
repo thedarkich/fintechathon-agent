@@ -3,6 +3,7 @@
 // Chats are kept on the phone (utils/chats.js): 历史 lists them, 新对话 starts a fresh one.
 const api = require('../../utils/api')
 const chats = require('../../utils/chats')
+const handoff = require('../../utils/handoff')
 
 const CHIPS = {
   zh: ['我还有多少钱', '给妈妈转200', '这个月钱主要花在哪了', '有没有可疑的扣款', '最近有什么需要我安排的吗', '跨行转账多久到账'],
@@ -35,7 +36,7 @@ Page({
   chatId: '',
   server: '',
 
-  onLoad() {
+  onLoad(query) {
     // our own title bar, as in Alipay's AI搜: 历史 at the top right, just left of WeChat's capsule (··· ⊙)
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
     const cap = wx.getMenuButtonBoundingClientRect()
@@ -43,6 +44,20 @@ Page({
     this.setData({ nav: { top: win.statusBarHeight, height: gap * 2 + cap.height, reserve: win.windowWidth - cap.left + 6 } })
     this.voice = speech()
     this.setData({ canSpeak: !!this.voice })
+    // from WeChat's AI (askFoxy's card): what was asked there and 小狐's answer become a chat here, on the same bank
+    // conversation, so the customer carries on where the AI left off; onShow then opens it
+    const handed = handoff.take(this)
+    if (handed && handed.question) {
+      const items = [{ id: nextId(), from: 'me', text: String(handed.question).slice(0, 1000) },
+        { id: nextId(), from: 'bot', kind: 'text', text: String(handed.answer || api.t('好的。', 'OK.')) }]
+      chats.save(chats.newId(), items, handed.conversation || '')
+    }
+    // a page elsewhere (a payee, a spending report) can start the message; the customer finishes and sends it
+    if (query && query.draft) {
+      let draft = query.draft
+      try { draft = decodeURIComponent(draft) } catch (e) { /* already decoded */ }
+      this.setData({ text: draft.slice(0, 200) })
+    }
   },
 
   onShow() {

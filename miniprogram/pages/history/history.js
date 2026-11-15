@@ -24,6 +24,7 @@ Page({
         newChat: en ? 'New chat' : '新对话',
         empty: en ? 'No chats yet. What you ask Foxy will be kept here.' : '还没有历史对话。和小狐聊过的内容会保存在这里。',
         delete: en ? 'Delete' : '删除',
+        open: en ? 'Open now' : '当前',
         deleteAsk: en ? 'Delete this chat from this phone?' : '从这部手机上删除这段对话？',
         clearAll: en ? 'Delete all chats on this phone' : '清空全部历史对话',
         clearAsk: en ? 'Delete every chat on this phone?' : '删除这部手机上的全部对话？',

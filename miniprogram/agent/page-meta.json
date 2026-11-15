@@ -1,0 +1,46 @@
+{
+  "pages": [
+    {
+      "path": "pages/chat/chat",
+      "name": "和小狐对话",
+      "description": "中联银行助手小狐的对话页：用一句话查余额、看账单、安排转账、问银行业务；动钱的事回到中联银行 App 确认"
+    },
+    {
+      "path": "pages/accounts/accounts",
+      "name": "账户余额",
+      "description": "各账户余额（账号只显示后四位）、存款合计，以及本月支出和收入"
+    },
+    {
+      "path": "pages/spending/spending",
+      "name": "支出分析",
+      "description": "某个月或某一年的支出，按类别从高到低，并和上一期对比",
+      "query": {
+        "type": "object",
+        "properties": {
+          "period": { "type": "string", "enum": ["month", "year"], "description": "month 为按月，year 为按年" },
+          "offset": { "type": "string", "description": "相对本期的偏移：0 为本期，-1 为上一期，最小 -24" }
+        }
+      }
+    },
+    {
+      "path": "pages/payees/payees",
+      "name": "收款人",
+      "description": "已保存的收款人（开户行和账号后四位），点一位在对话里安排转账"
+    },
+    {
+      "path": "pages/history/history",
+      "name": "历史对话",
+      "description": "本机保存的和小狐的历史对话，可以打开继续、删除或清空"
+    },
+    {
+      "path": "pages/link/link",
+      "name": "绑定银行账户",
+      "description": "输入中联银行 App「微信助手」页给出的 6 位绑定码，把小程序和银行账户绑定"
+    },
+    {
+      "path": "pages/settings/settings",
+      "name": "设置",
+      "description": "银行服务器地址、语言（中文/English）、解除绑定、清空本机聊天记录，以及微信 AI 最近的调用记录"
+    }
+  ]
+}

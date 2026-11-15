@@ -22,4 +22,17 @@
     <button wx:else class="btn btn-ink" bindtap="goLink">{{t.link}}</button>
     <button class="btn btn-line" bindtap="onClear">{{t.clear}}</button>
   </view>
+
+  <view class="card group">
+    <view class="label">{{t.aiLog}}</view>
+    <view class="muted">{{t.aiLogHint}}</view>
+    <view wx:if="{{!aiLog.length}}" class="muted">{{t.aiLogNone}}</view>
+    <view wx:for="{{aiLog}}" wx:key="trace" class="log-row" aria-label="{{item.when}} {{item.what}} {{item.result}}">
+      <view>
+        <view>{{item.what}}</view>
+        <view class="muted small">{{item.when}} · {{item.ms}} ms · {{item.trace}}</view>
+      </view>
+      <text class="result {{item.good ? '' : 'bad'}}">{{item.result}}</text>
+    </view>
+  </view>
 </view>

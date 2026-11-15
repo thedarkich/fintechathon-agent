@@ -7,14 +7,14 @@
     <view class="group-label">{{item.label}}</view>
     <view class="list">
       <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="id" class="row {{row.id === current ? 'on' : ''}}"
-        data-id="{{row.id}}" bindtap="onOpen">
+        data-id="{{row.id}}" bindtap="onOpen" aria-role="button" aria-label="{{row.title}}{{row.id === current ? '，' + t.open : ''}}">
         <view class="main">
-          <view class="title">{{row.title}}</view>
+          <view class="title">{{row.title}}<text wx:if="{{row.id === current}}" class="now">{{t.open}}</text></view>
           <view class="preview">{{row.preview}}</view>
         </view>
         <view class="side">
           <view class="time">{{row.time}}</view>
-          <view class="delete" data-id="{{row.id}}" catchtap="onDelete">{{t.delete}}</view>
+          <view class="delete" data-id="{{row.id}}" catchtap="onDelete" aria-role="button" aria-label="{{t.delete}} {{row.title}}">{{t.delete}}</view>
         </view>
       </view>
     </view>

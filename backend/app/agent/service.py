@@ -62,7 +62,8 @@ class ScreenError(Exception):
         self.errors = errors
 
 
-def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *, lang: str, channel: str = "screen") -> Plan:
+def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *, lang: str, channel: str = "screen",
+                trace: str | None = None) -> Plan:
     """A request made with a screen's own buttons (transfer by phone, pay a bill, pay by QR), or by another program with
     structured arguments (channel "wechat_ai": WeChat's own AI calling the Mini Program's skill).
 
@@ -75,7 +76,7 @@ def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *,
     words = " ".join(str(v) for k, v in args.items() if k == "memo" and v)
     clean, _ = screening.redact(words) if words else ("", False)
     audit.append(session, user.id, "request", {"text": f"[{action}] {clean}".strip(), "lang": ctx.lang, "channel": channel,
-                                               "conversation": conversation.id})
+                                               "conversation": conversation.id, **({"trace": trace} if trace else {})})
     errors = validate(proposed, "", screen=True)
     audit.append(session, user.id, "plan_proposed", {"source": "screen", "model": None, "plan": proposed.model_dump(),
                                                      "errors": errors})

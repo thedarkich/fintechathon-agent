@@ -10,6 +10,7 @@ export type AuditGroup = 'requests' | 'decisions' | 'actions' | 'security'
 const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: AuditGroup }> = {
   request: { mark: 'pending', zh: '收到请求', en: 'Request', group: 'requests' },
   places_search: { mark: 'query', zh: '搜索附近地点', en: 'Searched nearby places', group: 'requests' },
+  skill_call: { mark: 'query', zh: '微信 AI 调用', en: 'WeChat AI call', group: 'requests' },
   plan_proposed: { mark: 'change', zh: '提出计划', en: 'Plan proposed', group: 'requests' },
   plan_rejected: { mark: 'refused', zh: '计划被拒', en: 'Plan rejected', group: 'security' },
   followup_error: { mark: 'change', zh: '追问未能承接', en: 'Follow-up not linked', group: 'requests' },
@@ -56,6 +57,16 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
 
 export const auditKind = (kind: string) => KINDS[kind] ?? { mark: 'change' as MarkKind, zh: kind, en: kind, group: 'actions' as const }
 
+// where a request came from, when not the app itself
+const CHANNEL: Record<string, [string, string]> = {
+  wechat: ['微信：', 'WeChat: '], wecom: ['企业微信：', 'WeCom: '], miniprogram: ['小程序：', 'Mini Program: '], wechat_ai: ['微信 AI：', 'WeChat AI: '],
+}
+// the Mini Program skill's interfaces (miniprogram/agent/foxyBank/mcp.json), in the customer's words
+const SKILL_WORDS: Record<string, [string, string]> = {
+  getAccountSummary: ['查余额', 'read balances'], getSpendingReport: ['看支出', 'read spending'], listPayees: ['看收款人', 'read payees'],
+  prepareTransfer: ['准备转账', 'prepare a transfer'], askFoxy: ['问小狐', 'ask Foxy'], linkBank: ['绑定银行', 'link the bank'],
+}
+
 // the words the app uses elsewhere for the same things (the tier tags, the verify dialog)
 const TIER: Record<string, [string, string]> = { green: ['直接办', 'Done right away'], yellow: ['需确认', 'Needs your OK'], red: ['需验证', 'Needs PIN + code'] }
 const APPROVED: Record<string, [string, string]> = {
@@ -101,7 +112,10 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
   }
 
   switch (e.kind) {
-    case 'request': return { text: `${d.channel === 'wechat' ? tr('WeChat: ', '微信：') : d.channel === 'wecom' ? tr('WeCom: ', '企业微信：') : ''}“${s(d.text)}”`, codes: '' }
+    case 'request': return { text: `${pick(CHANNEL[s(d.channel)], '')}“${s(d.text)}”`, codes: d.trace ? s(d.trace) : '' }
+    // WeChat's own AI (the Mini Program's skill) used one of its interfaces, or a Mini Program page read the same data;
+    // the trace id follows one call of the AI's
+    case 'skill_call': return { text: `${pick(CHANNEL[s(d.channel)], '')}${pick(SKILL_WORDS[s(d.interface)], s(d.interface))}`, codes: [s(d.interface), d.trace ? s(d.trace) : ''].filter(Boolean).join(' · ') }
     case 'plan_proposed': {
       const actions = ((d.plan as { steps?: { action: string }[] } | undefined)?.steps ?? []).map((x) => x.action)
       const errors = list(d.errors)

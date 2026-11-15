@@ -13,3 +13,4 @@
 .delete { font-size: 24rpx; color: var(--red); padding: 4rpx 0 4rpx 16rpx; }
 .danger { color: var(--red); }
 .note { line-height: 1.6; text-align: center; }
+.now { margin-left: 12rpx; font-size: 22rpx; font-weight: 600; color: var(--green); background: var(--card); padding: 2rpx 12rpx; border-radius: 999rpx; }

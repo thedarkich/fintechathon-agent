@@ -6,6 +6,13 @@ const chats = require('../../utils/chats')
 Page({
   data: { code: '', busy: false, error: '', base: '', t: {} },
 
+  fromAi: false,
+
+  onLoad(query) {
+    // opened from WeChat's AI (linkBank's card): once linked, the customer goes back to that conversation
+    this.fromAi = !!(query && query.from === 'ai')
+  },
+
   onShow() {
     const app = getApp()
     const en = app.globalData.lang === 'en'
@@ -45,6 +52,14 @@ Page({
         wx.removeStorageSync('aiConversation')
       } catch (e) { /* storage unavailable: linked for this visit only */ }
       chats.clear() // a new link may be another account: its chats start empty
+      if (this.fromAi) {
+        wx.showModal({
+          title: api.t(`已绑定：${res.name}`, `Linked: ${res.name}`),
+          content: api.t('回到微信 AI 的对话里，再说一次刚才要办的事就可以了。', 'Go back to the WeChat AI chat and ask again.'),
+          showCancel: false
+        })
+        return
+      }
       wx.showToast({ title: api.t(`已绑定：${res.name}`, `Linked: ${res.name}`), icon: 'success' })
       setTimeout(() => wx.navigateBack({ fail: () => wx.reLaunch({ url: '/pages/chat/chat' }) }), 800)
     }).catch((err) => {

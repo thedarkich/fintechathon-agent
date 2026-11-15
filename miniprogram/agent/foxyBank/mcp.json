@@ -3,21 +3,29 @@
     {
       "name": "getAccountSummary",
       "description": "查询用户在中联银行的账户余额：每个账户的余额（账号只给后四位）、存款合计，以及本月支出和收入合计。用户问「还有多少钱」「余额」「卡里有多少」时调用。不用于查交易明细或某一类支出，那些用 getSpendingReport 或 askFoxy。",
+      "_meta": {
+        "ui": { "pagePath": "/pages/accounts/accounts" }
+      },
       "inputSchema": { "type": "object", "properties": {} },
       "outputSchema": {
         "type": "object",
         "properties": {
+          "title": { "type": "string" },
           "asOf": { "type": "string" },
           "cashYuan": { "type": "number" },
           "accounts": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "tail": { "type": "string" }, "balanceYuan": { "type": "number" } } } },
           "monthSpendYuan": { "type": "number" },
-          "monthIncomeYuan": { "type": "number" }
+          "monthIncomeYuan": { "type": "number" },
+          "detailPath": { "type": "string", "format": "page-link", "x-link-text-field": "title" }
         }
       }
     },
     {
       "name": "getSpendingReport",
       "description": "查询用户一个月或一年的支出：总额、按类别（餐饮、购物、住房等）从高到低，并与上一期对比。用户问「这个月钱花在哪了」「上个月花了多少」「今年吃饭花了多少」时调用。不用于查某一笔交易或可疑扣款，那些用 askFoxy。",
+      "_meta": {
+        "ui": { "pagePath": "/pages/spending/spending" }
+      },
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -28,6 +36,8 @@
           },
           "offset": {
             "type": "integer",
+            "minimum": -24,
+            "maximum": 0,
             "description": "相对本期的偏移：0 为本期，-1 为上一期（上个月或去年），-2 为再往前一期，最小 -24。用户没说是哪一期时填 0。"
           }
         }
@@ -35,19 +45,24 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "title": { "type": "string" },
           "start": { "type": "string" },
           "end": { "type": "string" },
           "complete": { "type": "boolean" },
           "spendYuan": { "type": "number" },
           "incomeYuan": { "type": "number" },
           "previousSpendYuan": { "type": "number" },
-          "categories": { "type": "array", "items": { "type": "object", "properties": { "category": { "type": "string" }, "spendYuan": { "type": "number" }, "previousYuan": { "type": "number" } } } }
+          "categories": { "type": "array", "items": { "type": "object", "properties": { "category": { "type": "string" }, "spendYuan": { "type": "number" }, "previousYuan": { "type": "number" } } } },
+          "detailPath": { "type": "string", "format": "page-link", "x-link-text-field": "title" }
         }
       }
     },
     {
       "name": "listPayees",
       "description": "列出用户在中联银行保存的收款人，返回每位收款人的 payeeId、姓名、备注（如「妈妈」「房东」）、开户行和账号后四位。用户要转账、但上下文里还没有对应 payeeId 时先调用；也用于回答「我存了哪些收款人」。",
+      "_meta": {
+        "ui": { "pagePath": "/pages/payees/payees" }
+      },
       "inputSchema": { "type": "object", "properties": {} },
       "outputSchema": {
         "type": "object",
@@ -67,14 +82,19 @@
         "properties": {
           "payeeId": {
             "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
             "description": "收款人唯一标识，取自 listPayees 返回的 payeeId 原值。不要从用户的称呼（如「我妈」）推断，也不要使用示例值；上下文没有可用的 payeeId 时，先调用 listPayees。"
           },
           "amountYuan": {
             "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000000,
             "description": "转账金额，单位元，取用户明确说出的数额，例如用户说「转两百」填 200，说「1500.5 元」填 1500.5。不要四舍五入、不要换算外币；用户没说金额时不要调用本接口，先问用户。"
           },
           "memo": {
             "type": "string",
+            "maxLength": 40,
             "description": "转账附言，最多 40 个字，只在用户主动说了用途或附言时填写，例如「房租」「生日快乐」。用户没提时不填。"
           }
         },
@@ -90,7 +110,8 @@
           "accountTail": { "type": "string" },
           "amountYuan": { "type": "number" },
           "needs": { "type": "string" },
-          "confirmed": { "type": "boolean" }
+          "confirmed": { "type": "boolean" },
+          "confirmPath": { "type": "string", "format": "page-link", "x-link-text-field": "summary" }
         }
       }
     },
@@ -98,7 +119,7 @@
       "name": "askFoxy",
       "description": "把用户关于自己钱和银行业务的其他问题交给中联银行的助手小狐，例如交易明细、可疑扣款、会员订阅、转账多久到账、转错了怎么办、银行卡挂失、理财。查余额用 getAccountSummary，看支出用 getSpendingReport，给已保存收款人转账用 prepareTransfer；与银行无关的问题不要调用。",
       "_meta": {
-        "ui": { "pagePath": "/pages/confirm/confirm" },
+        "ui": { "pagePath": "/pages/chat/chat" },
         "context": {
           "query": { "desc": "本轮用户原话，原样交给小狐，由银行一侧筛查风险、按规则规划并回答" }
         }
@@ -110,6 +131,20 @@
           "answer": { "type": "string" },
           "needsConfirmation": { "type": "boolean" },
           "confirmation": { "type": "object", "properties": { "planId": { "type": "string" }, "tier": { "type": "string" }, "needs": { "type": "string" } } }
+        }
+      }
+    },
+    {
+      "name": "linkBank",
+      "description": "打开把这个微信绑定到中联银行账户的页面卡片：用户在页面里输入银行 App「微信助手」页给出的 6 位绑定码。用户说「绑定银行卡」「关联中联银行」时调用；其他接口返回未绑定时，框架会自动调用本接口。已绑定时返回已绑定，不用再绑。",
+      "_meta": {
+        "ui": { "pagePath": "/pages/link/link" }
+      },
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "linked": { "type": "boolean" }
         }
       }
     }

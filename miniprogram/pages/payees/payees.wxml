@@ -1,0 +1,26 @@
+<view class="wrap">
+  <block wx:if="{{payees}}">
+    <view class="muted">{{t.lead}}</view>
+    <view class="card">
+      <view wx:if="{{!payees.length}}" class="muted">{{t.none}}</view>
+      <view wx:for="{{payees}}" wx:key="key" class="row" data-key="{{item.key}}" bindtap="onPick"
+        aria-role="button" aria-label="{{t.send}} {{item.name}} {{item.note}} {{item.bank}} ····{{item.tail}}">
+        <view>
+          <view>{{item.name}}<text wx:if="{{item.note}}" class="muted small">（{{item.note}}）</text></view>
+          <view class="muted small">{{item.bank}} ····{{item.tail}}</view>
+        </view>
+        <text class="send">{{t.send}} ›</text>
+      </view>
+    </view>
+  </block>
+
+  <view wx:elif="{{state === 'unlinked'}}" class="card empty">
+    <view>{{t.unlinked}}</view>
+    <button class="btn btn-ink" bindtap="goLink">{{t.link}}</button>
+  </view>
+  <view wx:elif="{{state === 'error'}}" class="card empty">
+    <view class="error">{{error}}</view>
+    <button class="btn btn-line" bindtap="refresh">{{t.retry}}</button>
+  </view>
+  <view wx:else class="muted center">{{t.loading}}</view>
+</view>

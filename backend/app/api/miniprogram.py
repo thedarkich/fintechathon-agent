@@ -11,6 +11,7 @@ wx.login and asks WeChat (jscode2session) whose phone it is, so the link is to t
 them, as in WeChat DevTools with a test AppID, the one-time code alone links it.
 """
 
+import re
 import secrets
 import time
 from typing import Literal
@@ -35,6 +36,7 @@ from app.models import (
     ChannelLink,
     Conversation,
     Payee,
+    Plan,
     UserAccount,
     now_iso,
 )
@@ -213,6 +215,9 @@ async def message(request: Request, body: MessageIn):
         throttle(request, [("mp-message", row.id, 60, 20)])
         user = session.get(UserAccount, row.user_id)
         conversation = chat(session, user, body)
+        if trace := skill_trace(request):  # sent by the skill's askFoxy: WeChat's AI passing the customer's words on
+            audit.append(session, user.id, "skill_call", {"interface": "askFoxy", "trace": trace, "channel": SKILL,
+                                                          "conversation": conversation.id})
         _, messages, _ = await service.handle(session, user, runtime.planner, body.text, conversation_id=conversation.id,
                                               lang=body.lang, channel=CHANNEL)
         lang = next((m.lang for m in reversed(messages) if m.role != "user"), body.lang)
@@ -271,13 +276,26 @@ def yuan(fen: int) -> float:
     return round(fen / 100, 2)
 
 
+TRACE = re.compile(r"^[A-Za-z0-9._-]{6,64}$")
+
+
+def skill_trace(request: Request) -> str | None:
+    """The id the skill's middleware gives each call (X-Skill-Trace), so one call can be followed from WeChat's AI
+    through this bank's audit log to the plan it made. Anything that isn't a plain short id is dropped."""
+    value = request.headers.get("x-skill-trace", "")
+    return value if TRACE.match(value) else None
+
+
 def skill_call(request: Request, session: Session, interface: str, lang: str) -> UserAccount:
     """Who is asking (the link's customer), within the skill's own rate limit; every call is audited. Under a safety
     lock the skill stops, as the chat channels do: another AI acting for the customer is exactly what a lock pauses."""
     row = channel_link(request, session)
     throttle(request, [("mp-skill", row.id, 60, 30)])
     user = session.get(UserAccount, row.user_id)
-    audit.append(session, user.id, "request", {"text": f"[skill:{interface}]", "lang": lang, "channel": SKILL})
+    # the Mini Program's own pages (the ones WeChat's cards open) read the same data; the log says which one asked
+    by = CHANNEL if request.headers.get("x-mp-page") == "1" else SKILL
+    audit.append(session, user.id, "skill_call", {"interface": interface, "lang": lang, "channel": by,
+                                                  **({"trace": t} if (t := skill_trace(request)) else {})})
     if any(lock.scope in ("red", "agent") for lock in locks.active(session, user.id)):
         session.commit()
         raise problem(423, "The safety lock is on: the assistant is paused until the customer lifts it in the bank app.",
@@ -349,7 +367,8 @@ async def skill_transfer(request: Request, body: SkillTransferIn):
         # the id, not the name: two payees can share a name, and the plan must hold the one the AI looked up
         args = {"payee": payee.id, "amount_yuan": body.amount_yuan, **({"memo": body.memo} if body.memo else {})}
         try:
-            plan = service.screen_plan(session, user, "transfer", args, lang=body.lang, channel=SKILL)
+            plan = service.screen_plan(session, user, "transfer", args, lang=body.lang, channel=SKILL,
+                                       trace=skill_trace(request))
         except service.ScreenError as exc:
             raise problem(422, "Those details can't be used.", "这些信息无法使用。", exc.errors[0].split(":")[0]) from None
         view = plan_view(plan, Ctx(session=session, user=user, now=clock.now(session, user.id), lang=body.lang, plan=plan))
@@ -363,3 +382,46 @@ async def skill_transfer(request: Request, body: SkillTransferIn):
                 "needs": (("交易密码 + 短信验证码" if zh else "your PIN and an SMS code") if plan.tier == "red"
                           else ("在 App 里点确认" if zh else "a tap to confirm in the app")) if waiting else None,
                 "error": step["error"], "confirm_url": f"{base}/#/confirm/{plan.id}" if waiting else None}
+
+
+STATUS_WORDS = {
+    "done": ("已在 App 里确认，已经办好。", "Confirmed in the app and done."),
+    "running": ("已在 App 里确认，正在办理。", "Confirmed in the app; on its way."),
+    "scheduled": ("已在 App 里确认，会按约定时间办理。", "Confirmed in the app; it runs at the time set."),
+    "cancelled": ("这项请求已取消，钱没有转出。", "This was cancelled. No money moved."),
+    "failed": ("这项请求没有办成，钱没有转出。", "This didn't go through. No money moved."),
+    "rolled_back": ("这项请求已撤回，钱已退回。", "This was reversed and the money returned."),
+}
+
+
+@channel_side.get("/plan/{plan_id}")
+async def plan_status(request: Request, plan_id: str, lang: Literal["zh", "en"] = "zh"):
+    """A plan the Mini Program was handed (by WeChat's AI or a card in its own chat), read again by its id: the confirm
+    page reopens after WeChat ends the AI's session or the phone restarts the app, and says whether the yes was already
+    given in the bank app. The customer's own plans only, masked like every other reply; it can't change anything."""
+    runtime = request.app.state.runtime
+    if len(plan_id) > 64:
+        raise problem(404, "Nothing waiting with that id.", "没有找到这项请求。", "PLAN_NOT_FOUND")
+    with Session(runtime.engine) as session:
+        row = channel_link(request, session)
+        throttle(request, [("mp-plan", row.id, 60, 30)])
+        plan = session.get(Plan, plan_id)
+        if plan is None or plan.user_id != row.user_id:
+            raise problem(404, "Nothing waiting with that id.", "没有找到这项请求。", "PLAN_NOT_FOUND")
+        user = session.get(UserAccount, row.user_id)
+        view = plan_view(plan, Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang, plan=plan))
+        zh = lang == "zh"
+        waiting = plan.status == "awaiting_approval"
+        base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
+        words = STATUS_WORDS.get(plan.status)
+        if waiting:
+            text = "需要你在中联银行 App 里确认：" if zh else "This needs your OK in the Central Union Bank app:"
+        elif words:
+            text = words[0] if zh else words[1]
+        else:
+            text = "这项请求还没有准备好。" if zh else "This isn't ready yet."
+        return {"kind": "confirm", "plan_id": plan.id, "status": plan.status, "waiting": waiting, "tier": plan.tier,
+                "lines": [wechat.mask(s["text"]) for s in view["steps"] if not s["removed"]], "text": text,
+                "needs": (("交易密码 + 短信验证码" if zh else "your PIN and an SMS code") if plan.tier == "red"
+                          else ("点一下确认" if zh else "one tap to confirm")) if waiting else None,
+                "url": f"{base}/#/confirm/{plan.id}" if waiting else None}

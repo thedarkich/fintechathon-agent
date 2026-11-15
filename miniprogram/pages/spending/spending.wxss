@@ -1,0 +1,13 @@
+@import "../../utils/cards.wxss";
+
+.toggle { display: flex; background: var(--card); border-radius: 999rpx; overflow: hidden; box-shadow: var(--shadow); }
+.opt { flex: 1; text-align: center; padding: 18rpx 0; color: var(--ink-2); }
+.opt.on { background: var(--green); color: #ffffff; font-weight: 600; }
+.steps { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12rpx; }
+.step-btn { color: var(--green); font-size: 26rpx; padding: 8rpx 4rpx; }
+.step-btn.off { color: var(--ink-3); }
+.row.last { border-bottom: none; }
+.cat { padding: 18rpx 0; border-bottom: 1rpx solid var(--rule); }
+.cat-head { display: flex; justify-content: space-between; gap: 16rpx; }
+.bar { height: 14rpx; background: var(--paper); border-radius: 999rpx; margin: 10rpx 0 6rpx; overflow: hidden; }
+.fill { height: 100%; background: var(--green); border-radius: 999rpx; }

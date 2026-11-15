@@ -1,13 +1,13 @@
 <view class="page">
   <view class="nav" style="padding-top: {{nav.top}}px">
     <view class="nav-row" style="height: {{nav.height}}px; padding-right: {{nav.reserve}}px">
-      <image class="nav-fox" src="/images/foxy-small.png" mode="aspectFit"></image>
+      <image class="nav-fox" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
       <view class="nav-title">{{t.title}}</view>
       <view class="nav-btn {{items.length ? '' : 'dim'}}" bindtap="newChat" aria-role="button" aria-label="{{t.newChat}}">
-        <image class="nav-icon" src="/images/new-chat.svg" mode="aspectFit"></image>
+        <image class="nav-icon" src="/images/new-chat.svg" mode="aspectFit" aria-hidden="true"></image>
       </view>
-      <view class="nav-btn" bindtap="goHistory" aria-role="button">
-        <image class="nav-icon" src="/images/history.svg" mode="aspectFit"></image><text>{{t.history}}</text>
+      <view class="nav-btn" bindtap="goHistory" aria-role="button" aria-label="{{t.history}}">
+        <image class="nav-icon" src="/images/history.svg" mode="aspectFit" aria-hidden="true"></image><text>{{t.history}}</text>
       </view>
     </view>
   </view>
@@ -19,7 +19,7 @@
 
   <scroll-view scroll-y class="log" scroll-into-view="{{bottom}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
     <view wx:if="{{!items.length}}" class="welcome">
-      <image class="hero-fox" src="/images/foxy.png" mode="aspectFit"></image>
+      <image class="hero-fox" src="/images/foxy.png" mode="aspectFit" aria-hidden="true"></image>
       <view class="hello">{{t.helloTitle}}</view>
       <view class="hello-sub">{{t.helloSub}}</view>
       <view class="try">{{t.tryAsk}}</view>
@@ -36,7 +36,7 @@
       <view wx:elif="{{item.from === 'note'}}" class="note"><text>{{item.text}}</text></view>
 
       <view wx:elif="{{item.kind === 'confirm'}}" class="row bot">
-        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit"></image>
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
         <view class="card confirm {{item.tier === 'red' ? 'red' : 'amber'}}">
           <view class="confirm-head">
             <text class="confirm-title">{{item.text}}</text>
@@ -54,12 +54,12 @@
       </view>
 
       <view wx:else class="row bot">
-        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit"></image>
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
         <view class="bubble theirs"><text user-select>{{item.text}}</text></view>
       </view>
     </block>
     <view wx:if="{{busy}}" class="row bot">
-      <image class="avatar" src="/images/foxy-small.png" mode="aspectFit"></image>
+      <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
       <view class="bubble theirs typing" aria-label="{{t.thinking}}"><view class="tdot"></view><view class="tdot"></view><view class="tdot"></view></view>
     </view>
     <view id="end" class="end"></view>
@@ -72,16 +72,16 @@
   <view class="bar">
     <view class="composer">
       <view class="icon-btn" bindtap="goSettings" aria-role="button" aria-label="{{t.settings}}">
-        <image class="icon" src="/images/settings.svg" mode="aspectFit"></image>
+        <image class="icon" src="/images/settings.svg" mode="aspectFit" aria-hidden="true"></image>
       </view>
       <input class="input" value="{{text}}" placeholder="{{t.placeholder}}" placeholder-class="ph" confirm-type="send"
         maxlength="500" bindinput="onInput" bindconfirm="onSend" disabled="{{busy}}" />
       <view wx:if="{{canSpeak && !text}}" class="mic {{listening ? 'on' : ''}}" aria-role="button" aria-label="{{t.holdToTalk}}"
         bindtouchstart="onTalkStart" bindtouchend="onTalkEnd" bindtouchcancel="onTalkEnd">
-        <image class="icon" src="/images/mic.svg" mode="aspectFit"></image>
+        <image class="icon" src="/images/mic.svg" mode="aspectFit" aria-hidden="true"></image>
       </view>
       <view wx:else class="send {{busy || !text ? 'off' : ''}}" bindtap="onSend" aria-role="button" aria-label="{{t.send}}">
-        <image class="send-icon" src="/images/send.svg" mode="aspectFit"></image>
+        <image class="send-icon" src="/images/send.svg" mode="aspectFit" aria-hidden="true"></image>
       </view>
     </view>
   </view>

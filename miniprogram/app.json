@@ -4,6 +4,9 @@
     "pages/history/history",
     "pages/link/link",
     "pages/confirm/confirm",
+    "pages/payees/payees",
+    "pages/spending/spending",
+    "pages/accounts/accounts",
     "pages/settings/settings",
     "pages/web/web"
   ],
@@ -26,10 +29,11 @@
     "skills": [
       {
         "name": "foxyBank",
-        "description": "中联银行小狐：查余额、看支出、准备给已保存收款人的转账（需回到银行 App 确认），以及其他与本人账户有关的银行问题",
+        "description": "中联银行小狐：查余额、看支出、准备给已保存收款人的转账（需回到银行 App 确认）、绑定银行账户，以及其他与本人账户有关的银行问题",
         "path": "/agent/foxyBank"
       }
-    ]
+    ],
+    "pageMetadata": "agent/page-meta.json"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

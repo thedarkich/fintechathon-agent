@@ -192,3 +192,51 @@ def test_the_skill_plans_for_the_payee_it_named_even_when_two_share_a_name(bank)
     assert planned["status"] == "awaiting_approval" and planned["account_tail"] == "9876"
     with Session(bank.runtime.engine) as session:
         assert session.get(Plan, planned["plan_id"]).steps[0]["resolved"]["payee_id"] == twin_id
+
+
+def test_the_confirm_page_reads_its_plan_again_by_id_and_sees_the_yes(bank):
+    """WeChat ends the AI's session after a while; the confirm page then has only the plan's id. It reads the plan
+    again (masked, this customer's only) and, once the customer confirmed in the bank app, says so instead."""
+    token = linked(bank)
+    payee = skill(bank, "/payees", token).json()["payees"][0]
+    planned = skill(bank, "/transfer", token, {"payee_id": payee["payee_id"], "amount_yuan": 120}).json()
+    plan_path = "/api/channels/miniprogram/plan/" + planned["plan_id"]
+    auth = {"Authorization": f"Bearer {token}"}
+    again = phone(bank).get(plan_path, headers=auth).json()
+    assert again["waiting"] is True and again["kind"] == "confirm" and again["url"].endswith(planned["plan_id"])
+    assert again["lines"] and "120" in again["lines"][0] and again["needs"]
+    assert phone(bank).get(plan_path).status_code == 401
+    other = Bank(TestClient(bank.client.app), bank.runtime)
+    other.client.post("/api/demo/start", json={"lang": "zh"}, headers=ORIGIN)
+    theirs = other.chat("给妈妈转200")["plan"]["id"]
+    assert phone(bank).get("/api/channels/miniprogram/plan/" + theirs, headers=auth).status_code == 404
+    view = bank.get(f"/api/plans/{planned['plan_id']}").json()
+    plan = view.get("plan", view)
+    assert bank.approve(plan).status_code == 200
+    after = phone(bank).get(plan_path, headers=auth).json()
+    assert after["waiting"] is False and after["url"] is None and after["status"] in ("done", "running", "scheduled")
+
+
+def test_each_skill_call_carries_its_trace_into_the_audit_log(bank):
+    """One id per call, set by the skill's middleware, followed from WeChat's AI into the bank's audit log and onto the
+    plan it made. Anything that isn't a plain short id is dropped rather than stored."""
+    from sqlmodel import Session, select
+
+    from app.models import AuditEntry
+    token = linked(bank)
+    client = phone(bank)
+    traced = {"Authorization": f"Bearer {token}", "X-Skill-Trace": "wxai-1731571200-k3j9"}
+    assert client.get("/api/channels/miniprogram/skill/accounts", headers=traced).status_code == 200
+    payee = client.get("/api/channels/miniprogram/skill/payees", headers=traced).json()["payees"][0]
+    planned = client.post("/api/channels/miniprogram/skill/transfer", headers=traced,
+                          json={"payee_id": payee["payee_id"], "amount_yuan": 50}).json()
+    client.get("/api/channels/miniprogram/skill/accounts",
+               headers={"Authorization": f"Bearer {token}", "X-Skill-Trace": "<script>alert(1)</script>"})
+    with Session(bank.runtime.engine) as session:
+        rows = list(session.exec(select(AuditEntry).order_by(AuditEntry.seq)))
+    calls = [e.data for e in rows if e.kind == "skill_call"]
+    assert [c["interface"] for c in calls] == ["getAccountSummary", "listPayees", "prepareTransfer", "getAccountSummary"]
+    assert all(c.get("trace") == "wxai-1731571200-k3j9" for c in calls[:3]) and "trace" not in calls[3]
+    request = next(e for e in rows if e.kind == "request" and e.data.get("channel") == "wechat_ai")
+    assert request.data["trace"] == "wxai-1731571200-k3j9"
+    assert any(e.plan_id == planned["plan_id"] for e in rows if e.seq > request.seq)

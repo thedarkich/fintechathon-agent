@@ -1,0 +1,15 @@
+/* Shared by the pages WeChat's AI cards open (accounts, spending, payees): one column of cards, rows of label and
+   amount. States are always written out in words; colour only repeats what the words say. */
+.wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
+.label { font-weight: 600; margin-bottom: 8rpx; }
+.small { font-size: 24rpx; }
+.center { text-align: center; padding: 48rpx 0; }
+.hero { display: flex; flex-direction: column; gap: 6rpx; }
+.big { font-size: 60rpx; font-weight: 700; letter-spacing: -1rpx; color: var(--ink); }
+.row {
+  display: flex; justify-content: space-between; align-items: center; gap: 16rpx;
+  padding: 20rpx 0; border-bottom: 1rpx solid var(--rule);
+}
+.amount { font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.note { margin-top: 16rpx; }
+.empty { display: flex; flex-direction: column; gap: 24rpx; }

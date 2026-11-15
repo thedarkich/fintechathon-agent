@@ -1,0 +1,40 @@
+<view class="wrap">
+  <block wx:if="{{data}}">
+    <view class="card hero" aria-role="region" aria-label="{{t.total}} {{data.cash}}">
+      <view class="muted">{{t.total}}</view>
+      <view class="big">{{data.cash}}</view>
+      <view class="muted small">{{t.asOf}}{{data.asOf}}</view>
+    </view>
+
+    <view class="card">
+      <view class="label">{{t.accounts}}</view>
+      <view wx:for="{{data.accounts}}" wx:key="key" class="row" aria-label="{{item.name}} ····{{item.tail}} {{item.balance}}">
+        <view>
+          <view>{{item.name}}</view>
+          <view class="muted small">····{{item.tail}}</view>
+        </view>
+        <view class="amount">{{item.balance}}</view>
+      </view>
+      <view class="muted small note">{{t.tails}}</view>
+    </view>
+
+    <view class="card">
+      <view class="label">{{t.month}}</view>
+      <view class="row"><text>{{t.spend}}</text><text class="amount">{{data.spend}}</text></view>
+      <view class="row"><text>{{t.income}}</text><text class="amount">{{data.income}}</text></view>
+    </view>
+
+    <button class="btn btn-ink" bindtap="goSpending">{{t.spending}}</button>
+    <button class="btn btn-line" bindtap="goChat">{{t.ask}}</button>
+  </block>
+
+  <view wx:elif="{{state === 'unlinked'}}" class="card empty">
+    <view>{{t.unlinked}}</view>
+    <button class="btn btn-ink" bindtap="goLink">{{t.link}}</button>
+  </view>
+  <view wx:elif="{{state === 'error'}}" class="card empty">
+    <view class="error">{{error}}</view>
+    <button class="btn btn-line" bindtap="refresh">{{t.retry}}</button>
+  </view>
+  <view wx:else class="muted center">{{t.loading}}</view>
+</view>
