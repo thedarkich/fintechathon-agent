@@ -522,15 +522,38 @@ DevTools driven through its own `wechatide` CLI):
     rate limits and an OpenAI-compatible endpoint. Waiting for its key.
 - Now 910 tests: 899 in the backend and 11 in a browser; the live decks, README and PITCH say 910.
 
+15 November, later: the planner moved to Alibaba Cloud 百炼 (Hong Kong).
+
+- **Account.** The team's China-site account (Alipay sign-in, the same one as the server), 百炼 region 中国香港, its
+  workspace endpoint `ws-…cn-hongkong.maas.aliyuncs.com/compatible-mode/v1`. AI_MODEL `qwen3.8-max`, AI_FAST_MODEL
+  `qwen3.8-flash`.
+- **Price.** ¥12/¥36 (Max) and ¥0.8/¥2.7 (Flash) per million tokens in/out. One plan is about 5,600 tokens in, so
+  roughly ¥0.07 on Max and ¥0.005 on Flash. Hong Kong has no free quota (Beijing does), so it runs on the account's
+  balance.
+- **Why Hong Kong.** From the server, time to first byte is 0.09 s, against 0.6 s for TokenRouter and 0.7–2.1 s for
+  Beijing (the server's 国际型 route to the mainland is poor).
+- **Measured from the server, same requests and prompt.** Max planned in a median 1.50 s against 2.86 s through
+  TokenRouter; Flash 1.69 s against 1.83 s.
+- **Live, as a visitor (door to door from a laptop behind a VPN).** All 7 demo flows pass: the balance 2.9 s (was 3.9),
+  the coffee analysis 6.1 s (was 9.2), all transactions 3.0 s (was 4.0). The birthday plan is about the same, 6–8 s,
+  because its answer is long.
+- **The key.** In the server's `runtime.env` (root-only) and the local `.env`. The old settings are kept in
+  `runtime.env.before-bailian` on the server and `.env.tokenrouter-backup` locally (600, git-ignored); to go back,
+  restore either and restart. The key was pasted in chat, so replace it in the console after the final.
+- **What now limits capacity is our own cap.** LLM_HOURLY_CALL_CAP is 60 model calls an hour on the public server.
+  Raising it for the final day is a cost decision: the worst case is about ¥0.07 a call.
+- **Billing gotcha.** With a ¥0 balance, a few test calls put the account into arrears (「账号已欠费」), and 百炼
+  answered 403 AccessDenied.Unpurchased until it was topped up.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
 afternoon. Freeze code on 25 November.
 
-1. **Model capacity for the final.** The TokenRouter key (topped up 11 November) allows about 5 calls a minute: fine
-   for one presenter, not for several judges at once (the rest fall back to the built-in planner, which still works).
-   A higher tier or a second provider is the team's call. The Hong Kong demo server has the AI on since 15 November
-   (see 5). `LLM_ENABLED` in the local `.env` is still off: turn it on there, or on the operator page, before a demo
+1. **Model capacity for the final.** The planner now runs on 百炼 Hong Kong (15 November). It has per-model limits far
+   above TokenRouter's 5 calls a minute, though they haven't been load-tested. The limit that remains is ours:
+   LLM_HOURLY_CALL_CAP (60 an hour on the server). Decide before the final whether to raise it, and keep the 百炼 balance
+   topped up. `LLM_ENABLED` in the local `.env` is still off: turn it on there, or on the operator page, before a demo
    from the laptop.
 2. **Rehearse the live demo with Qwen on** (the checks below), on the presenting laptop and from a phone on the same
    Wi-Fi, with the demo video as backup.
