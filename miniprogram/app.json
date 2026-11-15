@@ -37,5 +37,13 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "requiredPrivateInfos": [
+    "getLocation"
+  ],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用来查找你附近的餐厅和商店（只在你让小狐找地方时使用，不会保存）"
+    }
+  }
 }

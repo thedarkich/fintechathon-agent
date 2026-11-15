@@ -70,5 +70,7 @@ module.exports = {
   spending: (period, offset) => call('GET', '/skill/spending', { period, offset, lang: app().globalData.lang }),
   payees: () => call('GET', '/skill/payees', { lang: app().globalData.lang }),
   // a plan handed to the confirm page, read again by its id: still waiting, or already confirmed in the bank app
-  plan: (id) => call('GET', '/plan/' + encodeURIComponent(id), { lang: app().globalData.lang })
+  plan: (id) => call('GET', '/plan/' + encodeURIComponent(id), { lang: app().globalData.lang }),
+  // real places for the chat's places card: the location travels in the body, only for this search
+  places: (body) => call('POST', '/places/search', Object.assign({ lang: app().globalData.lang }, body))
 }

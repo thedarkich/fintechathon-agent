@@ -43,6 +43,29 @@ If DevTools says the AppID doesn't exist, or the simulator stays blank, check it
 - `ETIMEDOUT` on login and AppID checks: connections abroad were slower than DevTools waits for. Exclude 微信开发者工具.exe from the VPN (split tunnelling).
 - Then `ECONNRESET`, and `vendor ... not found` with a blank simulator: DNS still went through the VPN and returned Tencent's overseas servers for `servicewechat.com` and `res.servicewechat.com`, which reset connections from China. Pin both to mainland servers in the `hosts` file (look up current addresses with a mainland DNS such as 223.5.5.5), then reopen the project so it downloads the base library (基础库).
 
+### 找餐厅、订座（附近的地方）
+
+“附近有什么好吃的火锅”“望京附近的咖啡店”: the answer comes with a places card in the chat. The card searches the
+maps itself through the bank (`POST /api/channels/miniprogram/places/search`, the same search as the bank app's card:
+Amap, Tencent and OpenStreetMap, merged). It shows the first five places, each with its rating, price per person,
+distance, opening hours and address.
+
+- **Location.** WeChat asks once (「获取你的位置」, with the reason from `app.json`). The position goes to the bank
+  with that one search and on to the map services, and is not kept. No location, or a no: the card searches around
+  the place the customer named, or else the bank's default area (Futian, Shenzhen), and says so, with 「用我的位置找」
+  to try again.
+- **订座** fills in 「订第N家，」; the customer adds the day, time and how many and sends it. The bank books from that
+  list, asking for what's missing. The booking is a yellow card, confirmed in the bank app like everything else. In
+  this demo, restaurants aren't told.
+- **导航** opens WeChat's own map on the place (`wx.openLocation`, GCJ-02 coordinates from the bank).
+- WeChat's AI: restaurant requests go to `askFoxy`. Its card opens 小狐's chat with the places card, which searches
+  on the phone. The model is told not to invent places.
+
+Publishing needs the location API enabled for the AppID in the console (开发 → 开发管理 → 接口设置). Until then a
+phone may refuse `getLocation`, and the card falls back as above.
+
+Balance and spending answers link to the Mini Program's own pages (「查看明细 →」), not to the bank app.
+
 ### 语音输入（按住说话）
 
 Uses WeChat's speech plugin 微信同声传译 (`WechatSI`, provider `wx069ba97219f66d99`). It's off until the plugin is added, because asking for a plugin the app doesn't declare stalls its launch:
@@ -120,7 +143,7 @@ The bank's server must be reachable from phones in mainland China without a VPN.
 ## Files
 
 - `app.js`, `config.js`: the bank's address, the token and the language, kept in WeChat storage.
-- `utils/api.js`: the calls to `/api/channels/miniprogram` (messages, the reads the card pages show, a plan by its id); `utils/handoff.js`: takes what WeChat's AI handed to a page; `utils/format.js`: money and period names.
+- `utils/api.js`: the calls to `/api/channels/miniprogram` (messages, the reads the card pages show, a plan by its id, places); `utils/handoff.js`: takes what WeChat's AI handed to a page; `utils/format.js`: money and period names.
 - `utils/chats.js`: the chats kept on the phone (at most 20, 60 messages each), each with its bank conversation.
 - `pages/chat`: the chat with 小狐: its own title bar (新对话 and 历史 by WeChat's capsule), the welcome screen, replies, confirm cards, links, suggested questions, and hold-to-speak when the speech plugin is on.
 - `pages/history`: the chats on this phone, grouped by day; open, delete, delete all.

@@ -25,6 +25,7 @@ from app import clock
 from app.agent import audit, locks, service, verify
 from app.agent.core import Ctx
 from app.agent.verify import VerifyError
+from app.api import places
 from app.api.accounts import throttle
 from app.api.security import problem, require_user
 from app.api.views import plan_view
@@ -223,8 +224,19 @@ async def message(request: Request, body: MessageIn):
         lang = next((m.lang for m in reversed(messages) if m.role != "user"), body.lang)
         # links into the bank app are made absolute: the Mini Program opens or copies them
         base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
-        replies = [{**r, "url": base + r["url"]} if r.get("url") else r for r in wechat.replies(messages, lang)]
+        replies = [{**r, "url": base + r["url"]} if r.get("url") else r
+                   for r in wechat.replies(messages, lang, mini_program=True)]
         return {"replies": replies, "conversation": conversation.id}
+
+
+@channel_side.post("/places/search")
+async def places_search(request: Request, body: places.SearchIn):
+    """The places card in the Mini Program's chat: the same search as the app's card, for the linked customer, with
+    the location the phone shares (wx.getLocation, only with the customer's yes) or the place they named. What it
+    found is kept like the app's, so 「订第一家」 in the chat books from this list."""
+    with Session(request.app.state.runtime.engine) as session:
+        row = channel_link(request, session)
+    return await places.run_search(request, row.user_id, body)
 
 
 def chat(session: Session, user: UserAccount, body: MessageIn) -> Conversation:

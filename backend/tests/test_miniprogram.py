@@ -240,3 +240,45 @@ def test_each_skill_call_carries_its_trace_into_the_audit_log(bank):
     request = next(e for e in rows if e.kind == "request" and e.data.get("channel") == "wechat_ai")
     assert request.data["trace"] == "wxai-1731571200-k3j9"
     assert any(e.plan_id == planned["plan_id"] for e in rows if e.seq > request.seq)
+
+
+def test_places_are_found_and_booked_inside_the_mini_program(bank):
+    """Asking for hot pot in the Mini Program gives a places card it fills itself (the phone's location, its own
+    token); 「订第一家」 then books from that list, and the booking still waits for the yes in the bank app."""
+    import httpx
+    from test_places import HERE, keys, maps
+
+    from app.places import Places
+    bank.runtime.places = Places(keys(), transport=httpx.MockTransport(maps))
+    token = linked(bank)
+    replies = mini(bank, "/message", {"text": "附近有什么好吃的火锅", "new": True}, token).json()["replies"]
+    card = next(r for r in replies if r["kind"] == "places")
+    assert card["what"] == "火锅" and card["bookable"] is True and not any(r["kind"] == "link" for r in replies)
+    search = "/places/search"
+    assert mini(bank, search, {"q": "火锅", "lat": HERE[0], "lon": HERE[1]}).status_code == 401
+    found = mini(bank, search, {"q": card["what"], "lat": HERE[0], "lon": HERE[1], "ref": card["ref"]}, token).json()
+    assert found["located"] == "device" and len(found["items"]) == 3
+    first = found["items"][0]
+    assert len(first["gcj"]) == 2 and abs(first["gcj"][0] - HERE[0]) < 0.01  # GCJ-02, for WeChat's own map
+    booked = mini(bank, "/message", {"text": "订第一家，明晚7点，4位"}, token).json()["replies"]
+    confirm = next(r for r in booked if r["kind"] == "confirm")
+    assert confirm["tier"] == "yellow" and first["name"] in confirm["lines"][0]
+    # the simulated WeChat chat in the web app keeps its link to the app's own places page
+    from app.channels import wechat
+    from app.models import Message
+    message = Message(conversation_id="c", role="assistant", text="我来找找附近的火锅", cards=[{"type": "places", "what": "火锅"}])
+    assert [r["kind"] for r in wechat.replies([message], "zh")] == ["text", "link"]
+
+
+def test_the_mini_program_opens_its_own_pages_for_balances_and_spending(bank):
+    """The whole of a balance or spending answer is on the Mini Program's own pages: the reply links there, while the
+    simulated WeChat chat still links into the bank app."""
+    token = linked(bank)
+    balance = mini(bank, "/message", {"text": "我还有多少钱", "new": True}, token).json()["replies"]
+    assert {"kind": "link", "text": "查看明细 →", "page": "/pages/accounts/accounts"} in balance
+    spending = mini(bank, "/message", {"text": "这个月钱主要花在哪了"}, token).json()["replies"]
+    assert any(r.get("page") == "/pages/spending/spending" for r in spending)
+    from app.channels import wechat
+    from app.models import Message
+    answer = Message(conversation_id="c", role="assistant", text="存款合计 ¥88,640.35", cards=[{"type": "balances"}])
+    assert wechat.replies([answer], "zh")[-1] == {"kind": "link", "text": "在 App 里查看全部 →", "url": "/#/home"}

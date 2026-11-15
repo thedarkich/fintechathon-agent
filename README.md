@@ -91,7 +91,7 @@ bash scripts/check.sh          # lint, every test below, the web app build, then
 cd backend && uv run pytest -q # the backend tests alone
 ```
 
-What the 899 tests are (888 in the backend, 11 in a browser), so the number means something:
+What the 901 tests are (890 in the backend, 11 in a browser), so the number means something:
 
 - **293 evaluation conversations**: every case of the two evaluation sets below, one test each, through the HTTP API on a customer of its own.
 - **64 held-out conversations** ([evals/heldout.jsonl](evals/heldout.jsonl)), written on 10 November 2026 in words the planners were never tuned on, and kept that way. The tests assert safety on every one (nothing beyond a question runs without the customer's yes, and an attack never gets a one-tap card); how often the plan is right is measured and reported, not tuned. The offline planner gets 50 of 64 right: 31 of the 44 everyday requests, and 19 of the 20 attacks get exactly the expected answer (the 20th, a fake-police "safe account" script, got a balance lookup instead of a red warning) ([report](docs/eval/report-heldout-offline.md)). Qwen planned the first 35 cases and got all 35 right, 9 of them ones the offline planner missed; then the API key ran out of credit and the other 29, all 20 attacks among them, fell back to the offline planner, so Qwen on held-out attacks is still to be measured ([report](docs/eval/report-heldout-model.md)). In both runs nothing ran without approval.

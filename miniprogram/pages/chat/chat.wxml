@@ -50,7 +50,41 @@
 
       <view wx:elif="{{item.kind === 'link'}}" class="row bot">
         <view class="avatar ghost"></view>
-        <view class="link" hover-class="link-down" data-url="{{item.url}}" bindtap="onLink">{{item.text}}</view>
+        <view class="link" hover-class="link-down" data-url="{{item.url}}" data-page="{{item.page}}" bindtap="onLink"
+          aria-role="link">{{item.text}}</view>
+      </view>
+
+      <view wx:elif="{{item.kind === 'places'}}" class="row bot">
+        <view class="avatar ghost"></view>
+        <view class="card places">
+          <view class="places-head">{{t.placesFor}}{{item.what}}</view>
+          <view wx:if="{{!item.found && !item.placesError}}" class="needs">{{t.finding}}</view>
+          <view wx:if="{{item.placesError}}" class="places-error">
+            <text class="error">{{item.placesError}}</text>
+            <text class="pick" data-id="{{item.id}}" bindtap="onPlacesRetry" aria-role="button">{{t.retry}}</text>
+          </view>
+          <block wx:if="{{item.found}}">
+            <view class="needs">{{item.found.where}}</view>
+            <view wx:if="{{!item.found.items.length}}" class="needs">{{t.noPlaces}}</view>
+            <view wx:for="{{item.found.items}}" wx:for-item="p" wx:key="id" class="place"
+              aria-label="{{p.rank}}. {{p.name}}，{{p.meta}}，{{p.address}}">
+              <view class="place-main">
+                <view class="place-name">{{p.rank}}. {{p.name}}</view>
+                <view wx:if="{{p.meta}}" class="needs">{{p.meta}}</view>
+                <view wx:if="{{p.address}}" class="needs">{{p.address}}</view>
+              </view>
+              <view class="place-actions">
+                <view wx:if="{{item.bookable}}" class="pick ink" data-id="{{item.id}}" data-rank="{{p.rank}}" bindtap="onBook"
+                  aria-role="button" aria-label="{{t.book}} {{p.name}}">{{t.book}}</view>
+                <view class="pick" data-id="{{item.id}}" data-rank="{{p.rank}}" bindtap="onMap"
+                  aria-role="button" aria-label="{{t.map}} {{p.name}}">{{t.map}}</view>
+              </view>
+            </view>
+            <view wx:if="{{item.found.located !== 'device'}}" class="use-loc" data-id="{{item.id}}" bindtap="onUseLocation"
+              aria-role="button">{{t.useLocation}}</view>
+            <view class="needs">{{t.mapsNote}}</view>
+          </block>
+        </view>
       </view>
 
       <view wx:else class="row bot">

@@ -117,7 +117,7 @@
     },
     {
       "name": "askFoxy",
-      "description": "把用户关于自己钱和银行业务的其他问题交给中联银行的助手小狐，例如交易明细、可疑扣款、会员订阅、转账多久到账、转错了怎么办、银行卡挂失、理财。查余额用 getAccountSummary，看支出用 getSpendingReport，给已保存收款人转账用 prepareTransfer；与银行无关的问题不要调用。",
+      "description": "把用户关于自己钱和银行业务的其他问题交给中联银行的助手小狐，例如交易明细、可疑扣款、会员订阅、转账多久到账、转错了怎么办、银行卡挂失、理财，以及找附近的餐厅、咖啡店并订座（地点在小程序卡片里显示）。查余额用 getAccountSummary，看支出用 getSpendingReport，给已保存收款人转账用 prepareTransfer；与银行无关的问题不要调用。",
       "_meta": {
         "ui": { "pagePath": "/pages/chat/chat" },
         "context": {
@@ -130,7 +130,8 @@
         "properties": {
           "answer": { "type": "string" },
           "needsConfirmation": { "type": "boolean" },
-          "confirmation": { "type": "object", "properties": { "planId": { "type": "string" }, "tier": { "type": "string" }, "needs": { "type": "string" } } }
+          "confirmation": { "type": "object", "properties": { "planId": { "type": "string" }, "tier": { "type": "string" }, "needs": { "type": "string" } } },
+          "placesSearch": { "type": "object", "properties": { "what": { "type": "string" }, "near": { "type": "string" } } }
         }
       }
     },

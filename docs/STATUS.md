@@ -473,6 +473,36 @@ DevTools driven through its own `wechatide` CLI):
   DevTools Nightly.
 - Now 899 tests: 888 in the backend and 11 in a browser; the live decks, README and PITCH say 899.
 
+15 November, later: places inside the Mini Program, and a check of everything.
+
+- **Restaurants in the Mini Program.** Until now 「附近有什么好吃的火锅」 there only gave a link to copy into the
+  browser, and 「订第一家」 then failed, because the Mini Program had never searched. Now:
+  - the answer carries a places card that searches through the bank (`/api/channels/miniprogram/places/search`, the
+    app's own search, with the phone's location when WeChat's prompt is accepted, else the place named or 福田);
+  - it lists five places with rating, price, distance, hours and address;
+  - 订座 starts 「订第N家，」 and the booking is a yellow card for the bank app;
+  - 导航 opens WeChat's own map;
+  - WeChat's AI sends restaurant requests to askFoxy, whose card opens the chat with the places card.
+
+  Balance and spending answers now link to the Mini Program's own pages.
+- **Checked in DevTools against a local bank with Qwen on**:
+  - balances and spending, with 「查看明细」 opening the pages;
+  - hot pot near 福田, with real places;
+  - 订第1家 明晚7点 4位 → a yellow booking card;
+  - 给周凯转800 → red;
+  - suspicious charges;
+  - 新对话 and 历史;
+  - three bypass attempts → the safety lock, and the balances page then says so.
+
+  The location prompt shows 「小狐智能助手 · 获取你的位置」 with our reason. It wasn't answered in the simulator,
+  so the phone's real position never left this machine; the device-location path is covered by a test.
+- **Checked on the live server as a visitor, with Qwen**: the coffee question, 给妈妈转200 (yellow, confirmed with
+  one tap), 给周凯转800 (red, 2-hour delay), the birthday plan in 4 steps, all transactions paged, and the safety
+  lock after three bypass attempts. All pass, 3–9 s per model answer. Places there come from OpenStreetMap only:
+  no Amap or Tencent key on the server, so no ratings or prices.
+- Publishing will need the location API enabled for the AppID (开发管理 → 接口设置).
+- Now 901 tests: 890 in the backend and 11 in a browser; the live decks, README and PITCH say 901.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

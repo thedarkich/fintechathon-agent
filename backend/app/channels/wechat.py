@@ -8,6 +8,7 @@ the chat app's servers, so account and phone numbers are masked and long lists a
 import re
 from urllib.parse import urlencode
 
+from app.agent.actions.places import bookable
 from app.models import Message
 
 MAX_LINES = 12
@@ -17,6 +18,10 @@ PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "an
          "balances": "/home", "notifications": "/home", "cards": "/controls", "subscriptions": "/subscriptions",
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
          "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home"}
+# the Mini Program's own pages for the same answers (miniprogram/pages): opened there instead of a link to copy
+MINI_PROGRAM_PAGES = {"balances": "/pages/accounts/accounts", "safe_to_spend": "/pages/accounts/accounts",
+                      "spending": "/pages/spending/spending", "report": "/pages/spending/spending",
+                      "payees": "/pages/payees/payees"}
 
 
 def mask(text: str) -> str:
@@ -42,21 +47,26 @@ def t(lang: str, zh: str, en: str) -> str:
     return zh if lang == "zh" else en
 
 
-def replies(messages: list[Message], lang: str) -> list[dict]:
-    """What the chat shows for the assistant's messages of one turn."""
+def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -> list[dict]:
+    """What the chat shows for the assistant's messages of one turn. The Mini Program (mini_program) finds places itself
+    and has pages of its own for balances, spending and payees; the other chats link into the bank app."""
     out: list[dict] = []
     for m in messages:
         if m.role == "user":
             continue
         text, cut = shorten(for_chat(mask(m.text)), lang) if m.text else ("", False)
         page = None
+        own_page = None
         confirm = None
         places = None
+        places_card = None
         for card in m.cards or []:
             if card.get("type") == "approval":
                 confirm = card
             elif card.get("type") == "places":
-                # the places are found by the app's own page, with the location the phone shares there
+                # the places are found by the app's own page, with the location the phone shares there (or, in the
+                # Mini Program, by the card itself)
+                places_card = card if mini_program else None
                 places = "/places?" + urlencode({k: v for k, v in (("q", card.get("what")), ("near", card.get("near")),
                                                                    ("party", card.get("party")), ("date", card.get("date")),
                                                                    ("time", card.get("time"))) if v})
@@ -68,6 +78,7 @@ def replies(messages: list[Message], lang: str) -> list[dict]:
                     f"\n{i + 1}. {mask(label)}" for i, label in enumerate(labels))
             elif card.get("type") in PAGES:
                 page = PAGES[card["type"]]
+                own_page = MINI_PROGRAM_PAGES.get(card["type"]) if mini_program else None
         if confirm is not None:
             # the card's own text ('请核对：') is for the app; the chat says where the yes happens
             out.append({"kind": "confirm", "plan_id": confirm["plan_id"], "tier": confirm["tier"],
@@ -79,9 +90,15 @@ def replies(messages: list[Message], lang: str) -> list[dict]:
             continue
         if text:
             out.append({"kind": "text", "text": text})
-        if places:
+        if places and places_card is not None:
+            # the Mini Program runs the search itself (its own location, its own token) and shows the places inline
+            out.append({"kind": "places", "bookable": bookable(places_card.get("what") or ""),
+                        **{k: places_card.get(k) for k in ("what", "near", "party", "date", "time", "ref")}})
+        elif places:
             out.append({"kind": "link", "text": t(lang, "在 App 里看附近的地方、订座 →", "See the places and book in the app →"),
                         "url": f"/#{places}"})
-        if page and (cut or m.cards):
+        if own_page:
+            out.append({"kind": "link", "text": t(lang, "查看明细 →", "See the details →"), "page": own_page})
+        elif page and (cut or m.cards):
             out.append({"kind": "link", "text": t(lang, "在 App 里查看全部 →", "See it all in the app →"), "url": f"/#{page}"})
     return out

@@ -119,6 +119,10 @@ function bankAnswer(method, route, data) {
       summary: '向 王秀英（妈妈）转账 ¥200.00', amount_yuan: data.amount_yuan, payee: '王秀英', account_tail: '1234',
       needs: '在 App 里点确认', error: null, confirm_url: `https://bank.example/#/confirm/${PLAN}` }]
   }
+  if (route === '/message' && /火锅/.test(data.text)) {
+    return [200, { conversation: 'conv-ai-1', replies: [{ kind: 'text', text: '我来找找附近的火锅：都是地图上真实的地方。' },
+      { kind: 'places', what: '火锅', near: null, party: null, date: null, time: null, ref: PLAN, bookable: true }] }]
+  }
   if (route === '/message') {
     const confirm = /转/.test(data.text)
     return [200, { conversation: 'conv-ai-1', replies: [{ kind: 'text', text: confirm ? '已安排，请确认。' : '账单日是每月 5 日。' }]
@@ -245,6 +249,30 @@ const queryOf = (q) => Object.fromEntries(new URLSearchParams(q || ''))
   const c = await run('askFoxy', {}, { query: '给妈妈转200' })
   const cHand = c.handoff()
   check(cHand.path === '/pages/confirm/confirm' && cHand.payload.item.plan_id === PLAN && /不要说已经办好/.test(said(c)), 'askFoxy: something to confirm → card opens the confirm page')
+  const pl = await run('askFoxy', {}, { query: '附近有什么好吃的火锅' })
+  const plHand = pl.handoff()
+  check(!plHand.path && plHand.payload.places && plHand.payload.places.what === '火锅' && pl.structuredContent.placesSearch.what === '火锅' &&
+    /不要自己编造/.test(said(pl)), 'askFoxy: places → card opens the chat with the places card, the model told not to invent places')
+  // the chat page, opened from that card: the places card is in the imported chat, waiting to search on this phone
+  let chatConfig = null
+  global.Page = (cfg) => { chatConfig = cfg }
+  global.requirePlugin = () => { throw new Error('no plugins here') }
+  const saved = new Map()
+  const realStore = { get: wx.getStorageSync, set: wx.setStorageSync }
+  wx.getStorageSync = (k) => (saved.has(k) ? saved.get(k) : '')
+  wx.setStorageSync = (k, v) => saved.set(k, v)
+  wx.getWindowInfo = () => ({ statusBarHeight: 20, windowWidth: 375 })
+  wx.getMenuButtonBoundingClientRect = () => ({ top: 24, height: 32, left: 280 })
+  global.getApp = () => ({ globalData: { lang: 'zh', token: '', base: '', agentHandoffs: { 9: plHand.payload } } })
+  require(path.join(MP, 'pages/chat/chat.js'))
+  const chatPage = Object.assign({}, chatConfig, { data: JSON.parse(JSON.stringify(chatConfig.data)), getPageId: () => 9 })
+  chatPage.setData = (d) => Object.assign(chatPage.data, d)
+  chatPage.onLoad.call(chatPage, {})
+  const imported = (saved.get('chats') || [])[0]
+  check(imported && imported.server === 'conv-ai-1' && imported.items.some((i) => i.kind === 'places' && i.what === '火锅' && !i.found),
+    'chat page: the AI\'s places come over as a card to search on this phone')
+  wx.getStorageSync = realStore.get
+  wx.setStorageSync = realStore.set
 
   const outcomes = (store.get('skillLog') || []).map((r) => r.outcome)
   check(outcomes.includes('ok') && outcomes.includes('refused') && outcomes.includes('invalid') && outcomes.includes('chained'), 'call log: ok, refused, invalid and chained all recorded', outcomes.join(','))

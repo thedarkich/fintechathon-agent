@@ -35,6 +35,11 @@ class SearchIn(BaseModel):
 
 @router.post("/places/search")
 async def places_search(request: Request, body: SearchIn, user_id: str = Depends(require_user)):
+    return await run_search(request, user_id, body)
+
+
+async def run_search(request: Request, user_id: str, body: SearchIn) -> dict:
+    """One search for the customer, shared by the app's card and the Mini Program's (app/api/miniprogram.py)."""
     q, lat, lon, near, ref, lang = body.q, body.lat, body.lon, body.near, body.ref, body.lang
     # each search reaches up to three outside services, one of which allows a request a second
     throttle(request, [("places", user_id, 600, 40)])

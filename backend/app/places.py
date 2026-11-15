@@ -539,4 +539,6 @@ def view(place: Place, rank: int, lang: str) -> dict:
             "hours": place.hours, "sources": place.sources, "distance_m": place.distance_m,
             "photos": ["/api/places/photo?" + urlencode({"id": place.id, "n": n}) for n in range(len(place.photos))],
             "map_url": "https://uri.amap.com/marker?" + urlencode({"position": f"{glon:.6f},{glat:.6f}", "name": place.name,
-                                                                    "callnative": 0})}
+                                                                    "callnative": 0}),
+            # GCJ-02, as WeChat's own map (wx.openLocation) and Amap take it: the Mini Program's 导航
+            "gcj": [round(glat, 6), round(glon, 6)]}

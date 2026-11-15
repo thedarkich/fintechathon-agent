@@ -28,6 +28,36 @@ function speech() {
   }
 }
 
+// The phone's position for a places search, WGS-84 as a browser gives it (the bank converts for Chinese maps). WeChat
+// asks the customer once (app.json: permission.scope.userLocation); no, or no position, is null and the search goes on
+// around the place they named or the bank's default area. Sent only with that search, never kept.
+function location() {
+  return new Promise((resolve) => {
+    if (!wx.getLocation) { resolve(null); return }
+    wx.getLocation({
+      type: 'wgs84',
+      success: (res) => resolve({ lat: Number(res.latitude.toFixed(5)), lon: Number(res.longitude.toFixed(5)) }),
+      fail: () => resolve(null)
+    })
+  })
+}
+
+// what the card shows of a search: the first five places, each with one short line of facts
+function placesView(res, en) {
+  const where = res.located === 'device' ? (en ? 'Near you' : '在你附近找的')
+    : res.located === 'named' ? (en ? `Near ${res.label}` : `在${res.label}附近找的`)
+      : (en ? `No location from the phone: looked around ${res.label}` : `没拿到你的位置，先按${res.label}附近找`)
+  const items = (res.items || []).slice(0, 5).map((p) => {
+    const facts = []
+    if (p.rating) facts.push(`★${p.rating}`)
+    if (p.cost_yuan) facts.push(en ? `about ¥${p.cost_yuan} each` : `人均¥${p.cost_yuan}`)
+    if (p.distance_m !== null && p.distance_m !== undefined) facts.push(p.distance_m >= 1000 ? `${(p.distance_m / 1000).toFixed(1)} km` : `${p.distance_m} m`)
+    if (p.hours) facts.push(String(p.hours).split(/\s+/)[0]) // the first opening range; the map has the rest
+    return { id: p.id, rank: p.rank, name: p.name, address: p.address || '', meta: facts.join(' · '), gcj: p.gcj || null }
+  })
+  return { where, located: res.located, items }
+}
+
 Page({
   data: { items: [], text: '', busy: false, linked: false, chips: CHIPS.zh, bottom: '', t: {},
     nav: { top: 20, height: 44, reserve: 96 }, canSpeak: false, listening: false, heard: '' },
@@ -50,6 +80,8 @@ Page({
     if (handed && handed.question) {
       const items = [{ id: nextId(), from: 'me', text: String(handed.question).slice(0, 1000) },
         { id: nextId(), from: 'bot', kind: 'text', text: String(handed.answer || api.t('好的。', 'OK.')) }]
+      // places 小狐 offered there: the card runs its search here (onShow), with this phone's location
+      if (handed.places && handed.places.what) items.push(Object.assign({ id: nextId(), from: 'bot' }, handed.places, { kind: 'places' }))
       chats.save(chats.newId(), items, handed.conversation || '')
     }
     // a page elsewhere (a payee, a spending report) can start the message; the customer finishes and sends it
@@ -73,6 +105,10 @@ Page({
     if (!app.globalData.token) {
       this.setData({ linked: false })
       return
+    }
+    // a places card that hasn't searched yet (it came from WeChat's AI): search now
+    for (const item of this.data.items) {
+      if (item.kind === 'places' && !item.found && !item.placesError) this.loadPlaces(item.id)
     }
     api.me().then(() => {
       this.setData({ linked: true })
@@ -110,16 +146,87 @@ Page({
       tryAsk: en ? 'Try asking:' : '试试问我：',
       confirmIn: en ? 'Confirm in the bank app' : '去 App 里确认',
       red: en ? 'Needs PIN + code' : '需验证',
-      yellow: en ? 'Needs your OK' : '需确认'
+      yellow: en ? 'Needs your OK' : '需确认',
+      placesFor: en ? 'Nearby: ' : '附近的',
+      finding: en ? 'Looking on the maps…' : '正在地图上找…',
+      retry: en ? 'Try again' : '重试',
+      noPlaces: en ? 'Nothing found nearby. Try other words, or name a place.' : '附近没找到。换个说法，或者说个地点试试。',
+      book: en ? 'Book' : '订座',
+      map: en ? 'Map' : '导航',
+      useLocation: en ? 'Use my location →' : '用我的位置找 →',
+      mapsNote: en ? 'Real places from the maps. A booking is confirmed in the bank app; the restaurant is not told (demo).'
+        : '都是地图上真实的地方。订座要在银行 App 里确认；演示环境不会通知餐厅。'
     }
   },
 
   add(item) {
-    const items = this.data.items.concat([Object.assign({ id: nextId() }, item)])
+    const added = Object.assign({ id: nextId() }, item)
+    const items = this.data.items.concat([added])
     this.setData({ items })
     if (!this.chatId && item.from === 'me') this.chatId = chats.newId()
     if (this.chatId) chats.save(this.chatId, items, this.server)
     this.scroll()
+    return added
+  },
+
+  // change one message in place (a places card filling in) and keep the chat
+  patch(id, changes) {
+    const items = this.data.items.map((x) => (x.id === id ? Object.assign({}, x, changes) : x))
+    this.setData({ items })
+    if (this.chatId) chats.save(this.chatId, items, this.server)
+  },
+
+  // the places card: the phone's location only when the customer allows it (WeChat asks once), else the place they
+  // named, else the bank's default area; the card says which
+  loadPlaces(id, askLocation) {
+    const item = this.data.items.find((x) => x.id === id)
+    if (!item || !item.what) return
+    this.patch(id, { placesError: '', found: null })
+    const located = (askLocation !== false && !item.near) ? location() : Promise.resolve(null)
+    located.then((here) => api.places(Object.assign({ q: String(item.what).slice(0, 30) },
+      item.near ? { near: item.near } : {}, item.ref ? { ref: item.ref } : {}, here || {})))
+      .then((res) => this.patch(id, { found: placesView(res, getApp().globalData.lang === 'en') }))
+      .catch((err) => this.patch(id, { placesError: err.message }))
+  },
+
+  onPlacesRetry(e) {
+    this.loadPlaces(e.currentTarget.dataset.id)
+  },
+
+  onUseLocation(e) {
+    const id = e.currentTarget.dataset.id
+    location().then((here) => {
+      if (!here) {
+        wx.showToast({ title: api.t('没拿到位置：请在右上角 ··· → 设置里允许使用位置', 'No location: allow it under ··· → Settings'), icon: 'none' })
+        return
+      }
+      const item = this.data.items.find((x) => x.id === id)
+      if (item) this.patch(id, { near: '' })
+      this.loadPlaces(id)
+    })
+  },
+
+  // 订座: the same words the customer would say, so the bank books from this list (and asks for what's missing)
+  onBook(e) {
+    const item = this.data.items.find((x) => x.id === e.currentTarget.dataset.id)
+    const rank = e.currentTarget.dataset.rank
+    if (!item || !rank) return
+    const en = getApp().globalData.lang === 'en'
+    const when = item.date ? `${item.date}${item.time ? ' ' + item.time : ''}` : ''
+    if (when && item.party) {
+      this.ask(en ? `Book place ${rank}, ${when}, ${item.party} people` : `订第${rank}家，${when}，${item.party}位`)
+      return
+    }
+    this.setData({ text: en ? `Book place ${rank}, ` : `订第${rank}家，` })
+    wx.showToast({ title: api.t('说一下哪天几点、几位，再发送', 'Add the day, time and how many, then send'), icon: 'none' })
+  },
+
+  // 导航: WeChat's own map, with the place's position as the map services gave it (GCJ-02)
+  onMap(e) {
+    const item = this.data.items.find((x) => x.id === e.currentTarget.dataset.id)
+    const place = item && item.found && item.found.items.find((p) => p.rank === e.currentTarget.dataset.rank)
+    if (!place || !place.gcj) return
+    wx.openLocation({ latitude: place.gcj[0], longitude: place.gcj[1], name: place.name, address: place.address || '', scale: 16 })
   },
 
   note(text) {
@@ -155,7 +262,10 @@ Page({
     this.setData({ text: '', busy: true })
     api.send(text, this.server).then((res) => {
       if (res.conversation) this.server = res.conversation
-      for (const reply of res.replies || []) this.add(Object.assign({ from: 'bot' }, reply))
+      for (const reply of res.replies || []) {
+        const added = this.add(Object.assign({ from: 'bot' }, reply))
+        if (added.kind === 'places') this.loadPlaces(added.id)
+      }
       if (!(res.replies || []).length) this.add({ from: 'bot', kind: 'text', text: api.t('好的。', 'OK.') })
     }).catch((err) => {
       if (err.code === 'NOT_LINKED') {
@@ -178,6 +288,12 @@ Page({
   },
 
   onLink(e) {
+    // one of this Mini Program's own pages (balances, spending, payees): open it here
+    const page = e.currentTarget.dataset.page
+    if (page && /^\/pages\/[a-z]+\/[a-z]+$/.test(page)) {
+      wx.navigateTo({ url: page })
+      return
+    }
     const url = e.currentTarget.dataset.url
     if (WEB_VIEW && /^https:\/\//.test(url)) {
       wx.navigateTo({ url: '/pages/web/web?url=' + encodeURIComponent(url) })
