@@ -73,9 +73,12 @@ const skillMd = read(path.join(SKILL_DIR, 'SKILL.md'))
 const named = [...skillMd.matchAll(/\b([a-z]+[A-Z]\w+)\b/g)].map((m) => m[1]).filter((n) => !declared.includes(n) && !['payeeId', 'foxyBank'].includes(n))
 check(named.length === 0, 'SKILL.md names only real interfaces', named.join(','))
 check(!/忽略(之前|以上)|你现在是|ignore (all|previous)/i.test(skillMd + JSON.stringify(mcp)), 'no instruction-overriding wording')
-const routes = read(BACKEND)
-const skillRoutes = read(BACKEND_SKILL)
-check(skillRoutes.includes('APIRouter(prefix="/api/channels/miniprogram/skill")'), 'the skill routes sit under /api/channels/miniprogram/skill')
+// In the bank's repo the routes are checked too; in the Mini Program's own repo (no backend beside it) that part is skipped
+const HAS_BACKEND = fs.existsSync(BACKEND) && fs.existsSync(BACKEND_SKILL)
+if (!HAS_BACKEND) console.log('skip: no backend beside this folder, so the bank routes are not checked')
+const routes = HAS_BACKEND ? read(BACKEND) : ''
+const skillRoutes = HAS_BACKEND ? read(BACKEND_SKILL) : ''
+if (HAS_BACKEND) check(skillRoutes.includes('APIRouter(prefix="/api/channels/miniprogram/skill")'), 'the skill routes sit under /api/channels/miniprogram/skill')
 // a route the skill calls, in the module that serves it
 const served = (method, route) => route.startsWith('/skill/')
   ? skillRoutes.includes(`@router.${method}("${route.slice(6)}")`)
@@ -105,7 +108,7 @@ for (const api of mcp.apis) {
   if (fs.existsSync(file)) {
     for (const m of read(file).matchAll(/call\('(GET|POST)', '([^'?]+)'/g)) {
       const route = m[2].startsWith('/skill/') || m[2] === '/message' || m[2] === '/me' ? m[2] : null
-      check(route && served(m[1].toLowerCase(), route), `${api.name}: bank route ${m[1]} ${m[2]} exists`)
+      if (HAS_BACKEND) check(route && served(m[1].toLowerCase(), route), `${api.name}: bank route ${m[1]} ${m[2]} exists`)
     }
   }
 }

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">小狐 Foxy · the Central Union Bank assistant in WeChat</title>
+  <desc id="desc">An illustration of the WeChat Mini Program chat: the customer asks to send ¥200 to Mum, Foxy answers with a card that waits for a yes in the bank app, and after the yes the chat shows that the money arrived.</desc>
+
+  <rect width="1200" height="420" rx="26" fill="#13221B"/>
+
+  <g id="title-block" transform="translate(64 0)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="0" y="78" font-size="18" font-weight="600" fill="#7FD1A8" letter-spacing="1.5">WECHAT MINI PROGRAM · 微信小程序</text>
+    <text x="0" y="146" font-size="60" font-weight="800" fill="#FBFCFA">小狐 Foxy</text>
+    <text x="0" y="196" font-size="27" font-weight="600" fill="#FBFCFA">微信里问，App 里确认。</text>
+    <text x="0" y="232" font-size="22" fill="#B9C7BF">Ask in WeChat. Say yes in the bank app.</text>
+    <text x="0" y="292" font-size="20" fill="#B9C7BF">Balances, spending, payees, transfers and places nearby.</text>
+    <text x="0" y="320" font-size="20" fill="#B9C7BF">Its token can ask and plan; it can never approve.</text>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#7FD1A8">
+      <text x="0" y="372">native WXML · no npm · WeChat AI skill (6 interfaces)</text>
+    </g>
+  </g>
+
+  <!-- the phone: the real flow, drawn from the Mini Program's chat -->
+  <g id="project-proof" transform="translate(760 26)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="0" y="0" width="360" height="368" rx="34" fill="#FBFCFA"/>
+    <rect x="0" y="0" width="360" height="56" rx="34" fill="#1A7F4F"/>
+    <rect x="0" y="30" width="360" height="26" fill="#1A7F4F"/>
+    <text x="24" y="38" font-size="19" font-weight="700" fill="#FBFCFA">中联银行 · 小狐</text>
+
+    <!-- the customer -->
+    <rect x="150" y="74" width="186" height="42" rx="14" fill="#1A7F4F"/>
+    <text x="243" y="102" font-size="20" font-weight="600" fill="#FBFCFA" text-anchor="middle">给妈妈转200</text>
+
+    <!-- Foxy's card -->
+    <rect x="24" y="132" width="312" height="132" rx="16" fill="#FFFFFF" stroke="#DCE3DF" stroke-width="2"/>
+    <rect x="40" y="148" width="74" height="28" rx="14" fill="#FFF3D6"/>
+    <text x="77" y="168" font-size="16" font-weight="700" fill="#8A5A00" text-anchor="middle">需确认</text>
+    <text x="40" y="206" font-size="20" font-weight="700" fill="#13221B">给妈妈转 ¥200.00</text>
+    <text x="40" y="232" font-size="17" fill="#4A5A52">招商银行 尾号 6688 · 实时到账</text>
+    <text x="40" y="254" font-size="17" font-weight="700" fill="#1A7F4F">去 App 里确认 →</text>
+
+    <!-- after the yes in the bank app -->
+    <rect x="24" y="282" width="312" height="62" rx="16" fill="#E8F5EE"/>
+    <circle cx="52" cy="313" r="13" fill="#1A7F4F"/>
+    <path d="M45 313 l5 5 l9 -10" stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="76" y="309" font-size="18" font-weight="700" fill="#13221B">已办好 · 钱已到账</text>
+    <text x="76" y="332" font-size="16" fill="#4A5A52">confirmed in the bank app</text>
+  </g>
+</svg>
