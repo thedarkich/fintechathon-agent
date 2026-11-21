@@ -4,7 +4,7 @@
 <div style="flex:3;display:flex;flex-direction:row;gap:32px;background:#FDFEFC;border:1px solid #DCE3DF;border-radius:20px;padding:24px 28px">
 <div style="flex:1;display:flex;flex-direction:column;gap:6px"><h3 style="font-size:32px;font-weight:700;line-height:1.3">网页应用</h3><p style="font-size:24px;line-height:1.4;color:#4A5A52">对话 · 语音 · 拍小票，手机电脑都能用</p></div>
 <div style="flex:1;display:flex;flex-direction:column;gap:6px"><h3 style="font-size:32px;font-weight:700;line-height:1.3">人工客服台</h3><p style="font-size:24px;line-height:1.4;color:#4A5A52">可接管对话，不能替客户确认</p></div>
-<div style="flex:1;display:flex;flex-direction:column;gap:6px"><h3 style="font-size:32px;font-weight:700;line-height:1.3">微信助手（模拟）</h3><p style="font-size:24px;line-height:1.4;color:#4A5A52">微信里问，App 里确认</p></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:6px"><h3 style="font-size:32px;font-weight:700;line-height:1.3">微信小程序 · 企业微信</h3><p style="font-size:24px;line-height:1.4;color:#4A5A52">微信里问，App 里确认</p></div>
 </div>
 <div style="flex:1;display:flex;flex-direction:column;gap:6px;background:#FBFCFA;border:2px dashed #9DB3A7;border-radius:20px;padding:24px 28px"><h3 style="font-size:32px;font-weight:700;line-height:1.3">大模型（AI）</h3><p style="font-size:24px;line-height:1.4;color:#4A5A52">通义千问等，只收到客户原话</p></div>
 </div>
@@ -14,7 +14,7 @@
 <div style="display:flex;flex-direction:row;align-items:center;gap:8px">
 <div style="flex:1;align-self:stretch;display:flex;flex-direction:column;gap:6px;background:#FDFEFC;border:1px solid #DCE3DF;border-radius:16px;padding:16px"><h3 style="font-size:32px;font-weight:700;line-height:1.2"><span style="color:#1A7F4F">1</span> 筛查</h3><p style="font-size:24px;line-height:1.35;color:#4A5A52">标记绕过话术，隐藏密码</p></div>
 <x-shape kind="arrow-right" style="width:24px;height:12px;background:#9DB3A7"></x-shape>
-<div style="flex:1;align-self:stretch;display:flex;flex-direction:column;gap:6px;background:#FBFCFA;border:2px dashed #9DB3A7;border-radius:16px;padding:16px"><h3 style="font-size:32px;font-weight:700;line-height:1.2"><span style="color:#1A7F4F">2</span> 规划</h3><p style="font-size:24px;line-height:1.35;color:#4A5A52">大模型，只从 48 个操作里选</p></div>
+<div style="flex:1;align-self:stretch;display:flex;flex-direction:column;gap:6px;background:#FBFCFA;border:2px dashed #9DB3A7;border-radius:16px;padding:16px"><h3 style="font-size:32px;font-weight:700;line-height:1.2"><span style="color:#1A7F4F">2</span> 规划</h3><p style="font-size:24px;line-height:1.35;color:#4A5A52">大模型，只从 55 个操作里选</p></div>
 <x-shape kind="arrow-right" style="width:24px;height:12px;background:#9DB3A7"></x-shape>
 <div style="flex:1;align-self:stretch;display:flex;flex-direction:column;gap:6px;background:#FDFEFC;border:1px solid #DCE3DF;border-radius:16px;padding:16px"><h3 style="font-size:32px;font-weight:700;line-height:1.2"><span style="color:#1A7F4F">3</span> 校验</h3><p style="font-size:24px;line-height:1.35;color:#4A5A52">严格格式，最多 8 步</p></div>
 <x-shape kind="arrow-right" style="width:24px;height:12px;background:#9DB3A7"></x-shape>
@@ -54,5 +54,5 @@
 </div>
 <p style="position:absolute;left:128px;bottom:64px;width:900px;font-size:24px;color:#6B7A72">中联银行 AI 助手</p>
 <p style="position:absolute;right:128px;bottom:64px;width:200px;font-size:24px;color:#6B7A72;text-align:right">7</p>
-<aside>（约 35 秒）一句话经过八个环节：筛查、规划、校验、匹配、定级、确认、执行、回复。第二步由通义千问规划，关闭思考模式后约四秒出计划；它只收到客户原话，看不到账户数据。其余七步是代码关卡。上面还有模拟的微信助手：微信里问，App 里确认。下面是模拟银行、隔离进程、找真实地点用的地图服务（高德、腾讯、OpenStreetMap，不经过模型），以及哈希链审计和安全锁。</aside>
+<aside>（约 35 秒）一句话经过八个环节：筛查、规划、校验、匹配、定级、确认、执行、回复。第二步由阿里云百炼香港地域的通义千问规划，简单请求用快速模型，需要判断的用深度模型；它只收到客户原话，看不到账户数据。其余七步是代码关卡。上面还有微信小程序和企业微信：微信里问，App 里确认。下面是模拟银行、隔离进程、找真实地点用的地图服务（高德、腾讯、OpenStreetMap，不经过模型），以及哈希链审计和安全锁。</aside>
 </section>
