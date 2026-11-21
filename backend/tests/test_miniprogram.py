@@ -311,3 +311,28 @@ def test_once_confirmed_in_the_app_the_mini_program_hears_where_the_money_is(ban
     after = phone(bank).get(path, headers=auth).json()
     assert after["waiting"] is False and after["outcome"] in ("arrived", "waiting")
     assert after["text"].startswith("已在 App 里确认，钱已")
+
+
+def test_after_the_yes_the_mini_program_reads_what_was_done_step_by_step(bank):
+    """The result card: each finished step in the bank's own words (the review's findings, the money a transfer moved),
+    masked, with the phrase that cancels the reviewed subscriptions in one tap."""
+    from sqlmodel import Session
+
+    from app.models import Plan
+
+    token = linked(bank)
+    for say, action in (("帮我把用不上的会员都退了", "subscription_review"), ("给妈妈转200", "transfer")):
+        reply = next(r for r in mini(bank, "/message", {"text": say}, token).json()["replies"] if r.get("plan_id"))
+        with Session(bank.runtime.engine) as session:
+            plan = session.get(Plan, reply["plan_id"])
+            bank.approve({"id": plan.id, "approval_hash": plan.approval_hash})
+        status = bank.client.get(f"/api/channels/miniprogram/plan/{reply['plan_id']}",
+                                 headers={"Authorization": f"Bearer {token}"}).json()
+        [result] = status["results"]
+        assert result["action"] == action and result["headline"]
+        if action == "subscription_review":
+            assert len(result["lines"]) >= 2 and result["say"].startswith("取消订阅：")
+            assert not any(line.startswith("在卡片上勾选") for line in result["lines"])  # no checkboxes in the chat
+        else:
+            assert result["amount"] == "¥200.00"
+            assert not any(len(d) >= 12 and d.isdigit() for line in result["lines"] for d in line.split())  # masked

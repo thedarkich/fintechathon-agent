@@ -1,0 +1,26 @@
+/* shared by the chat and the confirm page */
+/* the result of a confirmed request: a receipt, one block per step, the amount large and the facts as rows */
+.receipt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22rpx; padding: 28rpx; border-top-left-radius: 10rpx; }
+.receipt.ok { border-top: 8rpx solid var(--green); }
+.receipt.bad { border-top: 8rpx solid var(--ink-3); }
+.receipt-top { display: flex; align-items: center; gap: 18rpx; }
+.receipt-mark {
+  flex-shrink: 0; width: 56rpx; height: 56rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 30rpx; font-weight: 800; color: #ffffff; background: var(--green);
+}
+.receipt.bad .receipt-mark { background: var(--ink-3); }
+.receipt-top-text { flex: 1; min-width: 0; }
+.receipt-title { font-size: 28rpx; font-weight: 700; line-height: 1.45; }
+.receipt-meta { font-size: 22rpx; color: var(--ink-2); margin-top: 4rpx; }
+.receipt-step { display: flex; flex-direction: column; gap: 12rpx; padding: 22rpx; border-radius: 20rpx; background: var(--paper); }
+.receipt-head { display: flex; align-items: center; gap: 14rpx; }
+.receipt-glyph {
+  flex-shrink: 0; width: 48rpx; height: 48rpx; border-radius: 14rpx; display: flex; align-items: center; justify-content: center;
+  font-size: 24rpx; font-weight: 700; color: var(--green); background: var(--green-wash);
+}
+.receipt-kind { flex: 1; min-width: 0; font-size: 24rpx; font-weight: 600; color: var(--ink-2); letter-spacing: 1rpx; }
+.receipt-amount { flex-shrink: 0; font-size: 40rpx; font-weight: 800; letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
+.receipt-headline { font-size: 29rpx; font-weight: 600; line-height: 1.55; }
+.receipt-row { display: flex; gap: 14rpx; font-size: 26rpx; line-height: 1.6; color: var(--ink); padding-top: 10rpx; border-top: 1rpx solid var(--rule); }
+.receipt-actions { display: flex; justify-content: flex-end; padding-top: 6rpx; }
+.receipt-row .dot { flex-shrink: 0; width: 10rpx; height: 10rpx; border-radius: 50%; background: var(--green); margin-top: 18rpx; }

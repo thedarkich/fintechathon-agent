@@ -51,6 +51,34 @@
         </view>
       </view>
 
+      <!-- after the yes in the bank app: what was done, step by step, in the bank's words -->
+      <view wx:elif="{{item.kind === 'result'}}" class="row bot">
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
+        <view class="card receipt {{item.good ? 'ok' : 'bad'}}">
+          <view class="receipt-top">
+            <view class="receipt-mark" aria-hidden="true">{{item.good ? '✓' : '!'}}</view>
+            <view class="receipt-top-text">
+              <view class="receipt-title">{{item.title}}</view>
+              <view class="receipt-meta">{{t.confirmedIn}} · {{item.at}}</view>
+            </view>
+          </view>
+          <view wx:for="{{item.results}}" wx:for-item="r" wx:for-index="ri" wx:key="ri" class="receipt-step">
+            <view class="receipt-head">
+              <view class="receipt-glyph" aria-hidden="true">{{r.glyph}}</view>
+              <view class="receipt-kind">{{r.kind}}</view>
+              <view wx:if="{{r.amount}}" class="receipt-amount">{{r.amount}}</view>
+            </view>
+            <view class="receipt-headline"><text user-select>{{r.headline}}</text></view>
+            <view wx:for="{{r.lines}}" wx:for-item="line" wx:key="*this" class="receipt-row">
+              <view class="dot"></view><text user-select>{{line}}</text>
+            </view>
+            <view wx:if="{{r.say}}" class="receipt-actions">
+              <view class="pick ink" data-text="{{r.say}}" bindtap="onChip" aria-role="button">{{t.cancelThese}}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+
       <view wx:elif="{{item.kind === 'link'}}" class="row bot">
         <view class="avatar ghost"></view>
         <view class="link" hover-class="link-down" data-url="{{item.url}}" data-page="{{item.page}}" bindtap="onLink"

@@ -645,6 +645,16 @@ customer each. Nothing ran without the customer's yes. Fixed, each in code so no
   card on screen (a new red card) instead of listing bank cards.
 - Now 1,002 tests: 991 in the backend and 11 in a browser.
 
+### 21 November (late): the Mini Program shows what was done
+
+On the phone: 「帮我把用不上的会员都退了」, confirmed in the bank app, came back as 「已在 App 里确认，已经办好」 and nothing
+else; the review's findings never reached the chat. The plan route (`/api/channels/miniprogram/plan/{id}`) now returns
+`results`: each finished step's own reply, written by code from its result and masked (the same words the bank app
+shows), its kind, a badge glyph, the amount it moved, and for a review the phrase that cancels the picks. The chat and
+the confirm page show them as a result card (`utils/receipt.wxss`): the kind, the amount large, the headline and one
+fact a row, and 「一键取消这些」 for a review. Checked in DevTools against a local bank (review and a ¥200 transfer) and
+by `test_after_the_yes_the_mini_program_reads_what_was_done_step_by_step`. Now 1,003 tests: 992 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

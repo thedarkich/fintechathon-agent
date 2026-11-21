@@ -109,6 +109,8 @@ Page({
       red: en ? 'Needs PIN + code' : '需验证',
       yellow: en ? 'Needs your OK' : '需确认',
       doneTag: en ? 'Done' : '已办好',
+      cancelThese: en ? 'Cancel these' : '一键取消这些',
+      confirmedIn: en ? 'Confirmed in the bank app' : '已在银行 App 里确认',
       closedTag: en ? 'Closed' : '已结束',
       placesFor: en ? 'Nearby: ' : '附近的',
       finding: en ? 'Looking on the maps…' : '正在地图上找…',
@@ -164,7 +166,15 @@ Page({
       if (plan.waiting) return
       const good = plan.status === 'done' && plan.outcome !== 'returned' && plan.outcome !== 'cancelled'
       this.patch(item.id, { closed: true, good, result: plan.text, lines: plan.lines && plan.lines.length ? plan.lines : item.lines })
-      this.add({ from: 'bot', kind: 'text', text: (good ? '✅ ' : '') + plan.text })
+      // what was done, step by step, in the bank's own words: a result card rather than one line of text
+      const results = plan.results || []
+      if (results.length) {
+        const now = new Date()
+        const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+        this.add({ from: 'bot', kind: 'result', good, title: plan.text, at, results })
+      } else {
+        this.add({ from: 'bot', kind: 'text', text: (good ? '✅ ' : '') + plan.text })
+      }
       if (good) {
         const title = plan.outcome === 'arrived' ? api.t('已到账', 'Arrived') : plan.outcome === 'waiting' ? api.t('已转出', 'Sent')
           : api.t('已办好', 'Done')

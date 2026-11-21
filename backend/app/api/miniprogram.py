@@ -23,6 +23,7 @@ from sqlmodel import Session, select
 
 from app import clock
 from app.agent import audit, locks, service, verify
+from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.verify import VerifyError
 from app.api import places
@@ -327,12 +328,65 @@ async def plan_status(request: Request, plan_id: str, lang: Literal["zh", "en"] 
             text = words[0] if zh else words[1]
         else:
             text = "这项请求还没有准备好。" if zh else "This isn't ready yet."
+        ctx = Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang, plan=plan)
         return {"kind": "confirm", "plan_id": plan.id, "status": plan.status, "waiting": waiting, "tier": plan.tier,
-                "outcome": outcome,
+                "outcome": outcome, "results": [] if waiting else step_results(ctx, plan, view),
                 "lines": [wechat.mask(s["text"]) for s in view["steps"] if not s["removed"]], "text": text,
                 "needs": (("交易密码 + 短信验证码" if zh else "your PIN and an SMS code") if plan.tier == "red"
                           else ("点一下确认" if zh else "one tap to confirm")) if waiting else None,
                 "url": f"{base}/#/confirm/{plan.id}" if waiting else None}
+
+
+# what each finished step is called on the Mini Program's result card, and the glyph in its badge: [zh, en, glyph]
+RESULT_KIND = {
+    "transfer": ("转账", "Transfer", "¥"), "phone_transfer": ("转账", "Transfer", "¥"),
+    "schedule_transfer": ("预约转账", "Scheduled transfer", "¥"), "account_transfer": ("本人账户互转", "Between your accounts", "¥"),
+    "collect": ("AA 收款", "Split bill", "¥"), "reserve_create": ("预留资金", "Money set aside", "存"),
+    "reserve_release": ("释放预留", "Released", "存"), "wealth_subscribe": ("买入理财", "Investment bought", "理"),
+    "wealth_redeem": ("赎回理财", "Investment sold", "理"), "risk_assessment": ("风险测评", "Risk profile", "理"),
+    "card_freeze": ("冻结卡片", "Card frozen", "卡"), "card_unfreeze": ("解冻卡片", "Card unfrozen", "卡"),
+    "card_limit": ("调整限额", "Card limit", "卡"), "card_restrict": ("卡片开关", "Card switches", "卡"),
+    "card_report_lost": ("挂失", "Reported lost", "卡"), "card_apply": ("申请卡片", "New card", "卡"),
+    "subscription_review": ("订阅检查", "Subscription review", "订"), "subscription_cancel": ("取消订阅", "Subscription cancelled", "订"),
+    "subscription_remind": ("续费提醒", "Renewal reminder", "订"), "subscriptions": ("自动续费", "Subscriptions", "订"),
+    "merchant_order": ("下单", "Order placed", "礼"), "book_table": ("订座", "Table booked", "座"),
+    "cancel_booking": ("取消订座", "Booking cancelled", "座"), "payee_add": ("添加收款人", "Payee added", "人"),
+    "transfer_cancel": ("撤销转账", "Transfer cancelled", "¥"), "scheduled_cancel": ("停止预约", "Schedule stopped", "¥"),
+    "pin_change": ("交易密码", "PIN changed", "密"), "password_change": ("登录密码", "Password changed", "密"),
+}
+
+
+def step_results(ctx: Ctx, plan: Plan, view: dict) -> list[dict]:
+    """Each step's outcome for the Mini Program's result card, in the bank's own words: what kind of step, the amount it
+    moved, its reply's first line as the headline and the rest as rows (the same text the bank app shows, written by
+    code from the step's result and masked for a chat). A step still waiting for its time says when it will run."""
+    out = []
+    shown = {s["id"]: s for s in view["steps"]}
+    for step in plan.steps:
+        status = step.get("status")
+        if status not in ("done", "waiting"):
+            continue
+        action = REGISTRY[step["action"]]
+        zh, en, glyph = RESULT_KIND.get(step["action"], (None, None, "✓"))
+        resolved, result = step.get("resolved") or {}, step.get("result") or {}
+        if status == "done":
+            text = action.reply(ctx, resolved, result)
+        else:
+            when = (step.get("run_at_resolved") or "")[:16].replace("T", " ")
+            text = ctx.t(f"会在 {when} 办理：{action.describe(ctx, resolved)}", f"Runs at {when}: {action.describe(ctx, resolved)}")
+        lines = [line.strip().lstrip("·").strip() for line in wechat.mask(text or "").split("\n") if line.strip()]
+        if lines and not lines[0].endswith(("：", ":")):  # '已向 王秀英 转账 ¥200.00，已到账。活期账户余额 …': one fact a row
+            first = [s for s in re.split(r"(?<=[。！])|(?<=\.)\s+(?=[A-Z])", lines[0]) if s.strip()]
+            lines = [first[0].strip(), *(s.strip().rstrip("。") for s in first[1:]), *lines[1:]]
+        fen = (shown.get(step["id"]) or {}).get("fen") or result.get("fen")
+        # the phrase the review card's checkboxes would send, so the Mini Program can offer it as one tap
+        say = next((m.group(1) or m.group(2) for line in lines
+                    if (m := re.search(r"“(取消订阅：[^”]+)”|“(cancel these subscriptions: [^”]+)”", line))), None)
+        out.append({"action": step["action"], "kind": ctx.t(zh, en) if zh else action.describe(ctx, resolved)[:20],
+                    "glyph": glyph, "status": status, "amount": f"¥{fen / 100:,.2f}" if fen else None,
+                    "headline": lines[0] if lines else "", "lines": [ln for ln in lines[1:] if not ln.startswith(("在卡片上勾选", "Tick the"))],
+                    "say": say})
+    return out
 
 
 def money_outcome(session: Session, plan: Plan, lang: str) -> tuple[str | None, str | None]:

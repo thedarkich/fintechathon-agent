@@ -1,3 +1,4 @@
+@import "/utils/receipt.wxss";
 .wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
 .plan { display: flex; flex-direction: column; gap: 12rpx; }
 .plan.amber { border-top: 8rpx solid var(--amber-line); }

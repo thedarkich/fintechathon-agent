@@ -1,3 +1,4 @@
+@import "/utils/receipt.wxss";
 .page {
   display: flex; flex-direction: column; height: 100vh;
   background: linear-gradient(180deg, var(--green-wash) 0, var(--paper) 640rpx) no-repeat, var(--paper);
@@ -141,3 +142,4 @@
 .confirm.closed { border-top: 8rpx solid var(--ink-3); }
 .tag-done { background: var(--green-wash); color: var(--green); }
 .tag-closed { background: var(--paper); color: var(--ink-2); }
+
