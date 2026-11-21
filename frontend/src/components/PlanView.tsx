@@ -14,13 +14,14 @@ import { ShopPicker } from './Places'
 import { Decision } from './Decision'
 import { Seal, type MarkKind, type SealKind } from './Seal'
 import { VerifyDialog } from './Verify'
+import { useHealth } from '../lib/server'
 
 /** Demo only: move the bank's clock to the next step's time, so a scheduled step runs while people watch (it is checked
  * by the rules again first, as any scheduled step is). */
 function SkipAhead({ plan }: { plan: Plan }) {
   const { tr, lang } = useLang()
   const qc = useQueryClient()
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const health = useHealth()
   const [busy, setBusy] = useState(false)
   const next = plan.steps.filter((s) => s.status === 'waiting' && s.run_at).map((s) => s.run_at!).sort()[0]
   if (!health.data?.demo_tools || !next) return null

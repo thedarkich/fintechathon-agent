@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 980" width="1600" height="980" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC','Helvetica Neue',Arial,sans-serif">
+  <title>中联银行 · 整体结构 / Central Union Bank · The whole system</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#357366"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#98a29f"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #cdd9d4; stroke-width: 1.5; }
+      .ai { fill: #fff6e8; stroke: #e2a24c; stroke-width: 2; }
+      .hl { fill: #eef6f3; stroke: #357366; stroke-width: 1.5; }
+      .h { font-size: 15px; font-weight: 800; fill: #357366; letter-spacing: 0.3px; }
+      .t { font-size: 16px; font-weight: 700; fill: #101820; }
+      .te { font-size: 12px; font-weight: 600; fill: #68716f; }
+      .z { font-size: 13px; fill: #101820; }
+      .e { font-size: 11.5px; fill: #68716f; }
+      .m { font-size: 12px; fill: #101820; font-family: Consolas,'SFMono-Regular',Menlo,monospace; }
+      .n { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .flow { stroke: #357366; stroke-width: 2; fill: none; }
+      .dash { stroke: #98a29f; stroke-width: 1.5; stroke-dasharray: 5 5; fill: none; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="980" fill="#ffffff"/>
+
+  <text x="40" y="56" font-size="28" font-weight="800" fill="#101820">中联银行 · 整体结构 <tspan font-size="19" font-weight="600" fill="#68716f">The whole system</tspan></text>
+  <text x="40" y="86" class="z">四个入口，一个核心：AI 只提议，固定代码做决定；钱只在银行 App 里点头后才动。</text>
+  <text x="40" y="106" class="e">Four ways in, one core: the AI only proposes, fixed code decides, and money moves only after a yes in the bank app.</text>
+
+  <!-- column headers -->
+  <text x="40" y="148" class="h">客户在哪里 · WHERE CUSTOMERS ARE</text>
+  <text x="400" y="148" class="h">接口 · API</text>
+  <text x="770" y="148" class="h">智能体核心 · AGENT CORE</text>
+  <text x="1190" y="148" class="h">模型、银行与服务 · MODELS, BANK, SERVICES</text>
+
+  <!-- column A: channels -->
+  <rect class="hl" x="40" y="160" width="310" height="110" rx="12"/>
+  <text x="58" y="186" class="t">网页应用 <tspan class="te">Web app · React</tspan></text>
+  <text x="58" y="210" class="z">对话 · 语音 · 小票 · 转账 · 账单 · 理财</text>
+  <text x="58" y="232" class="z">确认与验证只在这里</text>
+  <text x="58" y="252" class="e">the only place a plan is approved</text>
+
+  <rect class="box" x="40" y="285" width="310" height="110" rx="12"/>
+  <text x="58" y="311" class="t">微信小程序 <tspan class="te">Mini Program</tspan></text>
+  <text x="58" y="335" class="z">对话 · 附近餐厅 · 账户 · 收款人</text>
+  <text x="58" y="357" class="z">在 App 里确认后显示“已办好”</text>
+  <text x="58" y="377" class="e">shows the outcome once confirmed</text>
+
+  <rect class="box" x="40" y="410" width="310" height="110" rx="12"/>
+  <text x="58" y="436" class="t">微信 AI 技能 <tspan class="te">WeChat AI skill</tspan></text>
+  <text x="58" y="460" class="z">微信自己的 AI 调用 6 个接口</text>
+  <text x="58" y="482" class="z">可查询、可发起转账，不能确认</text>
+  <text x="58" y="502" class="e">prepares a transfer, never approves it</text>
+
+  <rect class="box" x="40" y="535" width="310" height="110" rx="12"/>
+  <text x="58" y="561" class="t">微信（模拟）· 企业微信 <tspan class="te">WeCom</tspan></text>
+  <text x="58" y="585" class="z">在聊天里问、发起</text>
+  <text x="58" y="607" class="z">确认链接回到银行 App</text>
+  <text x="58" y="627" class="e">ask in the chat, confirm in the app</text>
+
+  <rect class="box" x="40" y="660" width="310" height="110" rx="12"/>
+  <text x="58" y="686" class="t">人工客服 <tspan class="te">Operator console</tspan></text>
+  <text x="58" y="710" class="z">接管 · 回复 · 取消 · 解除安全锁</text>
+  <text x="58" y="732" class="z">永远不能代客户确认</text>
+  <text x="58" y="752" class="e">never approves for the customer</text>
+
+  <!-- A to B -->
+  <line class="flow" x1="350" y1="215" x2="398" y2="215" marker-end="url(#a)"/>
+  <line class="flow" x1="350" y1="340" x2="398" y2="340" marker-end="url(#a)"/>
+  <line class="flow" x1="350" y1="465" x2="398" y2="465" marker-end="url(#a)"/>
+  <line class="flow" x1="350" y1="590" x2="398" y2="590" marker-end="url(#a)"/>
+  <line class="flow" x1="350" y1="715" x2="398" y2="715" marker-end="url(#a)"/>
+
+  <!-- column B: API -->
+  <rect class="box" x="400" y="160" width="300" height="110" rx="12"/>
+  <text x="418" y="186" class="t">网页接口 <tspan class="te">Web API</tspan></text>
+  <text x="418" y="210" class="m">/api/chat  /api/plans  /api/bank</text>
+  <text x="418" y="232" class="z">登录会话 · 限流 · 交易密码</text>
+  <text x="418" y="252" class="e">signed-in session, rate limits, PIN</text>
+
+  <rect class="box" x="400" y="285" width="300" height="360" rx="12"/>
+  <text x="418" y="311" class="t">渠道接口 <tspan class="te">Channel API</tspan></text>
+  <text x="418" y="340" class="m">/api/channels/miniprogram</text>
+  <text x="418" y="362" class="m">/api/channels/miniprogram/skill</text>
+  <text x="418" y="384" class="m">/api/channels/wechat</text>
+  <text x="418" y="406" class="e">WeCom: the bank dials out (long connection)</text>
+  <text x="418" y="446" class="z">在 App 里用交易密码绑定</text>
+  <text x="418" y="466" class="e">linked from the app with the PIN</text>
+  <text x="418" y="496" class="z">每个绑定一枚独立令牌，只存哈希</text>
+  <text x="418" y="516" class="e">its own token per link, stored as a hash</text>
+  <text x="418" y="546" class="z">只能提问和发起，不能确认</text>
+  <text x="418" y="566" class="e">can ask and start, never approve</text>
+  <text x="418" y="596" class="z">号码打码 · 安全锁下暂停</text>
+  <text x="418" y="616" class="e">numbers masked; paused under a safety lock</text>
+
+  <rect class="box" x="400" y="660" width="300" height="110" rx="12"/>
+  <text x="418" y="686" class="t">客服接口 <tspan class="te">Operator API</tspan></text>
+  <text x="418" y="710" class="m">/api/operator</text>
+  <text x="418" y="732" class="z">管理令牌或客服账户</text>
+  <text x="418" y="752" class="e">admin token or an operator account</text>
+
+  <!-- B to C: a bus into screening -->
+  <line class="flow" x1="700" y1="215" x2="735" y2="215"/>
+  <line class="flow" x1="700" y1="465" x2="735" y2="465"/>
+  <line class="flow" x1="700" y1="715" x2="735" y2="715"/>
+  <line class="flow" x1="735" y1="715" x2="735" y2="190"/>
+  <line class="flow" x1="735" y1="190" x2="768" y2="190" marker-end="url(#a)"/>
+
+  <!-- column C: the pipeline, 8 steps of 60 + 14 -->
+  <rect class="box" x="770" y="160" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="190" r="12" fill="#357366"/><text x="796" y="194" class="n" text-anchor="middle">1</text>
+  <text x="818" y="185" class="t">筛查 <tspan class="te">Screening</tspan></text>
+  <text x="818" y="206" class="e">flags attempts to get around the rules, hides secrets</text>
+
+  <line class="flow" x1="950" y1="220" x2="950" y2="232" marker-end="url(#a)"/>
+  <rect class="ai" x="770" y="234" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="264" r="12" fill="#e2a24c"/><text x="796" y="268" class="n" text-anchor="middle">2</text>
+  <text x="818" y="259" class="t">路由 + 规划 <tspan class="te">Router + planner · the only AI</tspan></text>
+  <text x="818" y="280" class="e">quick or smart model; picks from 55 fixed actions</text>
+
+  <line class="flow" x1="950" y1="294" x2="950" y2="306" marker-end="url(#a)"/>
+  <rect class="box" x="770" y="308" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="338" r="12" fill="#357366"/><text x="796" y="342" class="n" text-anchor="middle">3</text>
+  <text x="818" y="333" class="t">校验 <tspan class="te">Validation</tspan></text>
+  <text x="818" y="354" class="e">strict schema, unknown fields refused, ≤ 8 steps</text>
+
+  <line class="flow" x1="950" y1="368" x2="950" y2="380" marker-end="url(#a)"/>
+  <rect class="box" x="770" y="382" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="412" r="12" fill="#357366"/><text x="796" y="416" class="n" text-anchor="middle">4</text>
+  <text x="818" y="407" class="t">匹配 <tspan class="te">Resolution</tspan></text>
+  <text x="818" y="428" class="e">words matched to the customer's own records</text>
+
+  <line class="flow" x1="950" y1="442" x2="950" y2="454" marker-end="url(#a)"/>
+  <rect class="box" x="770" y="456" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="486" r="12" fill="#357366"/><text x="796" y="490" class="n" text-anchor="middle">5</text>
+  <text x="818" y="481" class="t">规则定级 <tspan class="te">Policy</tspan></text>
+  <text x="818" y="502" class="e">green / yellow / red by fixed rules; risk signals; locks</text>
+
+  <line class="flow" x1="950" y1="516" x2="950" y2="528" marker-end="url(#a)"/>
+  <rect class="box" x="770" y="530" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="560" r="12" fill="#357366"/><text x="796" y="564" class="n" text-anchor="middle">6</text>
+  <text x="818" y="555" class="t">确认与验证 <tspan class="te">Approval · in the app</tspan></text>
+  <text x="818" y="576" class="e">bound to the exact details; PIN + SMS or passkey</text>
+
+  <line class="flow" x1="950" y1="590" x2="950" y2="602" marker-end="url(#a)"/>
+  <rect class="box" x="770" y="604" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="634" r="12" fill="#357366"/><text x="796" y="638" class="n" text-anchor="middle">7</text>
+  <text x="818" y="629" class="t">执行 <tspan class="te">Executor</tspan></text>
+  <text x="818" y="650" class="e">dependency order, schedules, re-check, undo</text>
+
+  <line class="flow" x1="950" y1="664" x2="950" y2="676" marker-end="url(#a)"/>
+  <rect class="box" x="770" y="678" width="360" height="60" rx="10"/>
+  <circle cx="796" cy="708" r="12" fill="#357366"/><text x="796" y="712" class="n" text-anchor="middle">8</text>
+  <text x="818" y="703" class="t">回复 <tspan class="te">Replies</tspan></text>
+  <text x="818" y="724" class="e">every amount, balance and outcome is written by code</text>
+
+  <!-- column D -->
+  <rect class="ai" x="1190" y="160" width="370" height="140" rx="12"/>
+  <text x="1208" y="186" class="t">大模型 · 阿里云百炼（香港）</text>
+  <text x="1208" y="205" class="te">Model Studio, Hong Kong · OpenAI-compatible</text>
+  <text x="1208" y="230" class="z">快速 qwen3.8-flash：简单请求</text>
+  <text x="1208" y="252" class="z">深度 qwen3.8-max：需要判断的请求</text>
+  <text x="1208" y="276" class="e">sees only the customer's words; offline zh/en rules if</text>
+  <text x="1208" y="291" class="e">there is no key or the model fails</text>
+  <line class="flow" x1="1130" y1="264" x2="1188" y2="264" marker-start="url(#a)" marker-end="url(#a)"/>
+
+  <rect class="box" x="1190" y="320" width="370" height="200" rx="12"/>
+  <text x="1208" y="346" class="t">模拟银行 <tspan class="te">Simulated bank · one per customer</tspan></text>
+  <text x="1208" y="374" class="z">账本：金额以整数“分”记账</text>
+  <text x="1208" y="398" class="z">转账清算：实时 · 2 小时 · 次日，核对户名</text>
+  <text x="1208" y="422" class="z">卡片 · 订阅 · 理财 · 预留 · 订单</text>
+  <text x="1208" y="446" class="z">账单分析 · 调度 · 演示时钟</text>
+  <text x="1208" y="474" class="e">ledger, clearing with a name check, cards,</text>
+  <text x="1208" y="490" class="e">subscriptions, wealth, analysis, scheduler</text>
+  <text x="1208" y="506" class="e">money moves only through the ledger</text>
+  <line class="flow" x1="1130" y1="412" x2="1188" y2="412" marker-end="url(#a)"/>
+  <path class="flow" d="M1130,634 L1160,634 L1160,500 L1188,500" marker-end="url(#a)"/>
+
+  <rect class="box" x="1190" y="540" width="370" height="110" rx="12"/>
+  <text x="1208" y="566" class="t">地点与订座 <tspan class="te">Places and bookings</tspan></text>
+  <text x="1208" y="590" class="z">高德 · 腾讯位置服务 · OpenStreetMap</text>
+  <text x="1208" y="612" class="z">不经过模型；位置只用这一次，不保存</text>
+  <text x="1208" y="632" class="e">not via the model; location used once, never kept</text>
+
+  <rect class="box" x="1190" y="665" width="370" height="105" rx="12"/>
+  <text x="1208" y="691" class="t">隔离进程 <tspan class="te">Isolated workers</tspan></text>
+  <text x="1208" y="715" class="z">分析沙箱 · 小票读取</text>
+  <text x="1208" y="737" class="e">AST allow-list, CPU and memory limits, no network;</text>
+  <text x="1208" y="753" class="e">receipts parsed apart, hidden instructions flagged</text>
+
+  <!-- audit -->
+  <line class="dash" x1="950" y1="738" x2="950" y2="798" marker-end="url(#g)"/>
+  <line class="dash" x1="550" y1="770" x2="550" y2="798" marker-end="url(#g)"/>
+  <line class="dash" x1="1375" y1="770" x2="1375" y2="798" marker-end="url(#g)"/>
+  <rect class="hl" x="40" y="800" width="1520" height="64" rx="12"/>
+  <text x="58" y="827" class="t">哈希链审计日志 <tspan class="te">Hash-chained audit log</tspan></text>
+  <text x="58" y="850" class="e">every stage of every request, every skill call with its trace id, every transfer stage, every operator action · GET /api/audit/verify recomputes the chain</text>
+
+  <!-- deployment -->
+  <rect class="box" x="40" y="884" width="1520" height="64" rx="12"/>
+  <text x="58" y="911" class="t">部署 <tspan class="te">Deployment</tspan></text>
+  <text x="58" y="934" class="e">one Hong Kong server · Docker Compose + Caddy (automatic HTTPS) · FastAPI + SQLite (WAL) · the web app served from the bank's own host, no CDN · the Mini Program is packaged and served by WeChat</text>
+</svg>

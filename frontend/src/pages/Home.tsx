@@ -11,6 +11,7 @@ import { useAuth } from '../lib/auth'
 import { useOverview } from '../lib/bank'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
+import { CHANNELS } from '../lib/server'
 
 const BIRTHDAY: [string, string] = ["It's my wife's birthday next month, help me prepare", '下个月老婆生日，帮我准备一下']
 
@@ -28,12 +29,6 @@ const HIDE_KEY = 'hide-balance'
 
 function hiddenStored(): boolean {
   try { return localStorage.getItem(HIDE_KEY) === '1' } catch { return false }
-}
-
-// where a request waiting for a yes was made, when not in this app: [zh, en]
-const VIA: Record<string, [string, string]> = {
-  miniprogram: ['来自微信小程序', 'from the Mini Program'], wechat: ['来自微信', 'from WeChat'], wecom: ['来自企业微信', 'from WeCom'],
-  wechat_ai: ['来自微信 AI', 'from WeChat AI'],
 }
 
 /** Home, laid out like a bank app: the balance with the services under it, the assistant, then what needs you and what just happened. */
@@ -116,7 +111,7 @@ export default function Home() {
                 <li key={p.id} className="todo-row">
                   <span className={`todo-icon tint-${p.tier === 'red' ? 'red' : 'amber'}`} aria-hidden><Icon name="lock" size={18} /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug">{tr('Waiting for your OK', '等你确认')}{VIA[p.via ?? ''] ? ` · ${tr(VIA[p.via ?? ''][1], VIA[p.via ?? ''][0])}` : ''}</p>
+                    <p className="font-medium leading-snug">{tr('Waiting for your OK', '等你确认')}{CHANNELS[p.via ?? ''] ? ` · ${tr(`from ${CHANNELS[p.via ?? ''][1]}`, `来自${CHANNELS[p.via ?? ''][0]}`)}` : ''}</p>
                     <p className="mt-0.5 line-clamp-2 text-sm text-ink2">{p.request}{p.fen ? ` · ${money(p.fen)}` : ''}</p>
                   </div>
                   <Link to={`/confirm/${p.id}`} className="btn btn-ink todo-action">{tr('Review', '去确认')}</Link>

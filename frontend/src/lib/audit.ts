@@ -2,6 +2,7 @@ import type { AuditEntry, AuditLabels } from '../api/types'
 import type { MarkKind } from '../components/Seal'
 import { actionLabel } from './actions'
 import { shortAddr } from './format'
+import { CHANNELS } from './server'
 
 type Lang = 'zh' | 'en'
 export type AuditGroup = 'requests' | 'decisions' | 'actions' | 'security'
@@ -58,10 +59,9 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
 
 export const auditKind = (kind: string) => KINDS[kind] ?? { mark: 'change' as MarkKind, zh: kind, en: kind, group: 'actions' as const }
 
-// where a request came from, when not the app itself
-const CHANNEL: Record<string, [string, string]> = {
-  wechat: ['微信：', 'WeChat: '], wecom: ['企业微信：', 'WeCom: '], miniprogram: ['小程序：', 'Mini Program: '], wechat_ai: ['微信 AI：', 'WeChat AI: '],
-}
+// where a request came from, when not the app itself: '微信：', 'WeChat: '
+const CHANNEL: Record<string, [string, string]> = Object.fromEntries(
+  Object.entries(CHANNELS).map(([kind, [zh, en]]) => [kind, [`${zh}：`, `${en.replace(/^the /, '')}: `]]))
 // the Mini Program skill's interfaces (miniprogram/agent/foxyBank/mcp.json), in the customer's words
 const SKILL_WORDS: Record<string, [string, string]> = {
   getAccountSummary: ['查余额', 'read balances'], getSpendingReport: ['看支出', 'read spending'], listPayees: ['看收款人', 'read payees'],

@@ -7,6 +7,7 @@ import { api, errorText } from '../api/client'
 import { useLang } from '../i18n'
 import { useChat } from '../lib/chat'
 import { stamp } from '../lib/format'
+import { useHealth } from '../lib/server'
 
 /**
  * Tools for showing the demo, kept apart from the bank's own pages: move the bank's clock (so scheduled
@@ -17,7 +18,7 @@ export function DemoDock() {
   const { tr, lang } = useLang()
   const qc = useQueryClient()
   const { reload, newConversation } = useChat()
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const health = useHealth()
   const [open, setOpen] = useState(false)
   const clock = useQuery({ queryKey: ['clock'], queryFn: api.clock, enabled: open })
   const fault = useQuery({ queryKey: ['demo-fault'], queryFn: api.demoFaultStatus, enabled: open })

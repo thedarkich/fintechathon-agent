@@ -14,49 +14,9 @@ const CHIPS = {
 let seq = 0
 const nextId = () => `m${Date.now()}${seq++}`
 
-const { SPEECH_PLUGIN, WEB_VIEW } = require('../../config')
-
-// WeChat's speech plugin (微信同声传译). Only when switched on in config.js, after it is added to this AppID in the
-// Mini Program console and declared in app.json: asking for a plugin that isn't declared stalls the app's launch.
-// Off, there is no microphone button and everything else works.
-function speech() {
-  if (!SPEECH_PLUGIN) return null
-  try {
-    return requirePlugin('WechatSI').getRecordRecognitionManager()
-  } catch (e) {
-    return null
-  }
-}
-
-// The phone's position for a places search, WGS-84 as a browser gives it (the bank converts for Chinese maps). WeChat
-// asks the customer once (app.json: permission.scope.userLocation); no, or no position, is null and the search goes on
-// around the place they named or the bank's default area. Sent only with that search, never kept.
-function location() {
-  return new Promise((resolve) => {
-    if (!wx.getLocation) { resolve(null); return }
-    wx.getLocation({
-      type: 'wgs84',
-      success: (res) => resolve({ lat: Number(res.latitude.toFixed(5)), lon: Number(res.longitude.toFixed(5)) }),
-      fail: () => resolve(null)
-    })
-  })
-}
-
-// what the card shows of a search: the first five places, each with one short line of facts
-function placesView(res, en) {
-  const where = res.located === 'device' ? (en ? 'Near you' : '在你附近找的')
-    : res.located === 'named' ? (en ? `Near ${res.label}` : `在${res.label}附近找的`)
-      : (en ? `No location from the phone: looked around ${res.label}` : `没拿到你的位置，先按${res.label}附近找`)
-  const items = (res.items || []).slice(0, 5).map((p) => {
-    const facts = []
-    if (p.rating) facts.push(`★${p.rating}`)
-    if (p.cost_yuan) facts.push(en ? `about ¥${p.cost_yuan} each` : `人均¥${p.cost_yuan}`)
-    if (p.distance_m !== null && p.distance_m !== undefined) facts.push(p.distance_m >= 1000 ? `${(p.distance_m / 1000).toFixed(1)} km` : `${p.distance_m} m`)
-    if (p.hours) facts.push(String(p.hours).split(/\s+/)[0]) // the first opening range; the map has the rest
-    return { id: p.id, rank: p.rank, name: p.name, address: p.address || '', meta: facts.join(' · '), gcj: p.gcj || null }
-  })
-  return { where, located: res.located, items }
-}
+const { WEB_VIEW } = require('../../config')
+const places = require('../../utils/places')
+const speech = require('../../utils/speech')
 
 Page({
   data: { items: [], text: '', busy: false, linked: false, chips: CHIPS.zh, bottom: '', t: {},
@@ -72,7 +32,7 @@ Page({
     const cap = wx.getMenuButtonBoundingClientRect()
     const gap = Math.max(cap.top - win.statusBarHeight, 4)
     this.setData({ nav: { top: win.statusBarHeight, height: gap * 2 + cap.height, reserve: win.windowWidth - cap.left + 6 } })
-    this.voice = speech()
+    this.voice = speech.recognizer()
     this.setData({ canSpeak: !!this.voice })
     // from WeChat's AI (askFoxy's card): what was asked there and 小狐's answer become a chat here, on the same bank
     // conversation, so the customer carries on where the AI left off; onShow then opens it
@@ -232,10 +192,10 @@ Page({
     const item = this.data.items.find((x) => x.id === id)
     if (!item || !item.what) return
     this.patch(id, { placesError: '', found: null })
-    const located = (askLocation !== false && !item.near) ? location() : Promise.resolve(null)
+    const located = (askLocation !== false && !item.near) ? places.location() : Promise.resolve(null)
     located.then((here) => api.places(Object.assign({ q: String(item.what).slice(0, 30) },
       item.near ? { near: item.near } : {}, item.ref ? { ref: item.ref } : {}, here || {})))
-      .then((res) => this.patch(id, { found: placesView(res, getApp().globalData.lang === 'en') }))
+      .then((res) => this.patch(id, { found: places.view(res, getApp().globalData.lang === 'en') }))
       .catch((err) => this.patch(id, { placesError: err.message }))
   },
 
@@ -245,7 +205,7 @@ Page({
 
   onUseLocation(e) {
     const id = e.currentTarget.dataset.id
-    location().then((here) => {
+    places.location().then((here) => {
       if (!here) {
         wx.showToast({ title: api.t('没拿到位置：请在右上角 ··· → 设置里允许使用位置', 'No location: allow it under ··· → Settings'), icon: 'none' })
         return

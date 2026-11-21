@@ -12,11 +12,6 @@ export function yuan(fen?: number | null): string {
   return `${sign}¥${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')}`
 }
 
-export function fmtInt(n?: number | null): string {
-  if (n === null || n === undefined) return '0'
-  return n.toLocaleString('en-US')
-}
-
 export function timeAgo(iso: string, lang: 'zh' | 'en'): string {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
   if (s < 60) return lang === 'zh' ? `${s} 秒前` : `${s}s ago`

@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLang } from '../i18n'
 import { SiteHeader, SiteFooter } from '../components/SiteChrome'
 import { Icon, type IconName } from '../components/Icon'
 import { Seal } from '../components/Seal'
 import { Badge, IconDot, TierTag, type Tint } from '../components/bits'
-import { api, getAdminToken } from '../api/client'
+import { getAdminToken } from '../api/client'
 import { useAuth, useStartDemo } from '../lib/auth'
 import '../landing.css'
+import { useHealth } from '../lib/server'
 
 const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const LAST = 6
@@ -67,7 +67,7 @@ export default function LandingPage() {
   const navigate = useNavigate()
   const demo = useStartDemo()
   // the server can switch the one-click demo bank off (DEMO_ACCOUNTS_ENABLED): the button then signs in instead
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const health = useHealth()
   const demoOn = health.data?.demo_accounts !== false
   const step = useDemoStep()
   // the four steps beside the phone, lit as the phone reaches them

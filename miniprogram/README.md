@@ -145,6 +145,7 @@ The bank's server must be reachable from phones in mainland China without a VPN.
 - `app.js`, `config.js`: the bank's address, the token and the language, kept in WeChat storage.
 - `utils/api.js`: the calls to `/api/channels/miniprogram` (messages, the reads the card pages show, a plan by its id, places); `utils/handoff.js`: takes what WeChat's AI handed to a page; `utils/format.js`: money and period names.
 - `utils/chats.js`: the chats kept on the phone (at most 20, 60 messages each), each with its bank conversation.
+- `utils/places.js`: the phone's position for a places search and what the places card shows; `utils/speech.js`: the speech plugin's recognizer, or none when it is off.
 - `pages/chat`: the chat with 小狐: its own title bar (新对话 and 历史 by WeChat's capsule), the welcome screen, replies, confirm cards, links, suggested questions, and hold-to-speak when the speech plugin is on.
 - `pages/history`: the chats on this phone, grouped by day; open, delete, delete all.
 - `agent/`: the skill for WeChat's AI (see above); `scripts/check-skill.js`: its contract check; `images/`: the fox and the icons.
@@ -154,4 +155,4 @@ The bank's server must be reachable from phones in mainland China without a VPN.
 - `pages/settings`: the server address, the language, unlinking, and what WeChat's AI did recently.
 - `pages/web`: the bank app in a web-view, used only over https.
 
-The bank's side is `backend/app/api/miniprogram.py`, tested in `backend/tests/test_miniprogram.py`.
+The bank's side is `backend/app/api/miniprogram.py` (linking, chat, places, a plan's status) and `backend/app/api/miniprogram_skill.py` (the skill's interfaces), tested in `backend/tests/test_miniprogram.py`.

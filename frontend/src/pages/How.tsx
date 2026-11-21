@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../api/client'
 import { useNavigate } from 'react-router-dom'
 import { useLang } from '../i18n'
 import { SiteFooter, SiteHeader } from '../components/SiteChrome'
@@ -8,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { TierTag } from '../components/bits'
 import { useAuth, useStartDemo } from '../lib/auth'
 import '../landing.css'
+import { useHealth } from '../lib/server'
 
 /** How it stays safe: the one page with the inside view, for judges and the curious. */
 export default function How() {
@@ -15,7 +14,7 @@ export default function How() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const demo = useStartDemo()
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const health = useHealth()
   const demoOn = health.data?.demo_accounts !== false
   const tryIt = async () => {
     if (!user && !demoOn) { navigate('/login?next=%2Fassistant'); return }

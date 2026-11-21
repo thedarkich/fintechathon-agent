@@ -350,8 +350,3 @@ def match(text: str) -> Entry | None:
         if pattern.search(said) and not (unless and unless.search(said)):
             return entry
     return None
-
-
-def sources_line(entry: Entry, lang: str) -> str:
-    names = [s.zh if lang == "zh" else s.en for s in entry.sources]
-    return ("来源：" if lang == "zh" else "Source: ") + ("；" if lang == "zh" else "; ").join(names)

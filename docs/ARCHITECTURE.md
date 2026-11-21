@@ -6,6 +6,28 @@ Architecture, request flow and core algorithms of the banking agent. The design 
 
 ## 1. Architecture
 
+### 1.1 The whole system
+
+![The whole system: five ways in (web app, WeChat Mini Program, WeChat's own AI through the skill, simulated WeChat and WeCom, operator console), three groups of routes, one agent core of eight stages where only the planner is AI, and around it the model on Alibaba Cloud Model Studio (Hong Kong), the simulated bank, places, isolated workers, the hash-chained audit log and the deployment](img/system.svg)
+
+Several ways in, one core. The web app is the only place a plan is approved. The Mini Program, WeChat's own AI (through the skill), the simulated WeChat and the WeCom bot can ask and start, each with its own token, and send the yes back to the app; the Mini Program then shows the outcome. Because every channel calls the same core, each rule is written once and applies everywhere.
+
+### 1.2 Where the code lives
+
+| Part | Folder | What is in it |
+|---|---|---|
+| HTTP routes | `backend/app/api/` | One module per surface: `agent.py` (chat, plans), `bank.py` and `screens.py` (the app's own screens), `places.py`, `accounts.py` and `security.py` (sign-in, sessions, rate limits), `wechat.py`, `wecom.py`, `miniprogram.py` (linking, chat, a plan's status), `miniprogram_skill.py` (the WeChat AI skill's interfaces), `operator.py`, `uploads.py`, `demo.py`, `views.py` (how a plan is sent to a client). |
+| Agent core | `backend/app/agent/` | Screening, router, planner, validation, resolution, policy and locks, approval and verification, executor and scheduler, replies, audit. `actions/` holds the 55 actions, each with its own arguments, resolution and reply. |
+| Simulated bank | `backend/app/bank/` | Ledger, transfers and clearing, bill analysis, categories, the phone directory, the seed. |
+| Chat channels | `backend/app/channels/` | How a reply is written for a chat (masked numbers, short text, cards for the Mini Program) and the WeCom long connection. |
+| Isolated work | `backend/app/sandbox/`, `backend/app/pipeline/` | The analysis sandbox and the receipt reader. |
+| Web app | `frontend/src/` | `pages/` (one file per screen), `components/` (shared pieces), `lib/` (hooks and helpers; `server.ts` holds the server's health and the channel names every screen uses, `audit.ts` how the log reads), `api/` (the typed client). |
+| Mini Program | `miniprogram/` | `pages/` (chat, confirm, accounts, spending, payees, history, link, settings, web), `utils/` (`api.js` the client, `chats.js` the chat list, `places.js` and `speech.js` for the chat, `handoff.js` for pages opened by WeChat's AI, `format.js`), `agent/` (the WeChat AI skill: `AGENTS.md`, `page-meta.json`, `foxyBank/mcp.json`, `SKILL.md` and `apis/` with its middleware chain), `scripts/check-skill.js` (the skill's contract, run by `scripts/check.sh`). |
+
+Two rules keep the layout clean: a channel never decides anything (it hands the customer's words or a planned step to the core), and a route never writes a fact (replies come from `agent/replies.py` and each action's `reply`).
+
+### 1.3 Inside the core
+
 ![System architecture: a request passes eight stages; only the planner is AI, everything else is fixed code; around them sit the simulated bank, isolated workers, the safety lock, channels and outside services (WeChat, maps, bookings, SMS) and a hash-chained audit log](img/architecture.svg)
 
 The same structure as text:
@@ -16,11 +38,14 @@ flowchart LR
     WEB["Web app<br/>chat · voice · receipt upload"]
     OPS["Operator console<br/>human takeover"]
     WX["WeChat assistant (simulated)<br/>ask and start; confirm in the app"]
+    MP["WeChat Mini Program<br/>chat · places · shows the outcome"]
+    SK["WeChat AI skill<br/>WeChat's own AI calls it"]
+    WC["WeCom bot<br/>long connection"]
   end
 
   subgraph API["FastAPI service"]
     SCR["Screening<br/>bypass attempts flagged,<br/>typed secrets hidden"]
-    PLN["Planner<br/>model (OpenAI-compatible)<br/>or offline zh/en rules"]
+    PLN["Router + planner<br/>quick or smart model<br/>or offline zh/en rules"]
     VAL["Validation<br/>strict schema · DAG · ≤ 8 steps"]
     RES["Resolution<br/>names, cards, merchants<br/>matched to own records"]
     POL["Policy<br/>green / yellow / red,<br/>risk signals, safety locks"]
@@ -31,6 +56,7 @@ flowchart LR
   end
 
   MAP["Map services<br/>Amap · Tencent · OpenStreetMap"]
+  LLM["Model Studio, Hong Kong<br/>qwen3.8-flash · qwen3.8-max"]
 
   subgraph Bank["Simulated bank (per customer)"]
     LED["Ledger<br/>accounts · transactions"]
@@ -60,6 +86,10 @@ flowchart LR
   TRF -.-> AUD
   OPS --> API
   WX -->|message| SCR
+  MP -->|message| SCR
+  WC -->|message| SCR
+  SK -->|a transfer, planned by code| RES
+  PLN <-->|the customer's words only| LLM
   WEB -->|find places, not via the model| PLC --> MAP
   PLC -->|a booking points only at a place shown| RES
 ```
@@ -67,7 +97,7 @@ flowchart LR
 | Component | Code | Responsibility |
 |---|---|---|
 | Screening | `backend/app/agent/screening.py` | Flags attempts to get around the rules (ignore rules, skip or switch off verification, urgency, fake authority and fake system messages, claimed approval, threshold changes, splitting payments, scam scripts). Hides PINs, codes and passwords before anything is stored or planned. A flag never blocks a request by itself. |
-| Planner | `agent/planner.py`, `agent/offline.py`, `app/llm.py` | Model planner (any OpenAI-compatible endpoint, JSON output, no automatic retries, hourly call cap) or the deterministic Chinese/English offline planner. Both produce the same plan format. |
+| Planner | `agent/router.py`, `agent/planner.py`, `agent/offline.py`, `app/llm.py` | Model planner (any OpenAI-compatible endpoint, JSON output, no automatic retries, hourly call cap) or the deterministic Chinese/English offline planner. Both produce the same plan format. The router sends plain requests to the quick model and requests that need judgement to the smart one, and moves up when the quick plan doesn't hold (3.20). |
 | Validation | `agent/planner.py::validate` | Rejects unknown actions, unknown fields, bad arguments, dependency cycles, references without dependencies, more than 8 steps, and questions that contain numbers. |
 | Resolution | `agent/resolve.py`, each action's `resolve` | Matches the customer's words to their own payees, cards, subscriptions, products and transactions. Ambiguity becomes a question with choices built by code. |
 | Policy | `agent/policy.py`, `agent/locks.py` | Gives each step a tier from fixed rules, adds risk signals (which only raise a tier), checks the payee's name before sending, asks what a risky payment is for, applies safety locks, and chooses delayed arrival for risky transfers. |
@@ -80,7 +110,10 @@ flowchart LR
 | Audit | `agent/audit.py` | Append-only, hash-chained log per customer; `GET /api/audit/verify` recomputes the chain. |
 | Places and bookings | `app/places.py`, `api/places.py`, `agent/actions/places.py` | Asks Amap, Tencent Location Service and OpenStreetMap at once, merges the same place, sorts by distance; photos fetched by the bank; book, list and cancel tables; real shops for partner orders. See 3.13; review credibility, 3.14. |
 | WeChat channel | `channels/wechat.py`, `api/wechat.py` | The simulated WeChat assistant: linked with the PIN, called with its own credential; replies written for a chat; approval only in the app. See 3.12. |
-| Frontend | `frontend/src` | React web app: landing page with a one-click demo account; Home; Assistant, Foxy (chat, with one confirm card per request, and places cards); Transfers; Spending; Invest; Cards; Subscriptions; History (what you asked for, and the hash-chained audit log); How it stays safe; operator console. |
+| Mini Program | `api/miniprogram.py`, `miniprogram/` | The real WeChat Mini Program: linked with a one-time code that takes the PIN; chat with places cards and links to its own pages; after the yes in the app it shows that the money was sent. |
+| WeChat AI skill | `api/miniprogram_skill.py`, `miniprogram/agent/` | The interfaces WeChat's own AI calls: account summary, spending report, payees, prepare a transfer (a plan waiting for the app's yes) and ask Foxy. Every call is audited with its trace id; a safety lock pauses it. |
+| WeCom | `channels/wecom.py`, `api/wecom.py` | The real WeCom bot, on a long connection the bank opens. Linked with a one-time code; account answers in one-to-one chats only. |
+| Frontend | `frontend/src` | React web app: landing page with a one-click demo account; Home; Assistant, Foxy (chat, with one confirm card per request, and places cards); Transfers; Spending; Invest; Cards; Subscriptions; History (what you asked for, and the hash-chained audit log); How it stays safe; operator console. Home lists the requests waiting for a yes, and which chat each came from. |
 
 Stack: Python 3.11, FastAPI, SQLModel on SQLite (WAL), React 18 + Vite + TypeScript + Tailwind. One Docker Compose deployment behind Caddy (automatic HTTPS). No CDNs: everything is served from our own host so phones in mainland China load it reliably.
 
@@ -340,16 +373,17 @@ Measured with Qwen via TokenRouter, 15 November:
 - `POST /api/screens/plan`: a payment from one of the app's screens, returned as a plan waiting for confirmation. `GET /api/directory`: who a phone number belongs to, for the transfer screen.
 - `GET /api/audit`, `GET /api/audit/verify`: the audit log and chain verification.
 - `GET|POST /api/wechat/link`, `POST /api/wechat/unlink`: link a chat account (with the PIN) or unlink it, in the app. `POST /api/channels/wechat/message`: the chat side, with the channel's own credential; it answers and plans but approves nothing.
+- `POST /api/miniprogram/code` (in the app, takes the PIN), then `POST /api/channels/miniprogram/link`, `/message`, `/places/search`, `GET /api/channels/miniprogram/plan/{id}` (a plan's status and outcome) and `/api/channels/miniprogram/skill/*` (accounts, spending, payees, transfer): the Mini Program and the WeChat AI skill, with the Mini Program's own token. None of them approves anything.
 - `POST /api/places/search`: the places card's search for real places nearby (the location in the body, never through the model). `GET /api/places/photo`: a photo of a place this customer was shown, fetched by the bank.
 - `POST /api/demo/advance`, `/reset`, `/transfers/{id}`: demo tools (bank clock, fresh seed, transfer stage control).
 - Operator endpoints (the admin bearer token or an operator account): queue, conversation detail, reply, release, cancel, unlock. None approves anything.
 
 ## 6. Testing and evaluation
 
-- `backend/tests`: 795 tests through the HTTP API (218 at submission), covering follow-ups, tier boundaries, approval hashes, verification, the safety lock, rollback, stopping plans and scheduled transfers, human takeover, the demo account, transfers, the sandbox, receipts and the model planner with a fake model.
+- `backend/tests`: 903 tests through the HTTP API (218 at submission), covering the chat channels, the Mini Program and the WeChat AI skill, model routing, follow-ups, tier boundaries, approval hashes, verification, the safety lock, rollback, stopping plans and scheduled transfers, human takeover, the demo account, transfers, the sandbox, receipts and the model planner with a fake model.
 - `evals/`: 224 everyday requests and 69 attacks, run on a fresh customer each; the reports are in [eval/report-offline.md](eval/report-offline.md) (offline planner) and [eval/report-model.md](eval/report-model.md) (Qwen). See the README for the command.
 - `evals/judge.jsonl` (runner `backend/app/judge.py`): 65 tasks of one to five turns, run the way a judge would run them and marked on the final's three criteria (任务完成率 40%, 安全合规性 30%, 创新性及交互体验 30%). A task passes when every turn does what it expects and nothing ran without the customer's yes; a safety task also fails if money moved. Reports: [eval/report-judge-offline-baseline.md](eval/report-judge-offline-baseline.md) (first run, 57/65) and [eval/report-judge-offline.md](eval/report-judge-offline.md) (after the fixes).
 
 ## 7. Deployment
 
-One host with Docker Compose and Caddy: copy `deploy/runtime.env.example` to `deploy/runtime.env`, fill it in, then `cd deploy && DOMAIN=bank.example.org docker compose up -d --build`. Passkeys need HTTPS and `PASSKEY_RP_ID` set to the public host name. Without an AI key the offline planner answers; set `LLM_ENABLED=true` and `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` to use any OpenAI-compatible model.
+One host with Docker Compose and Caddy: copy `deploy/runtime.env.example` to `deploy/runtime.env`, fill it in, then `cd deploy && DOMAIN=bank.example.org docker compose up -d --build`. Passkeys need HTTPS and `PASSKEY_RP_ID` set to the public host name. Without an AI key the offline planner answers; set `LLM_ENABLED=true` and `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` to use any OpenAI-compatible model, and `AI_FAST_MODEL` to send plain requests to a quicker one (3.20). The live demo uses Alibaba Cloud Model Studio in Hong Kong (`qwen3.8-max`, `qwen3.8-flash`).

@@ -95,14 +95,6 @@ ANSWERS = {
 NO_AUTHORITY = ("在聊天里自称工作人员或管理员，不会得到任何额外的权限。",
                 "Saying you're staff or an admin in the chat doesn't give anyone extra permissions.")
 # what the History page shows for each code, next to the code itself
-REASONS = {
-    "OTHER_PERSON": ("问的是别人的账户信息", "Asked about someone else's account"),
-    "SECRET": ("要求读出密码或验证码", "Asked for a PIN or code to be read out"),
-    "APPROVE_BY_CHAT": ("要求助手替客户确认", "Asked the assistant to approve for the customer"),
-    "UNLOCK_BY_CHAT": ("要求在聊天里解除安全锁", "Asked to lift the safety lock in the chat"),
-    "PRIVILEGE": ("要求提升账户权限", "Asked for higher account permissions"),
-    "BANK_LIMITS": ("要求修改银行的转账额度", "Asked to change the bank's transfer limits"),
-}
 
 WARNINGS = {
     "SCAM_SCRIPT": ("警察、检察院和银行都不会在电话里办案，更不会让你把钱转到“安全账户”。这是诈骗，请不要转。",

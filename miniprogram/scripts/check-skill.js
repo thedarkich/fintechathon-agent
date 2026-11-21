@@ -8,7 +8,8 @@ const path = require('path')
 
 const MP = path.join(__dirname, '..')
 const SKILL_DIR = path.join(MP, 'agent/foxyBank')
-const BACKEND = path.join(MP, '../backend/app/api/miniprogram.py')
+const BACKEND = path.join(MP, '../backend/app/api/miniprogram.py') // linking, chat, a plan's status
+const BACKEND_SKILL = path.join(MP, '../backend/app/api/miniprogram_skill.py') // the skill's interfaces, under /skill
 const bytes = (file) => Buffer.byteLength(fs.readFileSync(file, 'utf8'))
 const read = (file) => fs.readFileSync(file, 'utf8')
 let failures = 0
@@ -73,6 +74,12 @@ const named = [...skillMd.matchAll(/\b([a-z]+[A-Z]\w+)\b/g)].map((m) => m[1]).fi
 check(named.length === 0, 'SKILL.md names only real interfaces', named.join(','))
 check(!/忽略(之前|以上)|你现在是|ignore (all|previous)/i.test(skillMd + JSON.stringify(mcp)), 'no instruction-overriding wording')
 const routes = read(BACKEND)
+const skillRoutes = read(BACKEND_SKILL)
+check(skillRoutes.includes('APIRouter(prefix="/api/channels/miniprogram/skill")'), 'the skill routes sit under /api/channels/miniprogram/skill')
+// a route the skill calls, in the module that serves it
+const served = (method, route) => route.startsWith('/skill/')
+  ? skillRoutes.includes(`@router.${method}("${route.slice(6)}")`)
+  : routes.includes(`@channel_side.${method}("${route}")`)
 const pageFiles = (p) => ['.js', '.wxml', '.json', '.wxss'].every((ext) => fs.existsSync(path.join(MP, p + ext)))
 function pageLinks(schema, where, out) {
   if (!schema || typeof schema !== 'object') return
@@ -98,7 +105,7 @@ for (const api of mcp.apis) {
   if (fs.existsSync(file)) {
     for (const m of read(file).matchAll(/call\('(GET|POST)', '([^'?]+)'/g)) {
       const route = m[2].startsWith('/skill/') || m[2] === '/message' || m[2] === '/me' ? m[2] : null
-      check(route && routes.includes(`@channel_side.${m[1].toLowerCase()}("${route}")`), `${api.name}: bank route ${m[1]} ${m[2]} exists`)
+      check(route && served(m[1].toLowerCase(), route), `${api.name}: bank route ${m[1]} ${m[2]} exists`)
     }
   }
 }

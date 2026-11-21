@@ -27,7 +27,6 @@ from app.bank.transfers import ResultUnknown
 from app.clock import CST
 from app.models import Conversation, Notification, Plan, now_iso
 
-MAX_STEPS = 8
 REF = re.compile(r"^\$(s\d{1,2})\.([a-z_]+)$")
 FINISHED = {"done", "failed", "cancelled", "skipped", "compensated"}
 

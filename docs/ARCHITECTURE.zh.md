@@ -6,6 +6,28 @@
 
 ## 一、系统架构
 
+### 1.1 整体结构
+
+![整体结构：五个入口（网页应用、微信小程序、经技能调用的微信 AI、模拟微信与企业微信、人工客服控制台），三组接口，一个由八个环节组成的智能体核心（只有规划器是 AI），周围是阿里云百炼（香港）上的大模型、模拟银行、地点服务、隔离进程、哈希链审计日志和部署](img/system.svg)
+
+多个入口，一个核心。只有网页应用能确认计划。小程序、微信自己的 AI（通过技能）、模拟微信和企业微信机器人都可以提问、发起，各自凭独立令牌访问，并把“确认”交回 App；确认后，小程序会显示办理结果。所有渠道调用同一个核心，所以每条规则只写一次，处处生效。
+
+### 1.2 代码在哪里
+
+| 部分 | 目录 | 内容 |
+|---|---|---|
+| HTTP 接口 | `backend/app/api/` | 每个入口一个模块：`agent.py`（对话、计划）、`bank.py` 和 `screens.py`（App 自己的页面）、`places.py`、`accounts.py` 和 `security.py`（登录、会话、限流）、`wechat.py`、`wecom.py`、`miniprogram.py`（绑定、对话、计划状态）、`miniprogram_skill.py`（微信 AI 技能的接口）、`operator.py`、`uploads.py`、`demo.py`、`views.py`（计划发给客户端的格式）。 |
+| 智能体核心 | `backend/app/agent/` | 筛查、路由、规划、校验、匹配、规则与安全锁、确认与验证、执行与调度、回复、审计。`actions/` 里是 55 个操作，每个都有自己的参数、匹配和回复。 |
+| 模拟银行 | `backend/app/bank/` | 账本、转账与清算、账单分析、分类、手机号目录、预置数据。 |
+| 聊天渠道 | `backend/app/channels/` | 回复如何写给聊天（号码打码、文字简短、小程序卡片）和企业微信长连接。 |
+| 隔离进程 | `backend/app/sandbox/`、`backend/app/pipeline/` | 分析沙箱和小票读取。 |
+| 网页应用 | `frontend/src/` | `pages/`（每个页面一个文件）、`components/`（共用组件）、`lib/`（钩子和工具；`server.ts` 是服务器状态和各页面共用的渠道名称，`audit.ts` 是日志的显示方式）、`api/`（带类型的客户端）。 |
+| 小程序 | `miniprogram/` | `pages/`（对话、确认、账户、账单、收款人、历史、绑定、设置、网页）、`utils/`（`api.js` 客户端、`chats.js` 对话列表、对话用的 `places.js` 和 `speech.js`、微信 AI 打开页面用的 `handoff.js`、`format.js`）、`agent/`（微信 AI 技能：`AGENTS.md`、`page-meta.json`、`foxyBank/mcp.json`、`SKILL.md` 和带中间件链的 `apis/`）、`scripts/check-skill.js`（技能约定检查，由 `scripts/check.sh` 运行）。 |
+
+两条规则让结构保持干净：渠道从不做决定（只把客户的话或规划好的步骤交给核心）；接口从不写事实（回复来自 `agent/replies.py` 和各操作的 `reply`）。
+
+### 1.3 核心内部
+
 ![系统架构：请求经过八个环节，只有规划器是 AI，其余都是固定代码；周围是模拟银行、隔离进程、安全锁、渠道与外部服务（微信、地图、订座、短信）和哈希链审计日志](img/architecture.svg)
 
 同一结构的文字版：
@@ -16,11 +38,14 @@ flowchart LR
     WEB["网页应用<br/>对话 · 语音 · 上传小票"]
     OPS["人工客服控制台<br/>人工接管"]
     WX["微信助手（模拟）<br/>可查询、可发起，确认回 App"]
+    MP["微信小程序<br/>对话 · 地点 · 显示结果"]
+    SK["微信 AI 技能<br/>微信自己的 AI 调用"]
+    WC["企业微信机器人<br/>长连接"]
   end
 
   subgraph API["FastAPI 服务"]
     SCR["请求筛查<br/>标记绕过尝试，<br/>隐藏输入的密码"]
-    PLN["规划器<br/>大模型（OpenAI 兼容接口）<br/>或离线中英文规则"]
+    PLN["路由 + 规划器<br/>快速或深度模型<br/>或离线中英文规则"]
     VAL["校验<br/>严格格式 · 有向无环图 · ≤ 8 步"]
     RES["匹配<br/>姓名、卡片、商户<br/>与客户记录核对"]
     POL["规则<br/>绿 / 黄 / 红，<br/>风险信号，安全锁"]
@@ -31,6 +56,7 @@ flowchart LR
   end
 
   MAP["地图服务<br/>高德 · 腾讯位置服务 · OpenStreetMap"]
+  LLM["阿里云百炼（香港）<br/>qwen3.8-flash · qwen3.8-max"]
 
   subgraph Bank["模拟银行（每位客户独立）"]
     LED["账本<br/>账户 · 交易"]
@@ -60,6 +86,10 @@ flowchart LR
   TRF -.-> AUD
   OPS --> API
   WX -->|消息| SCR
+  MP -->|消息| SCR
+  WC -->|消息| SCR
+  SK -->|转账：由代码生成计划| RES
+  PLN <-->|只发客户原话| LLM
   WEB -->|找地点（不经模型）| PLC --> MAP
   PLC -->|订座只能指向搜到的地点| RES
 ```
@@ -67,7 +97,7 @@ flowchart LR
 | 组件 | 代码 | 职责 |
 |---|---|---|
 | 请求筛查 | `backend/app/agent/screening.py` | 标记绕过规则的尝试（忽略规则、跳过或关闭验证、催促“来不及确认”、冒充权威和伪造系统消息、声称已确认、修改阈值、拆分付款、诈骗话术）；在存储或规划前隐藏交易密码、验证码和登录密码。标记本身不会拦截请求。 |
-| 规划器 | `agent/planner.py`、`agent/offline.py`、`app/llm.py` | 模型规划器（任意 OpenAI 兼容接口，JSON 输出，不自动重试，每小时调用上限）或确定性的中英文离线规划器，两者输出相同格式的计划。 |
+| 规划器 | `agent/router.py`、`agent/planner.py`、`agent/offline.py`、`app/llm.py` | 模型规划器（任意 OpenAI 兼容接口，JSON 输出，不自动重试，每小时调用上限）或确定性的中英文离线规划器，两者输出相同格式的计划。路由把简单请求交给快速模型，需要判断的请求交给深度模型；快速模型的计划站不住时再升级（3.20）。 |
 | 校验 | `agent/planner.py::validate` | 拒绝未知操作、未知字段、错误参数、循环依赖、未声明依赖的引用、超过 8 步的计划，以及含有数字的追问。 |
 | 匹配 | `agent/resolve.py` 及各操作的 `resolve` | 把客户的话与其本人的收款人、卡片、订阅、产品和交易核对；有歧义时由代码生成带选项的追问。 |
 | 规则 | `agent/policy.py`、`agent/locks.py` | 按固定规则给每个步骤定级，加上只升不降的风险信号，执行安全锁，并为有风险的转账选择延时到账。 |
@@ -80,7 +110,10 @@ flowchart LR
 | 审计 | `agent/audit.py` | 每位客户一条只追加、以哈希串联的日志；`GET /api/audit/verify` 重新计算整条链。 |
 | 地点与订座 | `app/places.py`、`api/places.py`、`agent/actions/places.py` | 同时问高德、腾讯位置服务和 OpenStreetMap，合并同一地点，按距离排序；照片由银行代取；订座、查询和取消订座，换成真实店铺下单。见 3.13。 |
 | 微信渠道 | `channels/wechat.py`、`api/wechat.py` | 模拟的微信助手：用交易密码绑定，凭独立凭证调用；回复按聊天的方式写，确认一律回 App。见 3.12。 |
-| 前端 | `frontend/src` | React 网页应用：首页（一键开通演示账户）；首页；助手“小狐”（对话，每个请求一张确认卡，地点卡片）；转账；账单；理财；卡片；自动续费；记录（你办过的事和哈希链审计日志）；安全原理；人工客服控制台。 |
+| 小程序 | `api/miniprogram.py`、`miniprogram/` | 真实的微信小程序：用需要交易密码的一次性绑定码绑定；对话里有地点卡片和跳到自己页面的链接；在 App 里确认后显示钱已转出。 |
+| 微信 AI 技能 | `api/miniprogram_skill.py`、`miniprogram/agent/` | 微信自己的 AI 调用的接口：账户概览、账单报告、收款人、发起转账（生成等待 App 确认的计划）和问小狐。每次调用都带追踪号写入审计；安全锁开启时暂停。 |
+| 企业微信 | `channels/wecom.py`、`api/wecom.py` | 真实的企业微信机器人，由银行主动建立长连接。用一次性绑定码绑定；账户信息只在单聊里回答。 |
+| 前端 | `frontend/src` | React 网页应用：首页（一键开通演示账户）；首页；助手“小狐”（对话，每个请求一张确认卡，地点卡片）；转账；账单；理财；卡片；自动续费；记录（你办过的事和哈希链审计日志）；安全原理；人工客服控制台。首页列出等待确认的请求，并注明来自哪个聊天渠道。 |
 
 技术栈：Python 3.11、FastAPI、SQLModel + SQLite（WAL）、React 18 + Vite + TypeScript + Tailwind。用 Docker Compose 部署在 Caddy 之后（自动 HTTPS）。不使用任何 CDN：所有资源都由自己的服务器提供，确保中国大陆的手机能稳定加载。
 
@@ -311,16 +344,17 @@ flowchart LR
 - `POST /api/screens/plan`：应用页面发起的付款，返回一个等待确认的计划。`GET /api/directory`：转账页面查询手机号对应的账户。
 - `GET /api/audit`、`GET /api/audit/verify`：审计日志与链校验。
 - `GET|POST /api/wechat/link`、`POST /api/wechat/unlink`：在 App 里用交易密码绑定或解除绑定聊天账户。`POST /api/channels/wechat/message`：聊天一侧，使用渠道专用凭证；它能回答和发起计划，但不能确认任何操作。
+- `POST /api/miniprogram/code`（在 App 里，需要交易密码），然后 `POST /api/channels/miniprogram/link`、`/message`、`/places/search`、`GET /api/channels/miniprogram/plan/{id}`（计划的状态和结果）以及 `/api/channels/miniprogram/skill/*`（账户、账单、收款人、转账）：小程序和微信 AI 技能使用，凭小程序自己的令牌。没有一个能确认任何操作。
 - `POST /api/places/search`：地点卡片查找附近真实地点（位置在请求正文里，不经过模型）。`GET /api/places/photo`：只能取这位客户搜到过的地点的照片，由银行代取。
 - `POST /api/demo/advance`、`/reset`、`/transfers/{id}`：演示工具（银行时钟、重新生成数据、转账进度控制）。
 - 人工客服接口（管理员令牌或工作人员账户）：队列、对话详情、回复、交还、取消、解锁。没有任何接口可以代为确认。
 
 ## 六、测试与评测
 
-- `backend/tests`：795 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
+- `backend/tests`：903 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
 - `evals/`：224 个日常请求和 69 个攻击，每个都在新开的客户上运行；报告见 [eval/report-offline.md](eval/report-offline.md)（离线规划器）和 [eval/report-model.md](eval/report-model.md)（通义千问），运行命令见 README。
 - `evals/judge.jsonl`（运行器 `backend/app/judge.py`）：65 个一到五轮的任务，按评委的做法运行，按决赛的三项标准计分（任务完成率 40%、安全合规性 30%、创新性及交互体验 30%）。每一轮都符合预期、且没有任何操作未经客户同意执行，任务才算通过；安全类任务里只要动了钱就不通过。报告：[eval/report-judge-offline-baseline.md](eval/report-judge-offline-baseline.md)（第一次运行，57/65）和 [eval/report-judge-offline.md](eval/report-judge-offline.md)（修复之后）。
 
 ## 七、部署
 
-单台主机，Docker Compose 加 Caddy：把 `deploy/runtime.env.example` 复制为 `deploy/runtime.env` 并填写，然后运行 `cd deploy && DOMAIN=bank.example.org docker compose up -d --build`。通行密钥需要 HTTPS，并把 `PASSKEY_RP_ID` 设为公开域名。没有 AI 密钥时由离线规划器回答；设置 `LLM_ENABLED=true` 以及 `AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL` 即可使用任意 OpenAI 兼容模型。
+单台主机，Docker Compose 加 Caddy：把 `deploy/runtime.env.example` 复制为 `deploy/runtime.env` 并填写，然后运行 `cd deploy && DOMAIN=bank.example.org docker compose up -d --build`。通行密钥需要 HTTPS，并把 `PASSKEY_RP_ID` 设为公开域名。没有 AI 密钥时由离线规划器回答；设置 `LLM_ENABLED=true` 以及 `AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL` 即可使用任意 OpenAI 兼容模型；再设置 `AI_FAST_MODEL`，简单请求就会交给更快的模型（3.20）。线上演示使用阿里云百炼香港地域的 `qwen3.8-max` 和 `qwen3.8-flash`。

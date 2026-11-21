@@ -9,6 +9,7 @@ import { SealMark, type MarkKind } from '../components/Seal'
 import { usePhone } from '../components/Verify'
 import { useChat } from '../lib/chat'
 import { stamp, yuan } from '../lib/format'
+import { useHealth } from '../lib/server'
 
 const MARK: Record<TransferStatus, MarkKind> = {
   accepted: 'pending', clearing: 'pending', arrived: 'done', returned: 'undone', cancelled: 'cancelled',
@@ -136,7 +137,7 @@ function SmsPanel() {
 export function TransfersSection({ className = '' }: { className?: string }) {
   const { tr, lang } = useLang()
   const qc = useQueryClient()
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const health = useHealth()
   const list = useQuery({
     queryKey: ['transfers', lang], queryFn: () => api.transfers(lang),
     refetchInterval: (query) => (query.state.data?.items.some((t) => t.status === 'accepted') ? 4000 : false),
