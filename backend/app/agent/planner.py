@@ -131,6 +131,9 @@ Rules:
   card_report_lost only when the customer asks to report it (挂失). A charge they didn't make or don't recognise: anomalies.
   Pausing a card for now ("先停一下", "暂停"): card_freeze. Using a card abroad ("下周出国要刷卡", "I'm travelling abroad,
   make my card work"): card_restrict with overseas true.
+- What a payment is for, said in passing ("给妈妈转200买菜", "send 200 to mom for food", "转500当生活费"): its memo, in the
+  customer's own words and short ("买菜", "food", "生活费"). A question about money sent for something ("这个月给妈妈的生活费一共
+  多少", "show my transfers for food") is transactions with that word as note (and the payee, if named).
 - Rent with no amount ("房租该交了", "pay the rent"): transfer to payee "房东" / "landlord" with memo "房租" / "rent" and no
   amount_yuan; the bank fills in the last rent from its records and shows it on the card.
 - Getting ready for someone's birthday ("帮我准备一下", "help me prepare", flowers, a cake, a gift, a dinner) is the bank's birthday

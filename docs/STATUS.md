@@ -655,6 +655,17 @@ the confirm page show them as a result card (`utils/receipt.wxss`): the kind, th
 fact a row, and 「一键取消这些」 for a review. Checked in DevTools against a local bank (review and a ¥200 transfer) and
 by `test_after_the_yes_the_mini_program_reads_what_was_done_step_by_step`. Now 1,003 tests: 992 backend, 11 browser.
 
+### 21 November (late): what a payment is for becomes its note
+
+「send 200 to mom for food」, 「给妈妈转200买菜」, 「当饭钱」, 「还饭钱」 had no note: only an explicit 备注 filled one. The
+rules (offline.PURPOSES) and the model's instructions now read the purpose said in passing (买菜, 饭钱, 生活费, 房租, 学费,
+红包, 话费, 车费, food, groceries, rent…) into the transfer's note, which the bank already kept with the transfer and its
+transaction. The note is on the confirm card, in the reply after the yes (「备注：买菜」, a row of the Mini Program's
+result card), and in every transaction list (web app, chat). A question about it searches by note: 「这个月给妈妈的生活费
+一共多少」 and 「show my transfers for food」 are transactions with `note` (TransactionsArgs.note, the search route and
+the card's later pages take it too). A note stays data: screened like the rest of the message. tests/test_transfer_notes.py;
+now 1,016 tests: 1,005 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

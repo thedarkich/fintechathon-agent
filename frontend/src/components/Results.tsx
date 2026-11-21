@@ -61,7 +61,7 @@ export function TxnList({ items, hidden = false }: { items: Txn[]; hidden?: bool
           <CategoryIcon code={x.category} size="1rem" badge />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{x.merchant}{x.status === 'declined' && <Badge tone="red" className="ml-2">{tr('declined', '已拒绝')}</Badge>}</p>
-            <p className="text-xs text-ink2">{category(x.category, lang)} · {stamp(x.at)}</p>
+            <p className="truncate text-xs text-ink2">{category(x.category, lang)} · {stamp(x.at)}{x.memo ? ` · ${tr('note', '备注')} ${x.memo}` : ''}</p>
           </div>
           <span className={`num shrink-0 font-semibold ${x.fen > 0 ? 'text-jade' : ''}`}>{hidden ? '¥ ••••' : `${x.fen > 0 ? '+' : ''}${yuan(x.fen)}`}</span>
         </li>
@@ -113,7 +113,7 @@ function txnRows(items: Txn[], tr: (en: string, zh: string) => string, lang: 'zh
   return items.map((x) => ({
     key: x.id, muted: x.status === 'declined', lead: <CategoryIcon code={x.category} size="1rem" badge />,
     main: <>{x.merchant}{x.status === 'declined' && <span className="ml-1.5 text-xs text-cinnabar">{tr('declined', '已拒绝')}</span>}</>,
-    sub: `${category(x.category, lang)} · ${stamp(x.at)}`,
+    sub: `${category(x.category, lang)} · ${stamp(x.at)}${x.memo ? ` · ${tr('note', '备注')} ${x.memo}` : ''}`,
     value: <span className={x.fen > 0 ? 'text-jade' : ''}>{x.fen > 0 ? '+' : ''}{yuan(x.fen)}</span>,
   }))
 }

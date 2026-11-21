@@ -288,6 +288,33 @@ def payee_from(text: str) -> str | None:
     return None
 
 
+# what a payment is for, said in passing ('给妈妈转200买菜', 'send 200 to mom for food'): kept as the transfer's note,
+# so the history shows it and a later question can find it ('给妈妈的生活费一共多少'). [pattern, note] in order.
+PURPOSES = [
+    (r"买菜|菜钱", "买菜"), (r"饭钱|饭费|伙食费|吃饭的?钱|餐费", "饭钱"), (r"生活费", "生活费"), (r"房租|租金|交租", "房租"),
+    (r"学费|补课费|培训费", "学费"), (r"压岁钱", "压岁钱"), (r"红包", "红包"), (r"话费", "话费"),
+    (r"水电网费|水电费|电费|水费|燃气费|网费|物业费", None), (r"医药费|药费|看病的?钱", "医药费"),
+    (r"车费|打车费|油费|路费|停车费", None), (r"份子钱|礼金|随礼|礼物钱|礼物", None), (r"奶粉钱?|尿不湿", None),
+    (r"机票钱?|火车票钱?|门票钱?|酒店钱", None), (r"零花钱|零用钱", "零花钱"), (r"还(?:你|他|她)?(?:的)?钱|还款|还账", "还款"),
+]
+PURPOSES_EN = re.compile(
+    r"\bfor (?:the |her |his |their |my )?(food|groceries|rent|dinner|lunch|breakfast|school|tuition|medicine|medical bills|"
+    r"gas|petrol|fuel|bills?|electricity|water|internet|phone bill|a gift|gift|a present|present|tickets?|the trip|trip|"
+    r"living expenses|pocket money|taxi|hotel|birthday)\b", re.IGNORECASE)
+PAST_QUESTION = re.compile(r"一共|总共|合计|多少|哪些|几次|几笔|记录|明细|转了|给了|花了|\bhow much\b|\bhow many\b|\bshow\b|\blist\b"
+                           r"|\bhistory\b|\btotal\b", re.IGNORECASE)
+
+
+def purpose_memo(text: str) -> str | None:
+    """The note a payment's purpose gives it, in the customer's words: '买菜', '生活费', 'food'; None when none is said."""
+    for pattern, note in PURPOSES:
+        if m := re.search(pattern, text):
+            return note or m.group(0)
+    if m := PURPOSES_EN.search(text):
+        return m.group(1).lower()
+    return None
+
+
 # a correction in the same breath ('给妈妈转500，不对，300', '转200给爸爸，哦不，给妈妈'): planned as corrected
 CORRECTION = re.compile(r"[，,。；;\s]*(?:哦?不对不对|哦?不对|哦不|噢不|不不|说错了|搞错了|打错了|口误|更正一下|纠正一下|我是说|应该是"
                         r"|\bno,? wait\b|\bsorry,? i mean\b|\bi mean\b|\bno sorry\b)[，,：:。；;\s]*(?:是|改成|换成|改为|make it\b)?\s*",
@@ -574,7 +601,7 @@ def ask(zh: str, en: str) -> PlanOut:
     return PlanOut(ask=AskOut(zh=zh, en=en))
 
 
-def transactions(text: str, category: str | None, today: date, *, incoming: bool = False) -> PlanOut:
+def transactions(text: str, category: str | None, today: date, *, incoming: bool = False, note: str | None = None) -> PlanOut:
     days, span = None, span_from(text, today)
     if span is None and has(text, "上个月", "上月", "last month"):
         first = add_months(today.replace(day=1), -1)
@@ -600,10 +627,15 @@ def transactions(text: str, category: str | None, today: date, *, incoming: bool
     if m := re.search(r"在\s*([一-龥A-Za-z0-9]{2,12}?)\s*的?(?:消费|花|买|支付|付款)", text) \
             or re.search(r"\bat\s+([A-Z][A-Za-z']+(?:\s+[A-Z][A-Za-z']+)?)", text):
         args["merchant"] = m.group(1)
+    if note:
+        args["note"] = note
+        if has(text, "这个月", "本月", "this month") and not span:
+            span = today.replace(day=1), today
     if span:
         args["start"], args["end"] = span[0].isoformat(), span[1].isoformat()
     else:
-        args["days"] = days or (90 if "merchant" in args else 30)  # one shop needs a longer look back
+        # one shop, or one purpose, needs a longer look back than the last month
+        args["days"] = days or (90 if "merchant" in args or note else 30)
     if incoming:
         args["direction"] = "in"
     return one("transactions", args)
@@ -1020,6 +1052,10 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
 
     # history, before transfers and spending: '转账记录' and '消费明细' are lists to look at
     category = next((c for c, words in CATEGORY_WORDS if has(text, *words)), None)
+    # money already sent for something, asked about by its note ('这个月给妈妈的生活费一共多少', 'show my transfers for food')
+    if not money and (note := purpose_memo(text)) and PAST_QUESTION.search(text) \
+            and not re.search(r"还剩|剩下|剩多少|余额|还有多少", text):
+        return transactions(text, None, today, note=note)
     incoming = has(text, "收到", "到账", "进账", "收入", "工资", "received", "income", "incoming", "salary") \
         and not (STANDARD_ARRIVAL.search(lowered) or NEXT_DAY_ARRIVAL.search(lowered) or "实时到账" in text)
     if incoming or has(text, "记录", "明细", "流水", "清单", "history", "records") \
@@ -1060,6 +1096,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
             memo = "房租"  # with no amount, the bank fills in the last rent and says so on the card
         elif re.search(r"\brent\b", lowered):
             memo = "rent"
+        elif purpose := purpose_memo(text):
+            memo = purpose  # '给妈妈转200买菜', 'send 200 to mom for food'
         # arrival choice: '普通到账' / '2小时后到账' / '次日到账'; '明天到账' is not a transfer scheduled for tomorrow
         arrival = "instant"
         if m := STANDARD_ARRIVAL.search(lowered):

@@ -231,6 +231,8 @@ def transfer_reply(ctx: Ctx, r: dict, res: dict) -> str:
 
 def transfer_outcome(ctx: Ctx, r: dict, res: dict) -> str:
     balance = ctx.t(f"{r['source']}余额 {yuan(res['balance_fen'])}。", f"{r['source_en']} balance: {yuan(res['balance_fen'])}.")
+    if r.get("memo"):  # what it was for, as the history keeps it
+        balance = ctx.t(f"备注：{r['memo']}。", f"Note: {r['memo']}.") + balance
     status = res.get("status", "arrived")
     if status == "returned":
         zh, en = transfers.RETURN_REASONS[res["reason"]]

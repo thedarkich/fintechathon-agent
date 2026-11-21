@@ -94,6 +94,7 @@ async def search_transactions(request: Request, start: date, end: date, category
                               merchant: str | None = Query(None, max_length=40), payee_id: str | None = Query(None, max_length=40),
                               direction: Literal["in", "out", "any"] = "any", min_fen: int | None = Query(None, ge=0),
                               max_fen: int | None = Query(None, ge=0), limit: int | None = Query(None, ge=1, le=50),
+                              note: str | None = Query(None, max_length=20),
                               offset: int = Query(0, ge=0), size: int = Query(10, ge=1, le=50),
                               user_id: str = Depends(require_user)):
     """One page of a search, as the assistant's transactions card ran it (its query), or one day of the calendar.
@@ -101,7 +102,7 @@ async def search_transactions(request: Request, start: date, end: date, category
     if end < start or (end - start).days > 800:
         raise problem(400, "Pick a range of at most 800 days.", "请选择不超过 800 天的时间范围。", "BAD_RANGE")
     r = {"start": start.isoformat(), "end": end.isoformat(), "category": category, "merchant": merchant, "payee_id": payee_id,
-         "direction": direction, "min_fen": min_fen, "max_fen": max_fen, "limit": limit}
+         "direction": direction, "min_fen": min_fen, "max_fen": max_fen, "limit": limit, "note": note}
     with Session(request.app.state.runtime.engine) as session:
         rows = matching(session, user_id, r)
         return {"count": len(rows), "items": [txn_view(t) for t in rows[offset:offset + size]]}

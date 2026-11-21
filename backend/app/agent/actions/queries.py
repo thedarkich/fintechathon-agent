@@ -75,6 +75,8 @@ class TransactionsArgs(Args):
     direction: Literal["in", "out", "any"] = "any"
     min_yuan: float | None = Field(default=None, ge=0)
     max_yuan: float | None = Field(default=None, ge=0)
+    # a payment's note, or part of it ('生活费', '买菜', 'food'): what the customer said the money was for
+    note: str | None = Field(default=None, max_length=20)
     # only when the customer asks for a number ('my last 5 payments'); otherwise every match, a page at a time
     limit: int | None = Field(default=None, ge=1, le=50)
 
@@ -110,11 +112,12 @@ def transactions_resolve(ctx: Ctx, args: TransactionsArgs) -> dict:
             "merchant": merchant, "payee_id": payee_id, "direction": args.direction,
             "payee_name": payee.name if payee else None, "payee_name_en": (payee.name_en or payee.name) if payee else None,
             "min_fen": to_fen(args.min_yuan) if args.min_yuan is not None else None,
-            "max_fen": to_fen(args.max_yuan) if args.max_yuan is not None else None, "limit": args.limit}
+            "max_fen": to_fen(args.max_yuan) if args.max_yuan is not None else None, "limit": args.limit,
+            "note": (args.note or "").strip() or None}
 
 
 PAGE = 10  # rows per page of a transactions card; the card pages through the rest (GET /api/bank/transactions/search)
-QUERY = ("start", "end", "category", "merchant", "payee_id", "direction", "min_fen", "max_fen", "limit")
+QUERY = ("start", "end", "category", "merchant", "payee_id", "direction", "min_fen", "max_fen", "limit", "note")
 
 
 def matching(session, user_id: str, r: dict) -> list[Txn]:
@@ -127,6 +130,8 @@ def matching(session, user_id: str, r: dict) -> list[Txn]:
         rows = [t for t in rows if r["merchant"].casefold() in t.counterparty.casefold()]
     if r.get("payee_id"):
         rows = [t for t in rows if t.payee_id == r["payee_id"]]
+    if r.get("note"):
+        rows = [t for t in rows if t.memo and r["note"].casefold() in t.memo.casefold()]
     if r.get("direction") == "in":
         rows = [t for t in rows if t.amount_fen > 0]
     elif r.get("direction") == "out":
@@ -149,7 +154,7 @@ def transactions_run(ctx: Ctx, r: dict) -> dict:
 
 def txn_view(t: Txn) -> dict:
     return {"id": t.id, "at": t.at, "merchant": t.counterparty, "fen": t.amount_fen, "category": t.category,
-            "channel": t.channel, "status": t.status, "kind": t.kind}
+            "channel": t.channel, "status": t.status, "kind": t.kind, "memo": t.memo}
 
 
 def txn_scope(ctx: Ctx, r: dict) -> str:
@@ -161,6 +166,9 @@ def txn_scope(ctx: Ctx, r: dict) -> str:
     if r.get("payee_name"):
         zh.append(f"收款人 {r['payee_name']}")
         en.append(f"payee {r['payee_name_en']}")
+    if r.get("note"):
+        zh.append(f"备注含“{r['note']}”")
+        en.append(f"note “{r['note']}”")
     if r.get("category"):
         zh.append(f"类别 {LABELS[r['category']][0]}")
         en.append(f"category {LABELS[r['category']][1]}")
@@ -178,6 +186,7 @@ def transactions_reply(ctx: Ctx, r: dict, result: dict) -> str:
     head = ctx.t(f"{span} 共 {result['count']} 笔，支出 {yuan(result['out_fen'])}，收入 {yuan(result['in_fen'])}。",
                  f"{result['count']} transactions from {span_en}: {yuan(result['out_fen'])} out, {yuan(result['in_fen'])} in.")
     lines = [f"· {item['at'][5:16].replace('T', ' ')} {item['merchant']} {yuan(item['fen'])}"
+             + (ctx.t(f"（备注：{item['memo'][:20]}）", f" (note: {item['memo'][:20]})") if item.get("memo") else "")
              + (ctx.t("（已拒绝）", " (declined)") if item["status"] == "declined" else "")
              for item in result["items"]]
     pages = -(-result["count"] // PAGE)
