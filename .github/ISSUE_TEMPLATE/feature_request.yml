@@ -1,0 +1,21 @@
+name: Idea or request
+description: A scenario the bank should handle, or a change to how it works
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What a customer needs
+      description: In their words, if you can (Chinese or English).
+      placeholder: "下个月房租到期前提醒我，并预留 3000"
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: What the rules should decide
+      description: Which tier it should be, what needs the customer's yes, and what must never happen.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else

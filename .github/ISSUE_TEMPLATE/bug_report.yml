@@ -1,0 +1,50 @@
+name: Bug report
+description: Something the bank, the assistant or the Mini Program did wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security problem (a way to move money or approve without the customer's yes, or to leak data), please don't file it here: see SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you said or did, what you expected, and what happened instead.
+      placeholder: "I said 给妈妈转200 and expected a yellow card, but ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Web app
+        - Assistant (chat)
+        - WeChat Mini Program
+        - WeChat AI skill
+        - WeCom
+        - Simulated WeChat
+        - Operator console
+        - Backend / API
+    validations:
+      required: true
+  - type: dropdown
+    id: planner
+    attributes:
+      label: Planner
+      options:
+        - Offline rules (no AI key)
+        - Model (Qwen or another)
+        - Don't know
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from a fresh demo account if you can. Leave out PINs, codes and keys.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Plan or log excerpt
+      description: The plan's steps, tiers and rule codes, or the relevant audit entries.
+      render: text

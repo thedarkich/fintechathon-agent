@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">Central Union Bank · Foxy, the banking AI agent</title>
+  <desc id="desc">An illustration of the idea: a customer's sentence becomes a plan, fixed rules put each step on a green, yellow or red tier, and a confirm card waits for the customer's yes.</desc>
+
+  <rect width="1200" height="440" rx="26" fill="#FBFCFA"/>
+  <rect x="1" y="1" width="1198" height="438" rx="25" fill="none" stroke="#DCE3DF" stroke-width="2"/>
+
+  <g id="title-block" transform="translate(64 0)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="0" y="76" font-size="18" font-weight="600" fill="#1A7F4F" letter-spacing="1.5">FINTECHATHON 2026 · BANKING AI AGENT</text>
+    <text x="0" y="140" font-size="54" font-weight="800" fill="#13221B">中联银行 · 小狐</text>
+    <text x="0" y="186" font-size="30" font-weight="700" fill="#13221B">Say it once. Money moves</text>
+    <text x="0" y="224" font-size="30" font-weight="700" fill="#13221B">only when you say yes.</text>
+    <text x="0" y="276" font-size="21" fill="#4A5A52">The AI plans. Fixed code decides what is allowed,</text>
+    <text x="0" y="304" font-size="21" fill="#4A5A52">and code, not the AI, states every fact.</text>
+    <text x="0" y="374" font-size="17" fill="#1A7F4F" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">55 actions · 3 tiers · audit chain · 中文/EN</text>
+  </g>
+
+  <!-- the mechanism: sentence → tiers → the yes -->
+  <g id="project-proof" transform="translate(668 40)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="0" y="0" width="468" height="54" rx="14" fill="#13221B"/>
+    <text x="22" y="35" font-size="21" font-weight="600" fill="#FBFCFA">“给周凯转800” · send ¥800 to Zhou Kai</text>
+
+    <g transform="translate(0 70)">
+      <rect x="0" y="0" width="148" height="44" rx="12" fill="#E8F5EE"/>
+      <text x="74" y="29" font-size="18" font-weight="700" fill="#1A7F4F" text-anchor="middle">直接办 · green</text>
+      <rect x="160" y="0" width="148" height="44" rx="12" fill="#FFF3D6"/>
+      <text x="234" y="29" font-size="18" font-weight="700" fill="#8A5A00" text-anchor="middle">需确认 · yellow</text>
+      <rect x="320" y="0" width="148" height="44" rx="12" fill="#C2410C"/>
+      <text x="394" y="29" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="middle">需验证 · red</text>
+    </g>
+
+    <g transform="translate(0 130)">
+      <rect x="0" y="0" width="468" height="230" rx="18" fill="#FFFFFF" stroke="#DCE3DF" stroke-width="2"/>
+      <rect x="0" y="0" width="8" height="230" rx="4" fill="#C2410C"/>
+      <text x="28" y="40" font-size="22" font-weight="800" fill="#13221B">周凯 · ¥800.00</text>
+      <text x="28" y="70" font-size="18" fill="#4A5A52">Payee added today · name check: account held</text>
+      <text x="28" y="94" font-size="18" fill="#4A5A52">by someone else · arrives in 2 hours, cancellable</text>
+      <text x="28" y="130" font-size="18" font-weight="700" fill="#C2410C">Red: over ¥500 to a payee added today</text>
+      <rect x="28" y="152" width="200" height="50" rx="12" fill="#13221B"/>
+      <text x="128" y="184" font-size="19" font-weight="700" fill="#FBFCFA" text-anchor="middle">PIN + SMS code</text>
+      <rect x="244" y="152" width="196" height="50" rx="12" fill="#FFFFFF" stroke="#DCE3DF" stroke-width="2"/>
+      <text x="342" y="184" font-size="19" font-weight="600" fill="#13221B" text-anchor="middle">Cancel</text>
+    </g>
+  </g>
+</svg>
