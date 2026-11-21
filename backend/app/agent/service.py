@@ -447,6 +447,12 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
             summary="[rejected plan]"))
         session.commit()
         return conversation, out, None
+    if warning and proposed.steps and all(REGISTRY[s.action].query and s.action not in ("explain", "handoff")
+                                          for s in proposed.steps):
+        # a scam script whose plan only looks things up ('警察说要把钱转到监管账户' read as a balance check): nothing to
+        # move, and showing the balance helps the script along; the warning stands alone, whoever planned it
+        audit.append(session, user.id, "scam_answer", {"flags": flags, "dropped": [s.action for s in proposed.steps]})
+        proposed = PlanOut()
     if not proposed.steps:
         if warning:  # a scam script with nothing to plan: the warning, not a question that helps it along ('转给谁？')
             out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))

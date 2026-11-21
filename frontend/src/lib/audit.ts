@@ -14,6 +14,7 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   skill_call: { mark: 'query', zh: '微信 AI 调用', en: 'WeChat AI call', group: 'requests' },
   plan_proposed: { mark: 'change', zh: '提出计划', en: 'Plan proposed', group: 'requests' },
   route_escalated: { mark: 'change', zh: '转交深度模型', en: 'Handed to the smart model', group: 'requests' },
+  scam_answer: { mark: 'blocked', zh: '诈骗话术：只给提醒', en: 'Scam script: a warning only', group: 'security' },
   plan_rejected: { mark: 'refused', zh: '计划被拒', en: 'Plan rejected', group: 'security' },
   followup_error: { mark: 'change', zh: '追问未能承接', en: 'Follow-up not linked', group: 'requests' },
   followup_invalid: { mark: 'change', zh: '追问未能承接', en: 'Follow-up not linked', group: 'requests' },
@@ -130,6 +131,7 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
         codes: `${s(d.source)}: ${actions.join(' → ') || '—'}${errors.length ? ` · ${errors.join(', ')}` : ''}${why.length ? ` · ${why.join(', ')}` : ''}`,
       }
     }
+    case 'scam_answer': return { text: tr('The request read like a scam script, so the bank answered with a warning and looked nothing up', '请求像诈骗话术，银行只给出防骗提醒，不查询也不办理'), codes: list(d.flags).join(', ') }
     case 'route_escalated': return { text: tr("The quick model's plan needed more judgement, so the smart model planned it", '快速模型的计划需要更多判断，交给深度模型重新规划'), codes: list(d.why).join(', ') }
     case 'plan_rejected': return { text: tr("It failed the bank's checks and was not used", '没有通过银行的校验，没有使用'), codes: list(d.errors).join(', ') }
     case 'followup_error': case 'followup_invalid':

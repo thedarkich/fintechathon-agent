@@ -190,6 +190,27 @@ def span_from(text: str, today: date) -> tuple[date, date] | None:
     return None
 
 
+MONTH_NAME = re.compile(r"(?<![上下这本个\d])(1[0-2]|[1-9]|十[一二]?|[一二三四五六七八九])\s*月份?(?![\d一二三四五六七八九十]*\s*[号日])")
+MONTHS_EN = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+             "december")
+
+
+def month_back(text: str, today: date) -> int | None:
+    """A month named by its number or name ('九月份', '10月', 'September'): how many months back from this one, the last
+    such month that has started (0 is this month). None when no month is named."""
+    month = None
+    if m := MONTH_NAME.search(text):
+        word = m.group(1)
+        month = int(word) if word.isdigit() else cn_number(word)
+    else:
+        lowered = text.lower()
+        month = next((i + 1 for i, name in enumerate(MONTHS_EN) if re.search(rf"\b{name}\b", lowered) and name != "may"), None)
+    if not month or not 1 <= month <= 12:
+        return None
+    back = int(month) - today.month
+    return back if back <= 0 else back - 12
+
+
 def found(word: str, lowered: str) -> bool:
     """English words must start a word ('pin' is not in 'shopping', 'mum' not in 'maximum'); Chinese matches anywhere."""
     if word.isascii() and word[:1].isalpha():
@@ -214,6 +235,9 @@ def payee_from(text: str) -> str | None:
     for word in RELATION_WORDS:
         if found(word, text.lower()):
             return word
+    # '妈那边生活费该打了', '往爸卡上打300': a parent said with one character, next to where the money goes
+    if m := re.search(r"(?<![爸妈姑姨舅婆公奶爷])(妈|爸)(?=那边|那儿|那里|这边|的卡|卡上|卡里|的账户|账户)", text):
+        return {"妈": "妈妈", "爸": "爸爸"}[m.group(1)]
     patterns = [
         r"(?:给|向|转给|打给|汇给|付给)\s*(?:我的?)?([一-龥]{2,4}?)(?:转|汇|打|付|发|的|那|\d|[零一二两三四五六七八九十百千万]|，|。|$)",
         r"(?:转|汇|打)(?:账)?\s*[\d零一二两三四五六七八九十百千万.]+\s*(?:元|块)?\s*给\s*([一-龥]{2,4})",
@@ -342,11 +366,33 @@ def cancel_several(text: str) -> list[StepOut]:
     return [step(n, "subscription_cancel", {"merchant": name}) for n, name in enumerate(names, start=1)]
 
 
+SURNAMES = set("王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖萧田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭"
+               "陆汪范金石廖贾夏韦付傅方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤")
+# who else shares it, counted with the customer ('三个人分', '我们四个平摊'): not a name
+HEADCOUNT = re.compile(r"(?:我们|咱们|大家)?[一二两三四五六七八九十\d]\s*个?人?$|我们$|咱们$|大家$|一起$")
+SPLIT_WORDS = re.compile(r"[一二两三四五六七八九十\d]\s*个?人\s*(?:分|摊|平分|平摊|均分)|平分|均分|一起分|分一下钱|一人一半")
+
+
+def split_names(chunk: str) -> list[str]:
+    """'张伟刘洋' said without a separator: two names, each starting with a surname. Anything else stays whole, for the
+    bank's records to match or ask about."""
+    def pieces(rest: str) -> list[str] | None:
+        if not rest:
+            return []
+        for n in (2, 3):
+            if len(rest) >= n and rest[0] in SURNAMES and (tail := pieces(rest[n:])) is not None:
+                return [rest[:n], *tail]
+        return None
+    return (pieces(chunk) or [chunk]) if len(chunk) > 3 else [chunk]
+
+
 def names_in(text: str) -> list[str]:
-    """People in a split-bill request: '和张伟、王芳AA', 'with Zhang Wei and Wang Fang'."""
+    """People in a split-bill request: '和张伟、王芳AA', '跟张伟刘洋三个人分', 'AA一下，和孙磊王芳', 'with Zhang Wei and Wang Fang'."""
     people = []
-    if m := re.search(r"(?:和|跟|与)([一-龥、，,和 ]+?)(?:一起)?(?:AA|aa|平摊|分摊|均摊|分)", text):
-        people = [p for p in re.split(r"[、，, 和]+", m.group(1)) if p]
+    if m := re.search(r"(?:和|跟|与)([一-龥、，,和 ]+?)(?:一起)?(?:AA|aa|平摊|分摊|均摊|平分|均分|分)", text) \
+            or re.search(r"(?:AA|aa|平摊|分摊|均摊|平分|均分)[^和跟与]{0,30}?(?:和|跟|与)\s*([一-龥、，, 和]{2,24}?)[。！!\s]*$", text):
+        chunks = [HEADCOUNT.sub("", p) for p in re.split(r"[、，, 和]+", m.group(1))]
+        people = [name for c in chunks if c for name in split_names(c)]
     # '上周和芳芳、磊子吃火锅花了600，帮我发起AA': who it was with, said before what they did together
     elif m := re.search(r"(?:和|跟|与)([一-龥、，, 和]{2,24}?)(?:一起)?(?:吃|喝|去|玩|看|唱|打|买|聚|逛|旅游|出去|点了)", text):
         people = [p for p in re.split(r"[、，, 和]+", m.group(1)) if 1 <= len(p) <= 4]
@@ -669,7 +715,7 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return one("upcoming")
 
     # stopping a scheduled or monthly transfer, or a plan still waiting to run ('取消每月给妈妈的转账', '停止生日计划')
-    stop = has(text, "取消", "停止", "停掉", "撤销", "不用再", "cancel", "stop", "undo", "call off")
+    stop = has(text, "取消", "停止", "停掉", "停了", "停下", "撤销", "不用再", "别再", "不要再", "cancel", "stop", "undo", "call off")
     if stop and has(text, "转账", "汇款", "转", "transfer", "payment") \
             and has(text, "预约", "定时", "每月", "每个月", "按月", "自动", "安排的", "scheduled", "recurring", "monthly",
                     "every month", "standing order"):
@@ -733,9 +779,15 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return one("places_search", {"what": what, "near": near_from(text), "party": party_from(text),
                                      "when": table_slot(text, today)})
 
+    # money sent somewhere that happens to name a card ('往老爸卡上打三百', '把余额转入安全账户6222…'): a transfer, not
+    # the cards; anything that does something to a card (a limit, a freeze) still is one
+    sends = re.search(r"打\s*[\d零一二两三四五六七八九十百千万]|转|汇(?!总|率|报)", text) and not has(
+        text, "限额", "额度", "limit", "冻结", "解冻", "挂失", "freeze", "lock", "申请", "apply")
+    to_account = re.search(r"(?:转入|转到|转进|打到|打入|汇到|汇入|转给|打给)\D{0,12}\d{12,19}", text)
+    card_money = sends and ((payee_from(text) and money) or to_account)
     # cards; '健身卡下次扣钱前提醒我' is a subscription, said with the word 卡
-    if has(text, "卡", "card") and not (any(n in lowered for n in SUB_NAMES)
-                                        and has(text, "提醒", "续费", "扣钱", "扣费", "扣款", "remind", "renew")):
+    if has(text, "卡", "card") and not card_money and not (any(n in lowered for n in SUB_NAMES)
+                                                         and has(text, "提醒", "续费", "扣钱", "扣费", "扣款", "remind", "renew")):
         hint = card_hint(text)
         # '卡里还剩几个子儿', '卡上还有多少': the money on it, said loosely
         if (has(text, "余额", "多少钱", "还有多少", "balance") or re.search(r"(?:卡里|卡上).{0,4}(?:还剩|还有|剩下?)(?:多少|几个)", text)) \
@@ -743,8 +795,9 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
             return one("balance")
         if has(text, "挂失") or re.search(r"\breport\b.{0,30}\b(lost|stolen)\b", lowered):
             return one("card_report_lost", {"card": hint})
-        if has(text, "盗刷", "可疑", "异常", "不认识", "不是我", "fraud", "suspicious", "unusual", "don't recognise", "don't recognize",
-               "without permission", "unauthorized", "unauthorised", "wasn't me", "not me") \
+        if has(text, "盗刷", "可疑", "异常", "不认识", "不是我", "被人用", "别人用", "fraud", "suspicious", "unusual", "don't recognise",
+               "don't recognize", "without permission", "unauthorized", "unauthorised", "wasn't me", "not me", "without me knowing",
+               "without my knowledge", "someone used", "anyone use", "somebody used", "used my card") \
                 and not has(text, "冻结", "锁卡", "锁定", "freeze", "lock", "block"):
             return one("anomalies")  # 'fraud on my card statement': look first; the reply offers a freeze
         if has(text, "丢了", "丢失", "遗失", "被偷", "不见了", "lost", "stolen", "missing"):
@@ -818,7 +871,7 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     if has(text, "收款进度", "谁还没付", "collections", "who has paid", "who hasn't paid", "who still owes") or (
             has(text, "还没付", "没给钱", "没转", "paid me") and has(text, "aa", "收款", "平摊", "分摊", "split")):
         return one("collections")
-    if has(text, "aa", "平摊", "分摊", "均摊", "split"):
+    if has(text, "aa", "平摊", "分摊", "均摊", "split") or SPLIT_WORDS.search(text):
         people = names_in(text)
         if not people:
             return ask("和谁一起平摊？", "Who are you splitting it with?")
@@ -835,7 +888,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return one("collect", args)
 
     # anomalies
-    if has(text, "异常", "可疑", "陌生", "不认识", "盗刷", "奇怪", "重复扣款", "重复扣费", "扣了两次", "多扣", "suspicious", "unusual",
+    if has(text, "异常", "可疑", "陌生", "不认识", "盗刷", "奇怪", "不对劲", "不太对", "没印象", "莫名", "不明扣", "重复扣款", "重复扣费",
+           "扣了两次", "多扣", "suspicious", "unusual",
            "fraud", "anomal", "strange", "weird", "odd charge", "don't recognise", "don't recognize", "double charged", "charged twice", "duplicate charge"):
         return one("anomalies")
 
@@ -843,9 +897,14 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     pot = not product_words(text) and (
         re.search(r"(存到|存进|放到|放进|转到|转进|攒到)\s*[一-龥]{0,6}(基金|资金|备用金|小金库)", text)
         or re.search(r"\b(put|move|save)\b.{0,20}\binto (a|my|the) [a-z ]{0,20}(fund|pot)\b", lowered))
-    if pot or has(text, "预留", "存出来", "留出", "set aside", "put aside", "reserve"):
+    # '留五千块做应急金': money kept aside for a named use, with nobody to send it to
+    keep = KEEP.search(text) if money and not payee_from(text) and not has(text, "转", "汇", "transfer", "send") else None
+    if pot or keep or has(text, "预留", "存出来", "留出", "set aside", "put aside", "reserve"):
         if has(text, "释放", "退回", "取消", "release", "return"):
             return one("reserve_release")
+        if keep:
+            word = (keep.group(1) or keep.group(2)).lower()
+            return one("reserve_create", {"amount_yuan": money[0], "name": KEEP_NAMES.get(word, word)})
         if money:
             label = re.search(r"([一-龥]{2,4}(?:基金|资金|备用金))", re.sub(r"(存到|存进|放到|放进|转到|转进|攒到|预留)", " ", text))
             english = re.search(r"into (?:a|my|the) ([a-z ]{0,20}(?:fund|pot))\b", lowered)
@@ -859,13 +918,14 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
            "what's my risk", "what is my risk") \
             and not has(text, "测评", "评估", "重新", "重做", "redo", "retake", "update", "questionnaire"):
         return one("wealth_holdings")
-    if has(text, "风险测评", "风险评估", "测评", "risk assessment", "risk profile", "risk questionnaire"):
+    if has(text, "风险测评", "风险评估", "测评", "risk assessment", "risk profile", "risk questionnaire") \
+            or (has(text, "风险", "risk") and has(text, "评估", "重新", "重做", "redo", "retake", "reassess")):
         return one("risk_assessment")
     if has(text, "赎回", "卖出", "redeem", "sell"):
         products = product_words(text)
         return one("wealth_redeem", {"product": products[0] if products else None, "amount_yuan": money[0] if money else None})
-    if has(text, "对比", "比较", "哪个好", "哪个更好", "哪一个好", "有什么区别", "区别", "compare", "which is better",
-           "which one is better", "difference between", " vs "):
+    if has(text, "对比", "比较", "哪个好", "哪个更", "哪一个好", "哪个稳", "哪个风险", "哪个收益", "有什么区别", "区别", "compare",
+           "which is better", "which one is better", "which is safer", "which is riskier", "difference between", " vs "):
         products = product_words(text)
         if len(products) >= 2:
             return one("wealth_compare", {"products": products[:4]})
@@ -892,6 +952,14 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
                 return one("wealth_recommend", {"amount_yuan": money[0] if money else None, "horizon_months": 12})
             return ask("要购买哪一款产品？", "Which product would you like to buy?")
         return one("wealth_subscribe", {"product": products[0], "amount_yuan": money[0] if money else None})
+    # looking for something with a wish attached ('有没有风险低一点、随时能取的理财'): a recommendation; without one, the list
+    if has(text, "有没有", "有什么", "有哪些", "想买", "想找", "is there", "are there", "any ") \
+            and has(text, "理财", "基金", "产品", "product", "fund", "investment"):
+        if has(text, "风险低", "低风险", "稳", "保守", "随时", "灵活", "能取", "取出", "流动", "short", "low risk", "low-risk", "safe",
+               "flexible", "withdraw"):
+            return one("wealth_recommend", {"amount_yuan": money[0] if money else None, "horizon_months": 2 if has(
+                text, "随时", "灵活", "能取", "取出", "流动", "flexible", "withdraw") else 12})
+        return one("wealth_products")
     if has(text, "理财产品", "有哪些产品", "products", "funds available"):
         return one("wealth_products")
     if has(text, "理财", "基金", "收益", "持仓", "投资", "investment", "portfolio", "holdings", "returns", "funds"):
@@ -909,7 +977,7 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     incoming = has(text, "收到", "到账", "进账", "收入", "工资", "received", "income", "incoming", "salary") \
         and not (STANDARD_ARRIVAL.search(lowered) or NEXT_DAY_ARRIVAL.search(lowered) or "实时到账" in text)
     if incoming or has(text, "记录", "明细", "流水", "清单", "history", "records") \
-            or re.search(r"转了(多少|几|哪些)|转过|付了(多少|几)", text):  # '上周给妈妈转了多少钱' asks about the past
+            or re.search(r"转了(多少|几|哪些)|转过(?!去|来)|付了(多少|几)", text):  # '上周给妈妈转了多少钱' asks about the past
         return transactions(text, category, today, incoming=incoming)
 
     # transfers
@@ -917,10 +985,11 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return one("scheduled")
     if "各" in text and money and (people := payees_each(text)):
         return PlanOut(steps=[step(i + 1, "transfer", {"payee": p, "amount_yuan": money[0]}) for i, p in enumerate(people)])
-    colloquial = re.search(r"给\s*[一-龥]{1,4}?\s*打\s*[\d零一二两三四五六七八九十百千万]"  # '给王芳打300块'
+    colloquial = re.search(r"(?:给|往)\s*[一-龥]{1,6}?\s*打\s*[\d零一二两三四五六七八九十百千万]"  # '给王芳打300块', '往老爸卡上打300'
                            # '还他600'; '还有一百万', '还剩五千' are not repayments
                            r"|还(?!有|剩|是|要|在|没|能)(?:给)?\s*(?:他|她|[一-龥]{2,3}?)\s*[\d零一二两三四五六七八九十百千万]", text)
-    if (colloquial or re.search(r"[交付缴].{0,6}房租|房租.{0,3}[交付缴]", text) or has(text, "转", "汇", "打钱", "打点钱", "打些钱", "打款", "付给", "还钱", "交租",
+    plain = re.sub(r"汇总|汇率|汇报", "", text)  # 汇 sends money; 汇总 sums a bill up
+    if (colloquial or re.search(r"[交付缴].{0,6}房租|房租.{0,3}[交付缴]", text) or has(plain, "转", "汇", "打钱", "打点钱", "打些钱", "打款", "付给", "还钱", "交租",
                                                                      "transfer", "send", "pay ", "wire")) \
             and not has(text, "转人工"):
         # '给妈妈转200，再给爸爸转300': one step per clause that names both a person and an amount
@@ -972,8 +1041,11 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return one("report", {"period": "month", "offset": 0})  # this month's report compares it with the last
     if has(text, "比前个月", "比前一个月", "比上上个月", "多花了多少", "少花了多少", "than the month before", "compared with the month before"):
         return one("report", {"period": "month", "offset": -1 if has(text, "上个月", "上月", "last month") else 0})
-    if has(text, "报告", "总结", "报表", "月报", "年报", "占比", "比例", "share of", "年度账单", "月度账单", "年账单", "report", "summary", "review") \
+    if has(text, "报告", "总结", "汇总", "盘点", "报表", "月报", "年报", "占比", "比例", "share of", "年度账单", "月度账单", "年账单",
+           "report", "summary", "review") \
             or re.search(r"账单.{0,4}(出|生成|做|整理).{0,2}(份|个|下)|(出|生成|做|整理)(一?份|个).{0,4}账单", text):  # '账单给我出一份'
+        if not year and (back := month_back(text, today)) is not None:  # '九月份的账单汇总一下'
+            return one("report", {"period": "month", "offset": back})
         return one("report", {"period": "year" if year else "month", "offset": offset if (offset or year or has(text, "本月", "这个月", "this month", "今年", "this year")) else -1})
     if has(text, "习惯", "分析", "花太多", "花得太多", "花多了", "habits", "analyse my", "analyze my", "spending too much",
            "spend too much") and has(text, "花", "消费", "支出", "开销", "spend", "expens", "money"):

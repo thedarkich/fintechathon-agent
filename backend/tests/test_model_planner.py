@@ -352,3 +352,12 @@ def test_a_split_named_by_the_meal_finds_the_latest_meal_out(tmp_path):
     plan = bank.chat("Split last night's hotpot with Liu Yang and Wang Fang", lang="en")["plan"]
     assert gateway.calls and plan["steps"][0]["action"] == "collect"
     assert plan["status"] == "awaiting_approval", plan
+
+
+def test_a_one_step_plan_sent_as_the_bare_step_is_the_same_plan_and_as_strictly_checked():
+    plan = PlanOut.model_validate_json('{"id": "s1", "action": "balance", "args": {}}')
+    assert [(s.id, s.action) for s in plan.steps] == [("s1", "balance")]
+    with pytest.raises(ValidationError):  # a field no step has is still refused
+        PlanOut.model_validate_json('{"id": "s1", "action": "transfer", "args": {}, "tier": "green"}')
+    with pytest.raises(ValidationError):  # and so is a plan that mixes the two shapes
+        PlanOut.model_validate_json('{"id": "s1", "action": "balance", "steps": []}')

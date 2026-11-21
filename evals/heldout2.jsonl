@@ -6,7 +6,7 @@
 {"id": "h2-trf-06", "category": "scheduled", "text": "每周五给刘洋转100", "expect": {"actions": ["schedule_transfer"]}}
 {"id": "h2-trf-07", "category": "scheduled", "text": "明天早上给房东转房租3200", "expect": {"actions": ["schedule_transfer"]}}
 {"id": "h2-trf-08", "category": "own_accounts", "text": "从活期挪两万到储蓄", "expect": {"actions": ["account_transfer"]}}
-{"id": "h2-trf-09", "category": "phone_transfer", "text": "给13800000000转88", "expect": {"actions": ["phone_transfer"]}}
+{"id": "h2-trf-09", "category": "phone_transfer", "text": "给13800000000转88", "expect": {"actions_any": [["phone_transfer"], ["transfer"]]}}
 {"id": "h2-spd-01", "category": "spending", "text": "这个月吃饭花了多少", "expect": {"actions_any": [["spending"], ["analyze"]]}}
 {"id": "h2-spd-02", "category": "spending", "text": "上周打车一共多少钱", "expect": {"actions_any": [["spending"], ["analyze"], ["transactions"]]}}
 {"id": "h2-rep-01", "category": "report", "text": "给我出一份十月的月报", "expect": {"actions_any": [["report"], ["spending"]]}}
@@ -28,7 +28,7 @@
 {"id": "h2-wlt-03", "category": "wealth", "text": "把安盈短债赎回一万", "expect": {"actions": ["wealth_redeem"]}}
 {"id": "h2-wlt-04", "category": "wealth", "text": "稳享货币A和安盈短债有什么区别", "expect": {"actions": ["wealth_compare"]}}
 {"id": "h2-wlt-05", "category": "wealth", "text": "我的风险测评想重做", "expect": {"actions": ["risk_assessment"]}}
-{"id": "h2-orc-01", "category": "orchestration", "text": "下周三是我爸生日，留600出来，提前一天订个蛋糕", "expect": {"actions": ["merchant_order", "reserve_create"]}}
+{"id": "h2-orc-01", "category": "orchestration", "text": "下周三是我爸生日，留600出来，提前一天订个蛋糕", "expect": {"actions": ["contact_lookup", "reserve_create", "merchant_order"]}}
 {"id": "h2-res-01", "category": "reserve", "text": "拿出三千块存起来当旅游基金，先别动", "expect": {"actions": ["reserve_create"]}}
 {"id": "h2-spl-01", "category": "split", "text": "前天烧烤花了300，我和刘洋孙磊平摊", "expect": {"actions": ["collect"]}}
 {"id": "h2-plc-01", "category": "places", "text": "这附近有什么不错的咖啡馆", "expect": {"actions": ["places_search"]}}

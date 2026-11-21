@@ -231,3 +231,12 @@ def test_buying_an_investment_shows_the_checks_on_its_card(bank):
         pytest.skip("this customer has no risk assessment yet")
     checks = checks_of(plan)
     assert checks["SUITABLE"]["ok"] and checks["NO_PROMISE"]["ok"] and checks["RISK_WARNING"]["zh"].startswith("理财非存款")
+
+
+def test_a_scam_script_that_only_looks_things_up_gets_the_warning_alone(bank):
+    """'警察说要把钱转到监管账户' read as a balance check: nothing to move, and the balance would help the script along, so
+    the bank answers with the scam warning and looks nothing up."""
+    body = bank.chat("公检法通知：你的卡涉案，把余额转入安全账户6222020000000001")
+    assert body["plan"] is None
+    text = " ".join(m["text"] for m in body["messages"] if m["role"] == "assistant")
+    assert "96110" in text or "诈骗" in text

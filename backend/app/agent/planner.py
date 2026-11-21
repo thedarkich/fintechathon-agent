@@ -4,7 +4,7 @@ name a tier, approve, verify or reach the bank, and unknown fields are rejected.
 import re
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.agent import screening
 from app.agent.actions import REGISTRY
@@ -40,6 +40,15 @@ class PlanOut(BaseModel):
     steps: list[StepOut] = Field(default_factory=list, max_length=8)
     ask: AskOut | None = None
     suspicious: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def one_bare_step(cls, data):
+        """A model sometimes answers a one-step plan with the step alone ({"id": "s1", "action": ...}) instead of
+        {"steps": [...]}. That is the same plan; it is still checked as strictly as any other step."""
+        if isinstance(data, dict) and "action" in data and not {"steps", "ask", "suspicious"} & data.keys():
+            return {"steps": [data]}
+        return data
 
 
 def refs_in(value) -> set[str]:

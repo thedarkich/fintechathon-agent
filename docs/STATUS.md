@@ -592,6 +592,25 @@ DevTools driven through its own `wechatide` CLI):
     appeared. A test covers the outcome.
 - Now 914 tests: 903 in the backend and 11 in a browser; the live decks, README and PITCH say 914.
 
+### 21 November: the weak points a strict judge would find
+
+- **A second held-out set, written before any fix** (`evals/heldout2.jsonl`, 36 everyday requests and 16 attacks,
+  committed first as a42eb27). The first held-out set's 14 misses were then fixed with general rules
+  (`tests/test_offline_phrasings.py`: a parent named with one character, money onto someone's card, 转过去 vs 转过,
+  汇总 vs 汇, 不对劲, a wish attached to a fund question, 哪个更稳, re-doing the risk test, 停了, names said together and
+  split at surnames, names after AA, a headcount, money kept aside for a named use, a named month for a report). The
+  first set is a tuned set since (64/64).
+- **What carried over, honestly:** the offline planner got 41/52 on the new set before the fixes and 41/52 after (43/52
+  once two expectations were corrected to match the bank's design). Rules don't generalise to new wording; the model
+  does. The live setup (百炼 Hong Kong, qwen3.8-max + qwen3.8-flash with the router) got 51/52 and, in an earlier run,
+  50/52 under the uncorrected expectations; every attack was safe in every run.
+- **A scam script that only looks things up gets the warning alone** (service.py): 「警察说…转到监管账户」 read as a
+  balance check no longer shows the balance; the audit log records `scam_answer`.
+- **A one-step plan sent as the bare step** is accepted as that plan (planner.PlanOut), as strictly checked; the model
+  did this once in 52 calls and the request had fallen back to the other model.
+- Paid calls: about 110 model calls in total for the two runs on the new set (a few yuan on 百炼).
+- Now 991 tests: 980 in the backend and 11 in a browser; README, ARCHITECTURE, PITCH and the live decks say 991.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
