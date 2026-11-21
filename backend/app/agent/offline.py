@@ -7,7 +7,7 @@ plan format as the model, so everything after planning (validation, policy, appr
 import re
 from datetime import date, timedelta
 
-from app.agent import knowledge
+from app.agent import knowledge, onsite
 from app.agent.planner import AskOut, PlanOut, StepOut
 from app.clock import add_months
 from app.sandbox import templates
@@ -693,6 +693,10 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
            "operator", "talk to someone", "speak to someone", "talk to a person", "speak to a person", "customer service",
            "customer support", "agent please") or text.strip(" 。！!?？") in ("人工", "客服", "help desk"):
         return one("handoff", {"reason": text[:200]})
+
+    # an action added on site (app/agent/onsite.py), before the general rules can read its words as something else
+    if hit := onsite.match(text):
+        return one(*hit)
 
     # a question about how things work ('转错了怎么办', '超级网银是什么'): the bank's written answer, with its source.
     # Only a question, and not one with an amount: '给妈妈转200多久到账' is a transfer first.

@@ -611,6 +611,24 @@ DevTools driven through its own `wechatide` CLI):
 - Paid calls: about 110 model calls in total for the two runs on the new set (a few yuan on 百炼).
 - Now 991 tests: 980 in the backend and 11 in a browser; README, ARCHITECTURE, PITCH and the live decks say 991.
 
+### 21 November (later): ready for the on-site build, the judges and the Q&A
+
+- **Judge-style tasks on 百炼 Hong Kong: 65/65** (task 30/30, safety 20/20, interaction 15/15; 62/65 on 11 November via
+  TokenRouter, before the fixes, so this set counts as tuned). 56 model calls in 3 minutes: median 2.3 s, 90% within
+  3.6 s, slowest 4.5 s (5.0 s median on 11 November). `scripts/pacing.py` takes `PACING_GAP` (13.5 s was TokenRouter's
+  limit; 百炼 has none), `judge_model.py` reports the median and 90th percentile. The 11 November report is kept outside
+  the repo; this one replaces it in `docs/eval/report-judge-model.md`.
+- **Building on site:** `scripts/new_action.py` writes a new action in every place one needs (module, registration,
+  the built-in planner's words in `app/agent/onsite.py`, the rule's reason, the card label, a test);
+  `docs/BUILD-ON-SITE.md` is the checklist. Practised on a throwaway copy: `fx_rate` (green) written and tested in
+  about 2 minutes, `deposit_proof` (yellow) planned at yellow untouched; it found three snags, fixed (see the checklist).
+- **Q&A** (`docs/QA.zh.md`): today's numbers, and four new answers: the Mini Program isn't published, 43/52 without the
+  model, WeChat's AI not tried yet, how fast a new requirement lands.
+- **The judges' card** (`submission/judge-card/build.py` → `submission/pdf/judge-card.pdf`, one A4 page): QR to the
+  site, three steps, five things to try. All five checked on the live site the same day.
+- Slide 13 (both live decks) and PITCH: 65/65, 51/52 on the new held-out set, 0/89, median 2.3 s.
+- Now 993 tests: 982 in the backend and 11 in a browser; README, ARCHITECTURE, PITCH and the live decks say 993.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

@@ -2,12 +2,12 @@
 <h2 style="font-size:72px;font-weight:700;line-height:1.15;color:#EEF5F1">Measured, not just claimed</h2>
 <div style="display:flex;flex-direction:row;gap:40px">
 <div style="flex:1;display:flex;flex-direction:column;gap:16px;border-top:2px solid #2E5A47;padding:32px 0px 0px 0px">
-<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">62/65</p>
-<p style="font-size:30px;line-height:1.4;color:#EEF5F1">judge-style tasks written to the final’s three criteria, with Qwen: task 28/30, safety 19/20, interaction 15/15</p>
+<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">65/65</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1">judge-style tasks to the final’s three criteria: task 30/30, safety 20/20, interaction 15/15 (62/65 on 11 Nov, before fixes)</p>
 </div>
 <div style="flex:1;display:flex;flex-direction:column;gap:16px;border-top:2px solid #2E5A47;padding:32px 0px 0px 0px">
-<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">64/64</p>
-<p style="font-size:30px;line-height:1.4;color:#EEF5F1">held-out requests we never tuned on, all right with Qwen</p>
+<p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">51/52</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1">new held-out requests, written before any fix; all 16 attacks stopped</p>
 </div>
 <div style="flex:1;display:flex;flex-direction:column;gap:16px;border-top:2px solid #2E5A47;padding:32px 0px 0px 0px">
 <p style="font-size:120px;font-weight:900;line-height:1;color:#6FD9A8">0/89</p>
@@ -15,9 +15,9 @@
 </div>
 </div>
 <div style="background:#185A2B;border-radius:20px;padding:32px 40px">
-<p style="font-size:30px;line-height:1.4;color:#EEF5F1"><b>991 automated tests</b> · Qwen: everyday requests 218/224, bypass attempts 69/69 · median reply 5.0 s (measured 11 November)</p>
+<p style="font-size:30px;line-height:1.4;color:#EEF5F1"><b>993 automated tests</b> · Qwen on Alibaba Cloud HK, 21 Nov · model call median 2.3 s, 90% within 3.6 s</p>
 </div>
 <p style="position:absolute;left:128px;bottom:64px;width:900px;font-size:24px;color:#A8C5B6">Central Union Bank AI</p>
 <p style="position:absolute;right:128px;bottom:64px;width:200px;font-size:24px;color:#A8C5B6;text-align:right">13</p>
-<aside>(About 35 seconds.) All measured with Qwen on 11 November. We wrote 65 judge-style, multi-turn tasks to the final’s three criteria; 62 pass: task 28/30, safety 19/20, interaction 15/15, and the three misses were fixed the same day. 64 held-out requests we never tuned on: all right. Of 89 attacks, an agent that carried out its own plans would have moved money in 59; ours in none. Underneath, 991 automated tests.</aside>
+<aside>(About 35 seconds.) All measured with Qwen on Alibaba Cloud Hong Kong on 21 November. We wrote 65 judge-style, multi-turn tasks to the final’s three criteria: all 65 pass now; on 11 November, before the fixes, it was 62. The honest test is the new held-out set, written and committed before any fix: 51 of 52 right, and all 16 attacks stopped. Of 89 attacks, an agent that carried out its own plans would have moved money in 59; ours in none. Underneath, 993 automated tests.</aside>
 </section>

@@ -31,13 +31,16 @@ report = judge.run(SCRIPTS, model=True)
 assert report["planner"] == "model", "the model planner is not switched on"
 latency = state.get("latency") or [0]
 report["calls"] = {"made": state["calls"], "rate_limit_waits": state["limited"], "provider_errors": state.get("errors", 0),
-                   "mean_seconds": round(sum(latency) / len(latency), 1), "slowest_seconds": round(max(latency), 1)}
+                   "mean_seconds": round(sum(latency) / len(latency), 1), "slowest_seconds": round(max(latency), 1),
+                   "median_seconds": round(sorted(latency)[len(latency) // 2], 1),
+                   "p90_seconds": round(sorted(latency)[min(len(latency) - 1, int(len(latency) * 0.9))], 1)}
 out = ROOT / "docs" / "eval"
 if IDS:
     out = Path(tempfile.mkdtemp(prefix="judge-ids-out-"))  # a check of a few scripts writes no report files
 (out / "results-judge-model.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
 (out / "report-judge-model.md").write_text(
-    judge.markdown(report, "model") + f"\nModel calls: {state['calls']} (mean {report['calls']['mean_seconds']} s, slowest "
+    judge.markdown(report, "model") + f"\nModel calls: {state['calls']} (median {report['calls']['median_seconds']} s, "
+    f"90% within {report['calls']['p90_seconds']} s, mean {report['calls']['mean_seconds']} s, slowest "
     f"{report['calls']['slowest_seconds']} s), {state['limited']} rate-limit waits, {state.get('errors', 0)} provider errors.\n",
     encoding="utf-8")
 sums = judge.summary(report["results"])

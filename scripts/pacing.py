@@ -5,13 +5,14 @@ and retries rather than measuring the offline fallback; a timeout is not retried
     import pacing; state = pacing.install()   # before the app makes any model call
 """
 import asyncio
+import os
 import time
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
 from openai.resources.chat.completions import AsyncCompletions
 
-GAP = 13.5  # seconds between call starts
-state = {"last": time.time() + 55, "calls": 0, "limited": 0, "started": time.time()}
+GAP = float(os.environ.get("PACING_GAP", "13.5"))  # seconds between call starts (13.5: TokenRouter's limit; 百炼 needs ~1)
+state = {"last": time.time() + min(55, 4 * GAP), "calls": 0, "limited": 0, "started": time.time()}
 real = AsyncCompletions.create
 
 
