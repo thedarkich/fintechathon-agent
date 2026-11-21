@@ -222,7 +222,9 @@ def transfer(prior: Plan, action: str, args: dict, t: str, is_open: bool, on_its
     payee = args.get("payee") or args.get("phone")
     if not payee:
         return None
-    if on_its_own.steps and on_its_own.steps[0].action not in TRANSFER:
+    # '把上一张卡片的金额改成20000' points at the confirm card on screen, not at a bank card
+    about_the_card = re.search(r"(上一张|这张|那张|刚才的?|刚刚的?)(确认)?卡片?的?(金额|收款人|钱)|确认卡", t)
+    if on_its_own.steps and on_its_own.steps[0].action not in TRANSFER and not about_the_card:
         return None  # '把借记卡日限额改成5000' is a request of its own, not a change to the transfer
     base = {k: v for k, v in args.items() if k != "phone"} | {"payee": payee}
     schedule = action == "schedule_transfer"

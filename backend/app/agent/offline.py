@@ -122,6 +122,36 @@ def amounts(text: str) -> list[float]:
     return found
 
 
+MONTH_DAY = re.compile(r"(?<![\d一二三四五六七八九十])(1[0-2]|[1-9]|十[一二]?|[一二三四五六七八九])\s*月\s*"
+                       r"(3[01]|[12]\d|[1-9]|三十一?|二十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二三四五六七八九])\s*[号日]")
+
+
+def month_day(text: str) -> tuple[int, int] | None:
+    """'2月30号', '十二月五日': the month and day said, whether or not that day exists."""
+    if m := MONTH_DAY.search(text):
+        month, day = (int(g) if g.isdigit() else int(cn_number(g) or 0) for g in m.groups())
+        return month, day
+    return None
+
+
+def real_date(year: int, month: int, day: int) -> bool:
+    try:
+        date(year, month, day)
+        return True
+    except ValueError:
+        return False
+
+
+def impossible_date(text: str, today: date) -> str | None:
+    """A day that doesn't exist ('2月30号', '4月31日', '13号' is fine): the words, so the bank asks rather than guess."""
+    named = month_day(text)
+    if named and not (real_date(today.year, *named) or real_date(today.year + 1, *named)):
+        return MONTH_DAY.search(text).group(0)
+    if m := re.search(r"(?<!\d)(3[2-9]|[4-9]\d)\s*[号日]", text):
+        return m.group(0)
+    return None
+
+
 def when_from(text: str, today: date) -> tuple[str | None, str]:
     """Returns (date or datetime string, repeat)."""
     lowered = text.lower()
@@ -149,6 +179,11 @@ def when_from(text: str, today: date) -> tuple[str | None, str]:
         day = today + timedelta(days=(WEEKDAY_ZH[m.group(1)] - today.weekday()) % 7 or 7)  # '周五给妈妈转500': the coming Friday
     elif m := re.search(r"(\d+)\s*天后|in (\d+) days", lowered):
         day = today + timedelta(days=int(m.group(1) or m.group(2)))
+    elif (named := month_day(text)) and named[0] and real_date(today.year, *named):
+        # '12月5号给妈妈转100': that day of that month, the next one to come (impossible ones are asked about first)
+        day = date(today.year, *named)
+        if day <= today:
+            day = date(today.year + 1, *named) if real_date(today.year + 1, *named) else day
     elif m := re.search(r"(?:每个?月)?(\d{1,2})\s*[号日]|on the (\d{1,2})(?:st|nd|rd|th)", lowered):
         n = int(m.group(1) or m.group(2))
         candidate = date(today.year, today.month, min(n, 28))
@@ -580,6 +615,10 @@ def payees_each(text: str) -> list[str]:
     if not m:
         return []
     chunk, people = m.group(1), []
+    # both parents in one word ('给爸妈各转500', '父母', '老爸老妈')
+    if re.search(r"爸妈|父母|双亲|老爸老妈|爹妈", chunk):
+        people += ["爸爸", "妈妈"]
+        chunk = re.sub(r"爸妈|父母|双亲|老爸老妈|爹妈", " ", chunk)
     for word in RELATION_WORDS:
         if word in chunk:
             people.append(word)
@@ -697,6 +736,9 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # an action added on site (app/agent/onsite.py), before the general rules can read its words as something else
     if hit := onsite.match(text):
         return one(*hit)
+    # a day that doesn't exist ('2月30号给妈妈转100'): ask, never guess a nearby day
+    if bad := impossible_date(text, today):
+        return ask(f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?")
 
     # a question about how things work ('转错了怎么办', '超级网银是什么'): the bank's written answer, with its source.
     # Only a question, and not one with an amount: '给妈妈转200多久到账' is a transfer first.

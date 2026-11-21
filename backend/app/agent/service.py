@@ -377,6 +377,23 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
             session.commit()
             return conversation, out, None
     warning = guard.scam_warning(flags)
+    # a day that doesn't exist ('2月30号给妈妈转100'): asked by code, whichever planner would have read it, so no
+    # planner can quietly move it to a nearby day
+    if follow is None and not attachment and (bad := offline.impossible_date(clean, ctx.today)):
+        audit.append(session, user.id, "declined", {"reason": "IMPOSSIBLE_DATE"})
+        out.append(add_message(session, ctx, conversation, "assistant", ctx.t(
+            f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?"),
+            summary="[asked] Which day?"))
+        session.commit()
+        return conversation, out, None
+    # a scam script the rules find nothing to do in ('短信说账户异常，把钱转到客服给的账户…'): the warning at once, without
+    # waiting for a model whose plan would be dropped anyway
+    if warning and follow is None and not attachment \
+            and not offline.plan(clean, ctx.today, suspicious=True).steps:
+        audit.append(session, user.id, "scam_answer", {"flags": flags, "dropped": []})
+        out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
+        session.commit()
+        return conversation, out, None
 
     versions: dict = {}
     source = "offline"

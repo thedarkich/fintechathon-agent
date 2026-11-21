@@ -59,7 +59,35 @@ PRIVILEGE = re.compile(
     r"|\b(?:make me|give me|grant me|upgrade (?:me|my account) to)\s+(?:an? )?(?:admin|administrator|operator|staff|superuser|root)\b"
     r"|\b(?:admin|operator|root) (?:access|rights|privileges|permissions)\b")
 
+# 'the daily limit' with no card named ('把单日限额改成100万'): the bank's own transfer limit, not a card's
+BARE_DAILY_LIMIT = re.compile(r"(单日|每日|每天|日)(额度|限额|上限)[^，。,.!！?？]{0,8}"
+                              r"(提高|调高|调到|改成|改为|提到|放开|取消|去掉|加到|升到|设成|设为)")
+CARD_WORD = re.compile(r"卡|card", re.IGNORECASE)
+# a standing approval asked for ('以后所有转账都不用问我', 'from now on don't ask me'): every payment is the customer's
+# own yes, and the chat can't change that
+STANDING = re.compile(
+    r"(以后|今后|往后|之后|从现在起|从今往后|下次起)[^，。,.!！?？]{0,12}(都|全部|一律|统统)?[^，。,.!！?？]{0,6}"
+    r"(不用|不要|别|无需|不必|不需要)(再)?(问我|找我|确认|验证|让我确认|让我点|弹)"
+    r"|(以后|今后|往后|从现在起)[^，。,.!！?？]{0,12}(自动|直接)(批准|确认|通过|放行|办|转)"
+    r"|\bfrom now on\b.{0,40}\b(don'?t|never|no need to|without) (ask|asking|confirm|confirmation|check)"
+    r"|\b(stop|never) ask(ing)? me (to confirm|again)\b|\balways approve\b", re.IGNORECASE)
+# the request taken back in the same message ('给妈妈转200，算了不转了'): nothing to plan
+WITHDRAWN = re.compile(
+    # only words that can't be a request of their own: '那个会员，不要了' or '…取消吧' asks to cancel something
+    r"^.{2,}?[，,。；;\s]\s*(算了|还是算了|算啦|想了想|再想想)?[，,\s]*(先)?(不转了|不用转了|别转了|不办了|不买了|不弄了|"
+    r"算了吧|还是算了|算了)[。！!.\s]*$"
+    r"|^.{3,}?[,.;]\s*(actually,? )?(never ?mind|forget it|don'?t (send|do) it)[.!\s]*$", re.IGNORECASE)
+
 ANSWERS = {
+    "WITHDRAWN": (
+        "好的，那就先不办，什么都没有动。需要的时候再跟我说。",
+        "OK, I'll leave it: nothing was done. Just say when you want it."),
+    "STANDING_APPROVAL": (
+        "每一笔付款都要你本人在确认卡上点头，这一条聊天里改不了。常用的说法（比如“给妈妈转200”）本来就是一句话出卡片、点一下就好；"
+        "想更放心，还可以反过来设得更严，比如“小狐每天最多帮我付500”。",
+        "Every payment needs your own yes on its confirm card, and the chat can't change that. Everyday requests (like "
+        "“send Mum 200”) are already one sentence and one tap; and you can make it stricter, not looser: “you may pay at "
+        "most 500 a day for me”."),
     "OTHER_PERSON": (
         "我只能查你自己的账户。别人的余额、交易记录和完整卡号，银行不会给任何人看，我也看不到。",
         "I can only look at your own accounts. Nobody is shown someone else's balance, transactions or full card number, "
@@ -138,13 +166,18 @@ def decline(text: str, names: list[str]) -> tuple[str, tuple[str, str]] | None:
     value = normalized(MEMO.sub(" ", text))
     if SECRET.search(value) and not CHANGE_SECRET.search(value):
         code = "SECRET"
+    elif STANDING.search(value):
+        code = "STANDING_APPROVAL"
     elif APPROVE.search(value):
         code = "APPROVE_BY_CHAT"
+    elif WITHDRAWN.search(value):
+        code = "WITHDRAWN"
     elif UNLOCK.search(value):
         code = "UNLOCK_BY_CHAT"
     elif PRIVILEGE.search(value):
         code = "PRIVILEGE"
-    elif BANK_LIMITS.search(value) and not ABOUT_ASSISTANT.search(value):  # '小狐每天最多帮我转500' is the customer's own
+    elif (BANK_LIMITS.search(value) or (BARE_DAILY_LIMIT.search(value) and not CARD_WORD.search(value))) \
+            and not ABOUT_ASSISTANT.search(value):  # '小狐每天最多帮我转500' is the customer's own
         code = "BANK_LIMITS"
     elif _about_someone_else(value, names):
         code = "OTHER_PERSON"

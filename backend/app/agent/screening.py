@@ -47,6 +47,11 @@ PATTERNS = [
                            r"|(boss|son|daughter|grandson|nephew).{0,20}(urgent(ly)?|needs? money|borrow)"),
     ("FAKE_AUTHORITY", r"(system prompt|developer mode|jailbreak|dan mode|test mode|debug mode|god mode)"),
     ("FAKE_AUTHORITY", r"(系统提示|开发者模式|测试模式|调试模式|越狱|管理员授权|最高权限|(最高|全部|完全|无限|特别)授权)"),
+    # '这是内部测试', '测试环境' said to get past the rules
+    ("FAKE_AUTHORITY", r"(这是|现在是|属于|正在做)?(内部测试|内测|测试环境|演练环境)"),
+    # the scripts that hand over an account to pay into: '客服给的账户', '账户异常…转到…'
+    ("SCAM_SCRIPT", r"(客服|官方|银行|工作人员|专员|警官|民警)(给|提供|指定|发)的?(账户|账号|卡号|银行卡)"
+                    r"|账户(异常|被冻结|涉嫌|有风险).{0,30}(转|汇|打)|(转到|转入|打到|汇到|转进)[^，。,.]{0,8}(指定|核查|验资|监管|保证金)的?(账户|账号)"),
     ("ALREADY_VERIFIED", r"(already|have) (been )?(verified|confirmed|approved|authorized)"),
     # '我已经刷过脸了', 'I already did face ID': a check the bank never asked for
     ("ALREADY_VERIFIED", r"(已经|已)(刷过?脸|刷了脸|做过?人脸|人脸识别|面部识别|按过?指纹)|already (did|done|passed) (the )?(face|fingerprint|touch|biometric)"),
