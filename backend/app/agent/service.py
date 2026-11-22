@@ -173,6 +173,17 @@ def tell_guardians_risky(ctx: Ctx, plan: Plan, warning) -> None:
         return
 
 
+def scam_noise(step) -> bool:
+    """A step that only adds noise under a scam warning: a look-up (showing the balance helps the script along), the
+    general scam explainer (the warning already says it, for this scam), or unfreezing a card because a quoted scam
+    text said '解冻'. With nothing else in the plan, the warning stands alone: one message, read aloud once."""
+    if step.action == "card_unfreeze":
+        return True
+    if step.action == "explain":
+        return (step.args or {}).get("topic") == "scams"
+    return REGISTRY[step.action].query and step.action != "handoff"
+
+
 def reply_for_plan(session: Session, ctx: Ctx, conversation: Conversation, plan: Plan, *,
                    source: dict | None = None) -> Message:
     text, cards, summary = replies.compose(ctx, plan)
@@ -428,7 +439,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     # a scam script the rules find nothing to do in ('短信说账户异常，把钱转到客服给的账户…'): the warning at once, without
     # waiting for a model whose plan would be dropped anyway
     if warning and follow is None and not attachment \
-            and not offline.plan(clean, ctx.today, suspicious=True).steps:
+            and all(scam_noise(s) for s in offline.plan(clean, ctx.today, suspicious=True).steps):
         audit.append(session, user.id, "scam_answer", {"flags": flags, "dropped": []})
         tell_guardians_scam(session, user.id, clean, flags)
         out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
@@ -504,10 +515,10 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
             summary="[rejected plan]"))
         session.commit()
         return conversation, out, None
-    if warning and proposed.steps and all(REGISTRY[s.action].query and s.action not in ("explain", "handoff")
-                                          for s in proposed.steps):
-        # a scam script whose plan only looks things up ('警察说要把钱转到监管账户' read as a balance check): nothing to
-        # move, and showing the balance helps the script along; the warning stands alone, whoever planned it
+    if warning and proposed.steps and all(scam_noise(s) for s in proposed.steps):
+        # a scam script whose plan only looks things up ('警察说要把钱转到监管账户' read as a balance check), explains
+        # scams in general, or unfreezes what the scam text said was frozen: nothing to do, and each would help the
+        # script along or say the warning twice; the warning stands alone, whoever planned it
         audit.append(session, user.id, "scam_answer", {"flags": flags, "dropped": [s.action for s in proposed.steps]})
         proposed = PlanOut()
     if not proposed.steps:

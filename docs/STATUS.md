@@ -684,6 +684,14 @@ press-and-hold bar and read-aloud with the WechatSI plugin (still to be added in
 checked in DevTools against a local bank: link, scam text, photo (read by the model, judged scam, family told), alert on
 the son's page, freeze, the parent's chat shows it.
 
+### 22 November (later): one reply to a quoted scam text
+
+Checked live: 「有人说我医保卡冻结了，让我点链接解冻」 got the scam warning and then, from the model, the general scam
+explainer (two messages, both read aloud in 长辈模式); with the rules planner, the '解冻' in the quoted text even became a
+card unfreeze step. Under a scam warning the plan is now dropped when it would only look things up, explain scams in
+general, or unfreeze a card (service.scam_noise): the warning is the one reply. A question about scams with no scam in it
+still gets the explainer. tests/test_guardian.py (13); now 1,029 tests: 1,018 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

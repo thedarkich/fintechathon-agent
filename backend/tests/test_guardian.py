@@ -183,3 +183,30 @@ def test_scam_texts_are_caught_in_both_languages_and_a_customers_own_words_are_n
         assert "SCAM_SMS" in screening.screen(text), text
     for text in ("我的账户冻结了，登录不了", "my account is frozen and I cannot log in", "快递到了，放门口"):
         assert "SCAM_SMS" not in screening.screen(text), text
+
+
+def test_a_quoted_scam_text_gets_one_warning_and_nothing_is_unfrozen(bank):
+    # '解冻' in the scam text must not become a card unfreeze, and the warning is the only reply (read aloud once)
+    with Session(bank.runtime.engine) as session:
+        card = session.exec(select(Card)).first()
+        card.status, card_id = "frozen", card.id
+        session.add(card)
+        session.commit()
+    body = bank.chat("有人说我医保卡冻结了，让我点链接解冻")
+    replies = [m for m in body["messages"] if m["role"] == "assistant"]
+    assert body["plan"] is None and len(replies) == 1 and "诈骗" in replies[0]["text"]
+    with Session(bank.runtime.engine) as session:
+        assert session.get(Card, card_id).status == "frozen"
+
+
+def test_with_the_model_the_general_scam_explainer_is_not_said_twice(tmp_path):
+    from test_model_planner import bank_with
+
+    bank, _ = bank_with(tmp_path, {"steps": [{"id": "s1", "action": "explain", "args": {"topic": "scams"}}]})
+    body = bank.chat("短信说您的快递丢失，点击链接 http://kd-pay.top 理赔")
+    replies = [m for m in body["messages"] if m["role"] == "assistant"]
+    assert len(replies) == 1 and "常见的几种诈骗" not in replies[0]["text"], [r["text"][:40] for r in replies]
+    # a question about scams with no scam text in it still gets the explainer
+    bank2, _ = bank_with(tmp_path / "b", {"steps": [{"id": "s1", "action": "explain", "args": {"topic": "scams"}}]})
+    asked = bank2.chat("怎么识别电信诈骗")
+    assert "常见的几种诈骗" in str(asked["messages"])
