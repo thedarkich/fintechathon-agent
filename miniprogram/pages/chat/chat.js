@@ -10,6 +10,12 @@ const CHIPS = {
   en: ['What is my balance', 'Send 200 to mom', 'Where did my money go this month', 'Any unusual charges',
     'Anything coming up?', 'How long does an interbank transfer take']
 }
+// 长辈模式: fewer, plainer questions, the scam check first
+const SENIOR_CHIPS = {
+  zh: ['我还有多少钱', '有人说我医保卡冻结了，让我点链接解冻', '最近有没有乱扣钱', '这个月花了多少钱'],
+  en: ['How much money do I have', 'Someone says my health card is frozen and sent a link', 'Any strange charges',
+    'How much did I spend this month']
+}
 
 let seq = 0
 const nextId = () => `m${Date.now()}${seq++}`
@@ -20,7 +26,7 @@ const speech = require('../../utils/speech')
 
 Page({
   data: { items: [], text: '', busy: false, linked: false, chips: CHIPS.zh, bottom: '', t: {},
-    nav: { top: 20, height: 44, reserve: 96 }, canSpeak: false, listening: false, heard: '' },
+    nav: { top: 20, height: 44, reserve: 96 }, canSpeak: false, listening: false, heard: '', senior: false, canRead: false },
 
   // which chat is open, and the bank's conversation for it ('' until the bank has answered once)
   chatId: '',
@@ -33,7 +39,7 @@ Page({
     const gap = Math.max(cap.top - win.statusBarHeight, 4)
     this.setData({ nav: { top: win.statusBarHeight, height: gap * 2 + cap.height, reserve: win.windowWidth - cap.left + 6 } })
     this.voice = speech.recognizer()
-    this.setData({ canSpeak: !!this.voice })
+    this.setData({ canSpeak: !!this.voice, canRead: speech.enabled() })
     // from WeChat's AI (askFoxy's card): what was asked there and 小狐's answer become a chat here, on the same bank
     // conversation, so the customer carries on where the AI left off; onShow then opens it
     const handed = handoff.take(this)
@@ -60,7 +66,8 @@ Page({
     this.setData({ items: chat ? chat.items : [] })
     const app = getApp()
     const lang = app.globalData.lang
-    this.setData({ chips: CHIPS[lang] || CHIPS.zh, t: this.words(lang) })
+    const senior = !!app.globalData.senior
+    this.setData({ senior, chips: (senior ? SENIOR_CHIPS : CHIPS)[lang] || CHIPS.zh, t: this.words(lang) })
     this.scroll()
     if (!app.globalData.token) {
       this.setData({ linked: false })
@@ -92,6 +99,7 @@ Page({
       title: en ? 'Foxy · Central Union Bank' : '中联银行 · 小狐',
       unlinked: en ? "This Mini Program isn't linked to a bank account yet." : '这个小程序还没有绑定银行账户。',
       link: en ? 'Link it' : '去绑定',
+      imFamily: en ? 'Watching over a parent? Family guardian →' : '我是家人，要守护父母 → 亲情守护',
       placeholder: voice ? (en ? 'Type, or hold the mic to speak' : '输入，或按住话筒说话') : (en ? 'Tell Foxy what you need' : '跟小狐说说要办什么'),
       holdToTalk: en ? 'Hold to speak' : '按住说话',
       listening: en ? 'Listening…' : '正在听…',
@@ -119,6 +127,15 @@ Page({
       book: en ? 'Book' : '订座',
       map: en ? 'Map' : '导航',
       useLocation: en ? 'Use my location →' : '用我的位置找 →',
+      photo: en ? 'Check a message photo' : '拍照查诈骗',
+      photoBig: en ? 'Got a strange message? Take a photo, Foxy checks it' : '收到奇怪的短信？拍一下，小狐帮你看',
+      photoSent: en ? '[Photo of a message]' : '[一张消息截图]',
+      checking: en ? 'Reading the photo…' : '小狐正在看图…',
+      from: en ? 'From: ' : '发件人：',
+      linksSeen: en ? ' link(s) in it' : ' 个链接',
+      familyTold: en ? 'Your family has been told' : '已告诉你的家人',
+      readAloud: en ? 'Read aloud' : '朗读',
+      family: en ? 'Family guardian' : '亲情守护',
       mapsNote: en ? 'Real places from the maps. A booking is confirmed in the bank app; the restaurant is not told (demo).'
         : '都是地图上真实的地方。订座要在银行 App 里确认；演示环境不会通知餐厅。'
     }
@@ -126,6 +143,8 @@ Page({
 
   add(item) {
     const added = Object.assign({ id: nextId() }, item)
+    // 长辈模式: 小狐's words are read aloud as they arrive (with the speech plugin)
+    if (this.data.senior && item.from === 'bot' && item.kind !== 'places') this.say(added)
     const items = this.data.items.concat([added])
     this.setData({ items })
     if (!this.chatId && item.from === 'me') this.chatId = chats.newId()
@@ -136,6 +155,7 @@ Page({
 
   onHide() {
     this.stopWatching()
+    speech.hush()
   },
 
   onUnload() {
@@ -148,7 +168,91 @@ Page({
   watchConfirms() {
     this.stopWatching()
     this.checkConfirm()
-    this.confirmTimer = setInterval(() => this.checkConfirm(), 5000)
+    this.checkNotices()
+    this.confirmTimer = setInterval(() => { this.checkConfirm(); this.checkNotices() }, 5000)
+  },
+
+  // 亲情守护: what the family did for this customer (froze the cards, paused 小狐, stopped a transfer) shows in the chat
+  // within seconds, so a parent is never left wondering why a card stopped working. The first look only notes the
+  // time: older notices are already in the bank app's messages.
+  checkNotices() {
+    if (this.noticing || !getApp().globalData.token) return
+    let after = ''
+    try { after = wx.getStorageSync('noticeAfter') || '' } catch (e) { after = '' }
+    this.noticing = true
+    api.notices(after).then((res) => {
+      const items = (res.items || []).slice().reverse()
+      if (after) {
+        for (const n of items) this.add({ from: 'bot', kind: 'family', title: n.title, text: n.body })
+        if (items.length) {
+          wx.vibrateShort({ type: 'heavy', fail: () => null })
+          setTimeout(() => this.scroll(), 400) // arriving as the page comes back, the first scroll can be lost
+        }
+      }
+      const newest = items.length ? items[items.length - 1].at : res.now
+      try { wx.setStorageSync('noticeAfter', newest || after) } catch (e) { /* storage unavailable */ }
+    }).catch(() => null).then(() => { this.noticing = false })
+  },
+
+  // 拍一下就知道: a photo (or screenshot) of a message goes to the bank, which reads the text and judges it by its own
+  // scam rules. A scam also tells the family guardians, if there are any.
+  onPhoto() {
+    if (this.data.busy) return
+    if (!this.data.linked) {
+      wx.navigateTo({ url: '/pages/link/link' })
+      return
+    }
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      sizeType: ['compressed'],
+      success: (res) => {
+        const file = res.tempFiles && res.tempFiles[0]
+        if (file) this.checkPhoto(file.tempFilePath)
+      },
+      fail: (err) => {
+        const why = String((err && err.errMsg) || '')
+        if (/cancel/.test(why)) return
+        // e.g. the photo permission not yet declared in the Mini Program's privacy guide (用户隐私保护指引)
+        wx.showModal({ content: api.t(`打不开相册或相机。可以把短信内容打字发给我，我来帮你看。\n[${why}]`,
+          `Couldn't open the photos or camera. Type the message out to me and I'll check it.\n[${why}]`), showCancel: false })
+      }
+    })
+  },
+
+  checkPhoto(path) {
+    this.add({ from: 'me', kind: 'photo', src: path, text: this.data.t.photoSent })
+    this.setData({ busy: true })
+    api.scamCheck(path).then((res) => {
+      const level = ['scam', 'caution', 'ok'].indexOf(res.level) >= 0 ? res.level : 'unread'
+      this.add({
+        from: 'bot', kind: 'scam', level, title: res.title, text: res.advice, excerpt: res.excerpt || '',
+        sender: res.sender || '', links: res.links || 0, family_told: !!res.family_told,
+        glyph: { scam: '!', caution: '?', ok: '✓', unread: '…' }[level]
+      })
+      if (level === 'scam') wx.vibrateLong({ fail: () => null })
+    }).catch((err) => this.note(err.message)).then(() => {
+      this.setData({ busy: false })
+      this.scroll()
+    })
+  },
+
+  onPreview(e) {
+    const src = e.currentTarget.dataset.src
+    if (src) wx.previewImage({ urls: [src], fail: () => null })
+  },
+
+  // read one message aloud (the 🔊 on a reply), or the newest as it arrives in 长辈模式
+  say(item) {
+    if (!this.data.canRead || !item) return
+    const words = item.kind === 'scam' ? `${item.title}。${item.text}` : item.kind === 'result' ? item.title
+      : item.kind === 'family' ? `${item.title}。${item.text}` : item.text
+    speech.speak(words, getApp().globalData.lang)
+  },
+
+  onSay(e) {
+    this.say(this.data.items.find((x) => x.id === e.currentTarget.dataset.id))
   },
 
   stopWatching() {
@@ -330,11 +434,13 @@ Page({
   onTalkStart() {
     const v = this.voice
     if (!v || this.data.busy || this.data.listening) return
+    speech.hush()
     v.onRecognize = (res) => this.setData({ heard: (res && res.result) || '' })
     v.onStop = (res) => {
       const text = ((res && res.result) || '').trim()
       this.setData({ listening: false, heard: '' })
-      if (text) this.setData({ text })
+      if (text && this.data.senior) this.ask(text)
+      else if (text) this.setData({ text })
       else wx.showToast({ title: api.t('没听清，请按住再说一次', "Didn't catch that. Hold and speak again."), icon: 'none' })
     }
     v.onError = () => {
@@ -364,6 +470,11 @@ Page({
 
   goLink() {
     wx.navigateTo({ url: '/pages/link/link' })
+  },
+
+  // on a family member's own phone, which has no bank account linked: straight to 亲情守护
+  goGuardian() {
+    wx.navigateTo({ url: '/pages/guardian/guardian' })
   },
 
   goSettings() {

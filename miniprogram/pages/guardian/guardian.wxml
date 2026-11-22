@@ -1,0 +1,73 @@
+<!-- 亲情守护, on the family member's phone: what looked like a scam on the parent's account, and three protective
+     buttons. Nothing here can see a balance, approve a payment or move money. -->
+<view class="wrap {{senior ? 'senior' : ''}}">
+  <block wx:if="{{!wards.length || adding}}">
+    <view class="card">
+      <view class="lead">{{t.lead}}</view>
+      <view class="step"><text class="num">1</text><text>{{t.step1}}</text></view>
+      <view class="step"><text class="num">2</text><text>{{t.step2}}</text></view>
+    </view>
+    <view class="label">{{t.callThem}}</view>
+    <view class="chips">
+      <view wx:for="{{wardLabels}}" wx:key="*this" class="chip {{wardLabel === item ? 'on' : ''}}" data-label="{{item}}"
+        bindtap="onWardLabel" aria-role="button">{{item}}</view>
+    </view>
+    <input class="field code" type="number" maxlength="6" value="{{code}}" placeholder="{{t.placeholder}}"
+      confirm-type="done" bindinput="onInput" bindconfirm="onLink" />
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <button class="btn btn-ink" disabled="{{busy || code.length !== 6}}" loading="{{busy}}" bindtap="onLink">{{t.link}}</button>
+    <view wx:if="{{adding}}" class="link center" bindtap="onCancelAdd">{{t.back}}</view>
+    <view class="muted">{{t.safe}}</view>
+  </block>
+
+  <block wx:else>
+    <scroll-view wx:if="{{wards.length > 1}}" scroll-x class="tabs" enhanced show-scrollbar="{{false}}">
+      <view wx:for="{{wards}}" wx:key="token" class="chip {{index === current ? 'on' : ''}}" data-index="{{index}}"
+        bindtap="onPick" aria-role="button">{{item.ward_label}}</view>
+    </scroll-view>
+
+    <view class="card ward">
+      <view class="ward-top">
+        <view class="ward-face" aria-hidden="true">{{face}}</view>
+        <view class="ward-who">
+          <view class="ward-name">{{ward.ward_label}} · {{state.ward || ward.ward}}</view>
+          <view class="muted">{{t.youAre}}{{t.labels[ward.label] || ward.label}}</view>
+        </view>
+        <view class="live {{online ? '' : 'off'}}">{{online ? t.live : t.offline}}</view>
+      </view>
+      <view class="ward-state">
+        <view class="pill {{state.cards_frozen ? 'warn' : 'good'}}">{{state.cards_frozen ? t.cardsFrozen : t.cardsOk}}</view>
+        <view class="pill {{state.paused ? 'warn' : 'good'}}">{{state.paused ? t.paused : t.foxyOn}}</view>
+      </view>
+      <view class="big-actions">
+        <button class="btn big red" disabled="{{busy || !state.cards_active}}" data-action="freeze" bindtap="onAct">{{t.freeze}}</button>
+        <button class="btn big amber" disabled="{{busy || state.paused}}" data-action="pause" bindtap="onAct">{{t.pause}}</button>
+        <button class="btn big btn-line" bindtap="onCall">{{t.call}}</button>
+      </view>
+    </view>
+
+    <view class="label">{{t.alerts}}</view>
+    <view wx:if="{{!items.length}}" class="card muted">{{t.none}}</view>
+    <view wx:for="{{items}}" wx:key="id" class="card alert {{item.handled ? 'handled' : item.kind}}">
+      <view class="alert-head">
+        <view class="alert-mark" aria-hidden="true">{{item.glyph}}</view>
+        <view class="alert-title">{{item.title}}</view>
+      </view>
+      <view class="alert-when muted">{{item.when}}</view>
+      <view class="alert-body"><text user-select>{{item.body}}</text></view>
+      <view wx:if="{{item.handled}}" class="done">{{t.handled}}</view>
+      <view wx:else class="alert-actions">
+        <view wx:if="{{item.canCancel}}" class="pick red" data-action="cancel" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.cancel}}</view>
+        <view class="pick" data-action="freeze" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.freezeShort}}</view>
+        <view class="pick" data-action="pause" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.pauseShort}}</view>
+        <view class="pick" bindtap="onCall" aria-role="button">{{t.callShort}}</view>
+      </view>
+    </view>
+
+    <view class="muted">{{t.safe}}</view>
+    <view class="foot">
+      <text class="link" bindtap="onAddAnother">{{t.another}}</text>
+      <text class="link danger" bindtap="onUnlink">{{t.unlink}}</text>
+    </view>
+  </block>
+</view>

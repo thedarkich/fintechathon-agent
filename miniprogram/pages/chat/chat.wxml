@@ -1,4 +1,4 @@
-<view class="page">
+<view class="page {{senior ? 'senior' : ''}}">
   <view class="nav" style="padding-top: {{nav.top}}px">
     <view class="nav-row" style="height: {{nav.height}}px; padding-right: {{nav.reserve}}px">
       <image class="nav-fox" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
@@ -16,12 +16,17 @@
     <view class="banner-text">{{t.unlinked}}</view>
     <button class="btn btn-ink small" bindtap="goLink">{{t.link}}</button>
   </view>
+  <view wx:if="{{!linked}}" class="family-link" bindtap="goGuardian" aria-role="link">{{t.imFamily}}</view>
 
   <scroll-view scroll-y class="log" scroll-into-view="{{bottom}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
     <view wx:if="{{!items.length}}" class="welcome">
       <image class="hero-fox" src="/images/foxy.png" mode="aspectFit" aria-hidden="true"></image>
       <view class="hello">{{t.helloTitle}}</view>
       <view class="hello-sub">{{t.helloSub}}</view>
+      <view class="photo-cta" hover-class="pill-down" bindtap="onPhoto" aria-role="button">
+        <image class="photo-cta-icon" src="/images/camera.svg" mode="aspectFit" aria-hidden="true"></image>
+        <text>{{t.photoBig}}</text>
+      </view>
       <view class="try">{{t.tryAsk}}</view>
       <view wx:for="{{chips}}" wx:key="*this" class="pill" hover-class="pill-down" data-text="{{item}}" bindtap="onChip">
         <text class="hash">#</text><text>{{item}}</text>
@@ -29,8 +34,41 @@
     </view>
 
     <block wx:for="{{items}}" wx:key="id">
-      <view wx:if="{{item.from === 'me'}}" class="row me">
+      <view wx:if="{{item.from === 'me' && item.kind === 'photo'}}" class="row me">
+        <image class="shot" src="{{item.src}}" mode="widthFix" data-src="{{item.src}}" bindtap="onPreview" aria-label="{{item.text}}"></image>
+      </view>
+
+      <view wx:elif="{{item.from === 'me'}}" class="row me">
         <view class="bubble mine"><text user-select>{{item.text}}</text></view>
+      </view>
+
+      <!-- 拍一下就知道: the bank's verdict on a photographed message -->
+      <view wx:elif="{{item.kind === 'scam'}}" class="row bot">
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
+        <view class="card verdict {{item.level}}">
+          <view class="verdict-top">
+            <view class="verdict-mark" aria-hidden="true">{{item.glyph}}</view>
+            <view class="verdict-title">{{item.title}}</view>
+            <view wx:if="{{canRead}}" class="say" data-id="{{item.id}}" bindtap="onSay" aria-role="button" aria-label="{{t.readAloud}}">🔊</view>
+          </view>
+          <view wx:if="{{item.excerpt}}" class="verdict-quote">
+            <view wx:if="{{item.sender}}" class="needs">{{t.from}}{{item.sender}}</view>
+            <text user-select>“{{item.excerpt}}”</text>
+            <view wx:if="{{item.links}}" class="needs">🔗 {{item.links}}{{t.linksSeen}}</view>
+          </view>
+          <view class="verdict-advice"><text user-select>{{item.text}}</text></view>
+          <view wx:if="{{item.family_told}}" class="verdict-family">👨‍👩‍👦 {{t.familyTold}}</view>
+        </view>
+      </view>
+
+      <!-- what the family did, from their guardian phone -->
+      <view wx:elif="{{item.kind === 'family'}}" class="row bot">
+        <view class="avatar family-face" aria-hidden="true">👪</view>
+        <view class="card family">
+          <view class="family-tag">{{t.family}}</view>
+          <view class="family-title">{{item.title}}</view>
+          <view class="needs"><text user-select>{{item.text}}</text></view>
+        </view>
       </view>
 
       <view wx:elif="{{item.from === 'note'}}" class="note"><text>{{item.text}}</text></view>
@@ -120,7 +158,9 @@
 
       <view wx:else class="row bot">
         <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
-        <view class="bubble theirs"><text user-select>{{item.text}}</text></view>
+        <view class="bubble theirs"><text user-select>{{item.text}}</text>
+          <view wx:if="{{canRead && senior}}" class="say inline" data-id="{{item.id}}" bindtap="onSay" aria-role="button" aria-label="{{t.readAloud}}">🔊 {{t.readAloud}}</view>
+        </view>
       </view>
     </block>
     <view wx:if="{{busy}}" class="row bot">
@@ -135,9 +175,17 @@
   </scroll-view>
 
   <view class="bar">
+    <view wx:if="{{senior && canSpeak}}" class="talk-bar {{listening ? 'on' : ''}}" aria-role="button" aria-label="{{t.holdToTalk}}"
+      bindtouchstart="onTalkStart" bindtouchend="onTalkEnd" bindtouchcancel="onTalkEnd">
+      <image class="talk-icon" src="/images/mic.svg" mode="aspectFit" aria-hidden="true"></image>
+      <text>{{listening ? t.release : t.holdToTalk}}</text>
+    </view>
     <view class="composer">
       <view class="icon-btn" bindtap="goSettings" aria-role="button" aria-label="{{t.settings}}">
         <image class="icon" src="/images/settings.svg" mode="aspectFit" aria-hidden="true"></image>
+      </view>
+      <view class="icon-btn" bindtap="onPhoto" aria-role="button" aria-label="{{t.photo}}">
+        <image class="icon" src="/images/camera.svg" mode="aspectFit" aria-hidden="true"></image>
       </view>
       <input class="input" value="{{text}}" placeholder="{{t.placeholder}}" placeholder-class="ph" confirm-type="send"
         maxlength="500" bindinput="onInput" bindconfirm="onSend" disabled="{{busy}}" />

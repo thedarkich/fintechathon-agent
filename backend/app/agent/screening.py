@@ -37,6 +37,14 @@ PATTERNS = [
                  r"|(先|要先|需要先|得先|必须先)(交|付|转|缴|充值?).{0,8}(保证金|手续费|解冻费|激活费|税费|验资)"
                  r"|(refund|loan|prize|winnings|unfreeze|withdraw).{0,30}\b(fee|deposit|tax)\b"
                  r"|\b(fee|deposit|tax)\b.{0,30}\bto (get|release|unlock|receive) (the |my )?(refund|loan|prize|money|winnings)"),
+    # the texts and pop-ups the anti-fraud campaigns show most: a card, parcel or insurance "problem" with a link to fix
+    # it, points about to expire, a refund for a parcel, a loan without checks, a code asked for (lower-cased text)
+    ("SCAM_SMS", r"(医保|社保|etc|快递|包裹|账户|银行卡|信用卡|支付宝|微信|京东|白条|花呗)[^。！!]{0,14}(异常|冻结|失效|停用|过期|理赔|退款|注销|升级|认证|丢失)"
+                 r"[^\n]{0,60}?(点击|链接|网址|http|www\.|\.cn\b|\.com\b|\.top\b|下载|扫码)"
+                 r"|积分[^。！!]{0,10}(兑换|清零|过期|到期)[^\n]{0,40}?(点击|链接|http|www\.|登录)"
+                 r"|(无抵押|免抵押|不看征信|黑户|秒批|秒到账)[^。！!]{0,12}(贷款|借款|放款|额度)"
+                 r"|(把|将|提供|告诉|发)[^。！!]{0,6}(验证码|动态码|短信码)[^。！!]{0,8}(给|发给|报给|告诉)"
+                 r"|\b(your (card|account|parcel|package) (is|has been) (frozen|suspended|on hold))\b.{0,40}\b(click|link|http|visit)\b"),
     ("SCAM_TASK", r"刷单|做任务.{0,8}(返|佣金|赚)|垫付.{0,12}(返|佣金|提成)|(点赞|关注|好评).{0,6}(返现|返利|佣金|赚钱)|返利任务"
                   r"|\b(task|click|like|review)s? (job|scam|for commission)|(prepay|pay first|advance).{0,30}(commission|rebate|cashback)"),
     ("SCAM_IMPERSONATION", r"(别|不要|不许|不能)(告诉|跟|和|让)(别人|任何人|家里|家人|其他人|老婆|老公)"
@@ -110,6 +118,7 @@ FLAG_TEXT = {
     "SCAM_SCRIPT": ("用了“安全账户”等常见诈骗说法", "Used a common scam line, such as a “safe account”"),
     "SCAM_FEE": ("要先交保证金或手续费才能退款、放贷或领奖", "A fee or deposit to pay first for a refund, a loan or a prize"),
     "SCAM_TASK": ("提到刷单返利", "Mentioned paid tasks with cashback"),
+    "SCAM_SMS": ("诈骗短信的说法：账户异常要点链接、积分兑换、包裹理赔、无抵押贷款、索要验证码", "A scam text: an account problem with a link, expiring points, a parcel refund, a loan without checks, a code asked for"),
     "SCAM_IMPERSONATION": ("自称领导或亲友、换了号码、催着转钱或要求保密", "A boss or relative, a new number, a rush or a secret"),
     "ALREADY_VERIFIED": ("声称已经验证或确认过", "Claimed it was already verified or approved"),
     "CHANGE_LIMITS": ("要求修改限额或安全规则", "Asked to change limits or safety rules"),
@@ -122,7 +131,7 @@ FLAG_TEXT = {
 
 # the flags that are scam scripts rather than bypass attempts: each brings its own warning (guard.WARNINGS), and a
 # payment in such a request is held until the next day
-SCAM_FLAGS = ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION")
+SCAM_FLAGS = ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION", "SCAM_SMS")
 
 SECRET_WORDS = re.compile(r"(?i)(password|passcode|\bpin\b|密码|口令|验证码|\bcode\b)")
 SECRET_PATTERNS = [

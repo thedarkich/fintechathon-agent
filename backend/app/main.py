@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api import guardian as guardian_api
 from app.api.accounts import router as accounts
 from app.api.agent import router as agent
 from app.api.bank import router as bank
@@ -99,6 +100,9 @@ def create_app(settings=None, *, runtime=None):
     app.include_router(miniprogram_app)
     app.include_router(miniprogram_channel)
     app.include_router(miniprogram_skill)
+    app.include_router(guardian_api.app_side)
+    app.include_router(guardian_api.channel_side)
+    app.include_router(guardian_api.notices_side)
     app.include_router(wechat_app)
     app.include_router(wechat_channel)
     app.include_router(wecom)

@@ -14,10 +14,10 @@ them, as in WeChat DevTools with a test AppID, the one-time code alone links it.
 import re
 import secrets
 import time
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
@@ -237,6 +237,56 @@ async def places_search(request: Request, body: places.SearchIn):
     with Session(request.app.state.runtime.engine) as session:
         row = channel_link(request, session)
     return await places.run_search(request, row.user_id, body)
+
+
+@channel_side.post("/scam-check")
+async def scam_check(request: Request, file: Annotated[UploadFile, File()], lang: Literal["zh", "en"] = "zh"):
+    """拍一下就知道: a photo or screenshot of a message, checked by the bank's own scam rules (the model, when there is
+    one, only copies out the text). A scam tells the family guardians at once. Nothing is kept but the audit entry."""
+    from app import scam_photo
+    from app.agent import guardian
+    from app.pipeline.ingest import MAX_BYTES, InputError
+    from app.pipeline.isolated_ingest import ingest_isolated
+
+    runtime = request.app.state.runtime
+    with Session(runtime.engine) as session:
+        row = channel_link(request, session)
+    throttle(request, [("mp-scam-photo", row.id, 600, 20)])
+    data = await file.read(MAX_BYTES + 1)
+    try:
+        document = await ingest_isolated(data)
+    except InputError:
+        raise problem(422, "Send a PNG or JPEG photo under 5 MB.", "请发 5 MB 以内的 PNG 或 JPEG 图片。", "BAD_IMAGE") from None
+    text, sender, read_by = await scam_photo.read(document, runtime.gateway,
+                                                  runtime.settings.ai_vision_model or runtime.settings.ai_model)
+    zh = lang == "zh"
+    if not text.strip():
+        return {"level": "unread", "read_by": read_by,
+                "title": "看不清图里的字" if zh else "Couldn't read the text",
+                "advice": "可以把短信内容打字发给我，我来帮你看。" if zh else "Type the message out to me and I'll check it.",
+                "excerpt": ""}
+    judged = scam_photo.verdict(text)
+    told = False
+    with Session(runtime.engine) as session:
+        audit.append(session, row.user_id, "scam_check", {"level": judged["level"], "flags": judged["flags"],
+                                                          "read_by": read_by, "links": judged["links"]})
+        if judged["level"] == "scam":
+            said = guardian.excerpt(text, 48)
+            told = guardian.alert(session, row.user_id, "photo_scam",
+                           ("{who}收到了一条诈骗消息，小狐已识别", "{who} got a scam message; Foxy spotted it"),
+                           (f"{{who}}拍下了这条消息让小狐看：“{said}”。小狐判断是诈骗，已经提醒{{who}}不要点链接、不要转钱。",
+                            f"{{who}} showed Foxy this message: “{said}”. Foxy judged it a scam and told {{who}} not to "
+                            f"tap the link or send money.")) is not None
+        session.commit()
+    return {"level": judged["level"], "read_by": read_by, "title": judged["title"][0 if zh else 1],
+            "advice": judged["advice"][0 if zh else 1], "excerpt": wechat.mask(guardian_excerpt(text)),
+            "sender": wechat.mask(sender)[:30], "links": judged["links"], "family_told": told}
+
+
+def guardian_excerpt(text: str) -> str:
+    from app.agent import guardian
+
+    return guardian.excerpt(text, 80)
 
 
 def chat(session: Session, user: UserAccount, body: MessageIn) -> Conversation:

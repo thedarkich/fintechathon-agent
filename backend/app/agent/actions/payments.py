@@ -193,6 +193,18 @@ def transfer_run(ctx: Ctx, r: dict) -> dict:
     row = transfers.send(ctx.session, ctx.user, payee, source, r["fen"], now=ctx.now, memo=r["memo"],
                          arrival=r.get("arrival", "instant"), arrival_reason=r.get("arrival_reason"),
                          plan_id=ctx.plan.id if ctx.plan else None, request_id=ctx.request)
+    if row.status == "accepted" and r.get("arrival_reason"):
+        # 亲情守护: a risky transfer the rules delayed is still on its way; the family can stop it before it arrives
+        from app.agent import guardian
+
+        when = (row.arrive_at or "")[5:16].replace("T", " ")
+        guardian.alert(ctx.session, ctx.user.id, "delayed_transfer",
+                       ("{who}确认了一笔有风险的转账，还能撤销", "{who} confirmed a risky transfer; it can still be stopped"),
+                       (f"给 {row.payee_name}（尾号{row.account_tail}）¥{row.amount_fen / 100:,.2f}，预计 {when} 到账。"
+                        "到账前可以撤销，钱会回到{who}的账户。",
+                        f"¥{row.amount_fen / 100:,.2f} to {row.payee_name_en} (ending {row.account_tail}), arriving around "
+                        f"{when}. It can be stopped before then; the money goes back to {{who}}."),
+                       plan_id=ctx.plan.id if ctx.plan else None, transfer_id=row.id)
     return transfer_result(ctx, r, row)
 
 

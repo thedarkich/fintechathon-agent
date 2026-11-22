@@ -4,13 +4,14 @@
 const { DEFAULT_BASE } = require('./config')
 
 App({
-  globalData: { base: DEFAULT_BASE, token: '', lang: 'zh' },
+  globalData: { base: DEFAULT_BASE, token: '', lang: 'zh', senior: false },
 
   onLaunch() {
     try {
       this.globalData.base = wx.getStorageSync('base') || DEFAULT_BASE
       this.globalData.token = wx.getStorageSync('token') || ''
       this.globalData.lang = wx.getStorageSync('lang') || 'zh'
+      this.globalData.senior = !!wx.getStorageSync('senior') // 长辈模式: big text, voice, read-aloud
     } catch (e) {
       // storage unavailable: start unlinked, on the default address
     }

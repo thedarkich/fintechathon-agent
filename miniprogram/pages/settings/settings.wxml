@@ -1,4 +1,4 @@
-<view class="wrap">
+<view class="wrap {{senior ? 'senior' : ''}}">
   <view class="card group">
     <view class="label">{{t.server}}</view>
     <input class="field" value="{{base}}" placeholder="http://127.0.0.1:8000" bindinput="onBase" bindconfirm="onSave" />
@@ -13,6 +13,22 @@
       <view class="opt {{lang === 'zh' ? 'on' : ''}}" data-lang="zh" bindtap="onLang">中文</view>
       <view class="opt {{lang === 'en' ? 'on' : ''}}" data-lang="en" bindtap="onLang">English</view>
     </view>
+  </view>
+
+  <view class="card group">
+    <view class="label">{{t.senior}}</view>
+    <view class="toggle">
+      <view class="opt {{senior ? '' : 'on'}}" data-on="0" bindtap="onSenior">{{t.off}}</view>
+      <view class="opt {{senior ? 'on' : ''}}" data-on="1" bindtap="onSenior">{{t.on}}</view>
+    </view>
+    <view class="muted">{{t.seniorHint}}</view>
+    <view wx:if="{{!canSpeak}}" class="muted small">{{t.seniorNoVoice}}</view>
+  </view>
+
+  <view class="card group">
+    <view class="label">{{t.guardian}}</view>
+    <view class="muted">{{t.guardianHint}}</view>
+    <button class="btn btn-line" bindtap="goGuardian">{{t.guardianOpen}}</button>
   </view>
 
   <view class="card group">

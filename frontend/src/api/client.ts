@@ -148,6 +148,10 @@ export const api = {
   miniLink: () => request<MiniLink>('/api/miniprogram/link'),
   miniCode: (pin: string) => post<{ code: string; expires_at: number }>('/api/miniprogram/code', { pin }),
   unlinkMini: () => post<MiniLink>('/api/miniprogram/unlink'),
+  // 亲情守护: a family member watches over this account from their own Mini Program
+  guardians: () => request<{ items: { id: string; label: string; linked_at: string; verified_by_wechat: boolean }[] }>('/api/guardians'),
+  guardianCode: (pin: string, label: string) => post<{ code: string; expires_at: number }>('/api/guardians/code', { pin, label }),
+  removeGuardian: (id: string) => post<{ removed: boolean }>(`/api/guardians/${id}/remove`),
   health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; demo_accounts?: boolean; wecom: WecomLink['bot'] }>('/api/health'),
 
   // the assistant

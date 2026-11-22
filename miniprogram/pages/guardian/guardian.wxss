@@ -1,0 +1,53 @@
+.wrap { padding: 32rpx; display: flex; flex-direction: column; gap: 24rpx; }
+.lead { font-weight: 600; margin-bottom: 16rpx; }
+.step { display: flex; gap: 16rpx; margin-top: 12rpx; color: var(--ink-2); }
+.num { flex-shrink: 0; width: 40rpx; height: 40rpx; border-radius: 50%; background: var(--green-wash); color: var(--green);
+  font-size: 24rpx; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.label { font-weight: 600; margin-top: 8rpx; }
+.chips { display: flex; gap: 16rpx; flex-wrap: wrap; }
+.tabs { white-space: nowrap; }
+.chip { display: inline-flex; padding: 14rpx 32rpx; border-radius: 999rpx; background: var(--card); border: 1rpx solid var(--rule);
+  color: var(--ink-2); margin-right: 8rpx; }
+.chip.on { background: var(--green); border-color: var(--green); color: #ffffff; font-weight: 600; }
+.code { text-align: center; font-size: 44rpx; letter-spacing: 12rpx; }
+
+.ward-top { display: flex; align-items: center; gap: 20rpx; }
+.ward-face { width: 88rpx; height: 88rpx; border-radius: 50%; background: var(--green-wash); color: var(--green); font-size: 40rpx;
+  font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ward-who { flex: 1; }
+.ward-name { font-size: 34rpx; font-weight: 700; }
+.live { font-size: 22rpx; color: var(--green); flex-shrink: 0; }
+.live::before { content: ""; display: inline-block; width: 14rpx; height: 14rpx; border-radius: 50%; background: var(--green);
+  margin-right: 8rpx; vertical-align: middle; }
+.live.off { color: var(--ink-3); }
+.live.off::before { background: var(--ink-3); }
+.ward-state { display: flex; gap: 12rpx; margin: 24rpx 0; flex-wrap: wrap; }
+.pill { font-size: 24rpx; padding: 6rpx 20rpx; border-radius: 999rpx; }
+.pill.good { background: var(--green-wash); color: var(--green); }
+.pill.warn { background: var(--amber-wash); color: var(--amber); font-weight: 600; }
+.big-actions { display: flex; flex-direction: column; gap: 16rpx; }
+.btn.big { min-height: 108rpx; font-size: 34rpx; }
+.btn.red { background: var(--red); color: #ffffff; }
+.btn.amber { background: var(--amber-line); color: #ffffff; }
+
+.alert { border-left: 10rpx solid var(--amber-line); }
+.alert.scam, .alert.photo_scam, .alert.delayed_transfer { border-left-color: var(--red); }
+.alert.handled { border-left-color: var(--green); }
+.alert-head { display: flex; gap: 14rpx; align-items: center; }
+.alert-mark { font-size: 36rpx; }
+.alert-title { font-weight: 700; font-size: 32rpx; }
+.alert-when { margin: 6rpx 0 12rpx; font-size: 22rpx; }
+.alert-body { color: var(--ink); white-space: pre-wrap; }
+.alert-actions { display: flex; gap: 14rpx; flex-wrap: wrap; margin-top: 20rpx; }
+.pick { padding: 12rpx 26rpx; border-radius: 999rpx; border: 1rpx solid var(--rule); font-size: 26rpx; font-weight: 600; }
+.pick.red { background: var(--red); border-color: var(--red); color: #ffffff; }
+.done { margin-top: 16rpx; color: var(--green); font-weight: 600; font-size: 26rpx; }
+.foot { display: flex; justify-content: space-between; padding: 8rpx 0 40rpx; }
+.link { color: var(--green); font-size: 26rpx; }
+.center { text-align: center; }
+.danger { color: var(--red); }
+
+/* 长辈模式 */
+.senior { font-size: 36rpx; }
+.senior .alert-title, .senior .ward-name { font-size: 40rpx; }
+.senior .muted { font-size: 30rpx; }

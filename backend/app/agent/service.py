@@ -12,8 +12,10 @@ from app.agent import (
     fastpath,
     followup,
     guard,
+    guardian,
     locks,
     offline,
+    policy,
     replies,
     router,
     screening,
@@ -132,6 +134,43 @@ def add_message(session: Session, ctx: Ctx, conversation: Conversation, role: st
     session.add(message)
     session.flush()
     return message
+
+
+SCAM_KIND = {"SCAM_SCRIPT": ("冒充公检法、要求转到“安全账户”", "police impersonation and a “safe account”"),
+             "SCAM_FEE": ("先交费才能退款、贷款或领奖", "pay a fee first to get a refund, loan or prize"),
+             "SCAM_TASK": ("刷单返利", "paid tasks with cashback"),
+             "SCAM_IMPERSONATION": ("冒充领导或亲友、换了新号码", "someone posing as a boss or relative with a new number"),
+             "SCAM_SMS": ("诈骗短信或链接", "a scam text or link")}
+
+
+def tell_guardians_scam(session: Session, user_id: str, text: str, flags: list[str]) -> None:
+    """亲情守护: the family hears at once that a scam script reached the customer, what kind, and that nothing moved."""
+    code = next((f for f in flags if f in SCAM_KIND), None)
+    if code is None:
+        return
+    zh, en = SCAM_KIND[code]
+    said = guardian.excerpt(text)
+    guardian.alert(session, user_id, "scam", ("{who}刚遇到了诈骗话术，小狐已拦下", "{who} just met a scam script; Foxy stopped it"),
+                   (f"类型：{zh}。原话：“{said}”。没有动钱。最好现在给{{who}}打个电话。",
+                    f"Kind: {en}. Said: “{said}”. No money moved. A call to {{who}} now would help."))
+
+
+def tell_guardians_risky(ctx: Ctx, plan: Plan, warning) -> None:
+    """亲情守护: a payment waiting for the customer's yes that the rules found risky (a new payee, a name that doesn't
+    match, a scam purpose), or any red one, is told to the family before it is confirmed."""
+    for step in plan.steps:
+        action = REGISTRY[step["action"]]
+        signals = step.get("signals") or []
+        if action.payment is None or step.get("status") != "pending" or not (signals or step.get("tier") == "red"):
+            continue
+        what = guardian.excerpt(action.describe(ctx, step.get("resolved") or {}), 60)
+        why_zh = "；".join(policy.explain_signal(s, "zh") for s in signals) or "金额较大，需要交易密码和验证码"
+        why_en = "; ".join(policy.explain_signal(s, "en") for s in signals) or "a large amount, needing the PIN and a code"
+        guardian.alert(ctx.session, ctx.user.id, "risky_payment",
+                       ("{who}正准备一笔有风险的付款", "{who} is about to make a risky payment"),
+                       (f"{what}。原因：{why_zh}。{{who}}还没确认，钱没动。", f"{what}. Why: {why_en}. Not confirmed yet; no money moved."),
+                       plan_id=plan.id)
+        return
 
 
 def reply_for_plan(session: Session, ctx: Ctx, conversation: Conversation, plan: Plan, *,
@@ -391,6 +430,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     if warning and follow is None and not attachment \
             and not offline.plan(clean, ctx.today, suspicious=True).steps:
         audit.append(session, user.id, "scam_answer", {"flags": flags, "dropped": []})
+        tell_guardians_scam(session, user.id, clean, flags)
         out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
         session.commit()
         return conversation, out, None
@@ -472,6 +512,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         proposed = PlanOut()
     if not proposed.steps:
         if warning:  # a scam script with nothing to plan: the warning, not a question that helps it along ('转给谁？')
+            tell_guardians_scam(session, user.id, clean, flags)
             out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
             session.commit()
             return conversation, out, None
@@ -500,12 +541,14 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     session.add(plan)
     session.flush()
     executor.prepare(ctx, plan)
+    tell_guardians_risky(ctx, plan, warning)
     if replaces is not None and plan.status in ("awaiting_approval", "clarifying", "done", "scheduled"):
         # the card it replaces can no longer be confirmed; only now, so a refused replacement keeps the original
         ctx.plan = replaces
         executor.cancel(ctx, replaces, rollback=False)
         ctx.plan = plan
     if warning:  # above the card: what this scam looks like, in the bank's words
+        tell_guardians_scam(session, user.id, clean, flags)
         out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
     out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
     session.commit()

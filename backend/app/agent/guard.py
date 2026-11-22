@@ -133,6 +133,9 @@ WARNINGS = {
                  "Real refunds and loans never need money from you first."),
     "SCAM_TASK": ("刷单返利是最常见的诈骗：先垫的钱拿不回来，“返利”只是诱饵。",
                   "Paid “tasks” with cashback are the most common scam: the money you put in first never comes back."),
+    "SCAM_SMS": ("这是诈骗短信的典型说法：银行、医保、快递不会发链接让你“解冻”“认证”“理赔”，也不会要你的验证码。不要点链接，不要回复。",
+                 "This is how scam texts read: banks, health insurance and couriers never send a link to “unfreeze”, "
+                 "“verify” or “claim”, and never ask for your code. Don't tap the link and don't reply."),
     "SCAM_IMPERSONATION": ("自称领导或亲友、说换了新号码、催你快转钱又不让告诉别人，是冒充诈骗的常见套路。请先用你原来存的号码打电话，或者当面核实。",
                            "Someone who says they're your boss or family, or that they have a new number, rushes you to "
                            "pay and asks you to keep it quiet: that's a common impersonation scam. Call them on the "

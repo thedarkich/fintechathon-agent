@@ -7,6 +7,7 @@
     "pages/payees/payees",
     "pages/spending/spending",
     "pages/accounts/accounts",
+    "pages/guardian/guardian",
     "pages/settings/settings",
     "pages/web/web"
   ],

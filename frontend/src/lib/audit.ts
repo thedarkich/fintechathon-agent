@@ -56,6 +56,31 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   model_unavailable: { mark: 'error', zh: '模型不可用', en: 'Model unavailable', group: 'security' },
   channel_linked: { mark: 'done', zh: '绑定聊天助手', en: 'Chat app linked', group: 'security' },
   channel_unlinked: { mark: 'change', zh: '解除聊天助手绑定', en: 'Chat app unlinked', group: 'security' },
+  guardian_invited: { mark: 'pending', zh: '邀请家人守护', en: 'Family guardian invited', group: 'security' },
+  guardian_linked: { mark: 'done', zh: '家人开始守护', en: 'Family guardian linked', group: 'security' },
+  guardian_removed: { mark: 'change', zh: '结束家人守护', en: 'Family guardian ended', group: 'security' },
+  guardian_alert: { mark: 'flag', zh: '已提醒家人', en: 'Family told', group: 'security' },
+  guardian_action: { mark: 'blocked', zh: '家人采取保护措施', en: 'Family protected the account', group: 'security' },
+  scam_check: { mark: 'query', zh: '拍照查诈骗', en: 'Photo scam check', group: 'security' },
+}
+
+// 亲情守护: who the family member is, and what an alert or a step of theirs was about
+const FAMILY: Record<string, [string, string]> = {
+  儿子: ['儿子', 'son'], 女儿: ['女儿', 'daughter'], 配偶: ['配偶', 'partner'], 老伴: ['老伴', 'partner'],
+  孙子: ['孙子', 'grandson'], 孙女: ['孙女', 'granddaughter'], 家人: ['家人', 'family member'],
+}
+const ALERT: Record<string, [string, string]> = {
+  scam: ['遇到诈骗话术', 'a scam script'], photo_scam: ['照片里的诈骗消息', 'a scam message in a photo'],
+  risky_payment: ['一笔有风险的付款', 'a risky payment'], delayed_transfer: ['一笔延迟到账的转账', 'a delayed transfer'],
+  lock: ['安全锁开启', 'a safety lock'],
+}
+const GUARD_STEP: Record<string, [string, string]> = {
+  freeze: ['冻结了银行卡', 'froze the cards'], cancel: ['撤销了一笔转账', 'stopped a transfer'],
+  pause: ['暂停了小狐付款', 'paused payments through Foxy'],
+}
+const VERDICT: Record<string, [string, string]> = {
+  scam: ['判断为诈骗', 'judged a scam'], caution: ['有链接，提醒小心', 'a link: told to be careful'],
+  ok: ['没看到常见诈骗说法', 'no common scam signs'], unread: ['看不清图里的字', "couldn't read the text"],
 }
 
 export const auditKind = (kind: string) => KINDS[kind] ?? { mark: 'change' as MarkKind, zh: kind, en: kind, group: 'actions' as const }
@@ -180,6 +205,11 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'model_unavailable': return { text: tr("The AI model didn't answer; the rules planner answered instead", 'AI 模型没有回应，改由规则规划器回答'), codes: s(d.error) }
     case 'channel_linked': return { text: d.channel === 'wecom' ? tr(`WeCom account ${s(d.openid)}`, `企业微信账号 ${s(d.openid)}`) : tr(`WeChat ID ${s(d.openid)}`, `微信号 ${s(d.openid)}`), codes: '' }
     case 'channel_unlinked': return { text: d.channel === 'wecom' ? tr('This WeCom account can no longer reach the account', '这个企业微信不能再访问账户') : tr('This WeChat can no longer reach the account', '这个微信不能再访问账户'), codes: '' }
+    case 'guardian_invited': case 'guardian_linked': return { text: pick(FAMILY[s(d.label)], s(d.label)), codes: '' }
+    case 'guardian_removed': return { text: `${pick(FAMILY[s(d.label)], s(d.label))} · ${d.by === 'guardian' ? tr('ended by them', '由家人结束') : tr('ended by you', '由你结束')}`, codes: '' }
+    case 'guardian_alert': return { text: tr(`Your family was told about ${pick(ALERT[s(d.kind)], s(d.kind))}`, `已告诉家人：${pick(ALERT[s(d.kind)], s(d.kind))}`), codes: s(d.kind) }
+    case 'guardian_action': return { text: `${pick(FAMILY[s(d.guardian)], s(d.guardian))}${zh ? '' : ' '}${pick(GUARD_STEP[s(d.action)], s(d.action))}`, codes: s(d.action) }
+    case 'scam_check': return { text: pick(VERDICT[s(d.level)], s(d.level)), codes: [s(d.level), ...list(d.flags), s(d.read_by)].filter(Boolean).join(' · ') }
     case 'passkey_added': return { text: s(d.label), codes: '' }
     case 'notification': {
       const [kind, , extra] = s(d.key).split(':')

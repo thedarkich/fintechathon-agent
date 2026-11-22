@@ -9,3 +9,5 @@
 .log-row { display: flex; justify-content: space-between; align-items: center; gap: 16rpx; padding: 12rpx 0; border-top: 1rpx solid var(--rule); }
 .result { flex-shrink: 0; font-size: 24rpx; font-weight: 600; color: var(--green); }
 .result.bad { color: var(--amber); }
+.senior { font-size: 36rpx; }
+.senior .muted { font-size: 30rpx; }

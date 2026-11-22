@@ -27,6 +27,9 @@ MESSAGES = {
                        "You can still freeze a card or report it lost."),
     "NEW_PAYEE_VELOCITY": ("短时间内多次向新收款人付款，转账和付款已锁定。完成一次身份验证即可解除。",
                            "Several payments to new payees in a short time: payments are locked. Verify your identity to unlock."),
+    "GUARDIAN_PAUSE": ("家人暂停了小狐付款：现在不能通过小狐转账或付款，查余额、问问题、冻结银行卡都照常。完成一次身份验证即可恢复。",
+                       "Your family paused payments through Foxy: no transfers or payments for now; balances, questions "
+                       "and freezing a card work as usual. Verify your identity to resume."),
 }
 
 
@@ -124,6 +127,10 @@ def evaluate(session: Session, user_id: str) -> list[SafetyLock]:
             audit.append(session, user_id, "lock", {"scope": scope, "reason": reason,
                                                     "expires_at": lock.expires_at})
             created.append(lock)
+            from app.agent import guardian  # the family hears of a lock at once (亲情守护)
+
+            guardian.alert(session, user_id, "lock", ("{who}的小狐触发了安全锁", "{who}'s Foxy has locked itself"),
+                           MESSAGES.get(reason, ("安全锁已开启。", "A safety lock is on.")))
     return created
 
 

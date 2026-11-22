@@ -179,6 +179,92 @@ function MiniProgramSection() {
   )
 }
 
+const GUARDIAN_LABELS: [string, string][] = [['儿子', 'Son'], ['女儿', 'Daughter'], ['配偶', 'Partner'], ['孙子', 'Grandson'], ['孙女', 'Granddaughter'], ['家人', 'Family']]
+
+/**
+ * 亲情守护: a family member, on their own WeChat, is told at once about scam scripts, risky payments and safety locks,
+ * and can freeze the cards, pause Foxy or stop a delayed transfer. Never balances, never an approval, never money moved.
+ * The customer invites them here with the PIN (a one-time code) and can end it any time.
+ */
+function GuardianSection() {
+  const { tr, lang } = useLang()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [code, setCode] = useState<{ code: string; expires_at: number } | null>(null)
+  const [pin, setPin] = useState('')
+  const [label, setLabel] = useState('儿子')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const list = useQuery({ queryKey: ['guardians'], queryFn: api.guardians, refetchInterval: code ? 3000 : false })
+  const items = list.data?.items ?? []
+  const count = useRef(items.length)
+  useEffect(() => { if (items.length > count.current) setCode(null); count.current = items.length }, [items.length])
+
+  async function invite(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setMessage('')
+    try {
+      setCode(await api.guardianCode(pin, label)); setPin('')
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(id: string) {
+    setBusy(true); setMessage('')
+    try {
+      await api.removeGuardian(id)
+      void qc.invalidateQueries({ queryKey: ['guardians'] })
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const until = code ? new Date(code.expires_at * 1000).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+  const named = (zh: string) => tr(GUARDIAN_LABELS.find(([z]) => z === zh)?.[1] ?? 'Family', zh)
+  return (
+    <Section title={tr('Family guardian', '亲情守护')} aside={items.length ? <Badge tone="green">{tr(`${items.length} watching`, `${items.length} 位家人`)}</Badge> : <Badge tone="grey">{tr('Off', '未开启')}</Badge>}>
+      <div className="card space-y-3 p-5 max-sm:p-4" data-testid="guardians">
+        <p className="text-sm text-ink2">{tr('A family member, on their own WeChat, is told at once if a scam reaches you, a payment looks risky or Foxy locks itself, and can freeze your cards, pause payments through Foxy or stop a delayed transfer for you. They never see your balance, never approve and never move money.',
+          '家人在自己的微信里守护你：遇到诈骗话术、有风险的付款或安全锁时，家人马上知道，可以帮你冻结卡、暂停小狐付款、撤销还没到账的转账。家人看不到你的余额，不能替你确认，也不能动你的钱。')}</p>
+        {items.map((g) => (
+          <div key={g.id} className="flex items-center justify-between gap-2 rounded-box bg-paper2 px-3 py-2">
+            <span className="text-sm font-semibold">{named(g.label)}<span className="ml-2 text-xs font-normal text-ink2">{tr(`since ${g.linked_at.slice(0, 10)}`, `${g.linked_at.slice(0, 10)} 起`)}</span></span>
+            <button type="button" className="min-h-10 px-2 text-sm font-semibold text-cinnabar" disabled={busy} onClick={() => void remove(g.id)}>{tr('End', '结束守护')}</button>
+          </div>
+        ))}
+        {code ? <>
+          <p className="text-sm">{tr(`Ask your ${named(label).toLowerCase()} to open the “中联银行小狐” Mini Program on their own phone → Settings → Family guardian, and enter:`, `请${label}在自己手机上打开「中联银行小狐」小程序 → 设置 → 亲情守护，输入这个守护码：`)}</p>
+          <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-3xl font-semibold tracking-[0.3em]">{code.code}</p>
+          <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
+          <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
+        </> : <form onSubmit={invite} className="grid gap-2">
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr('Who', '是谁')}>
+            {GUARDIAN_LABELS.map(([zh, en]) => (
+              <button key={zh} type="button" role="radio" aria-checked={label === zh} onClick={() => setLabel(zh)}
+                className={`btn shrink-0 px-3 py-1 text-sm ${label === zh ? 'btn-ink' : 'btn-line'}`}>{tr(en, zh)}</button>
+            ))}
+          </div>
+          <input className="field num tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN to invite a family guardian', '邀请家人守护用的交易密码')} />
+          {user?.demo_pin && (
+            <p className="flex items-center justify-between gap-2 text-xs text-ink2">
+              {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
+              <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
+            </p>
+          )}
+          <button className="btn btn-ink" disabled={busy || pin.length !== 6}>{busy ? tr('Getting a code…', '获取中…') : tr('Invite a family guardian', '邀请家人守护')}</button>
+        </form>}
+        {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
+      </div>
+    </Section>
+  )
+}
+
 /**
  * The WeChat assistant, simulated: the chat on the left stands in for the WeChat Mini Program, the panel on the right
  * is the bank app. "IM 里说，App 里确认": the chat holds only its own token, so it can ask and plan; every yes is
@@ -317,6 +403,7 @@ export default function Wechat() {
         </section>
 
         <div className={`space-y-8 ${ready ? '' : 'max-lg:order-first'}`}>
+          <GuardianSection />
           <MiniProgramSection />
           <WecomSection />
           <Section title={tr('Link WeChat (in the bank app)', '绑定微信（在银行 App 里）')}

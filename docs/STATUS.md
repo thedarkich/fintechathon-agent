@@ -666,6 +666,24 @@ result card), and in every transaction list (web app, chat). A question about it
 the card's later pages take it too). A note stays data: screened like the rest of the message. tests/test_transfer_notes.py;
 now 1,016 tests: 1,005 backend, 11 browser.
 
+### 22 November: 亲情守护, the photo scam check, 长辈模式
+
+For the elderly-plus-family story. A customer's bank app (微信助手) gives a one-time code after the PIN; typed into the
+Mini Program's 亲情守护 page on a family member's own phone, it links them as a guardian (models.Guardian, its own token,
+stored as a hash). The bank raises an alert (models.GuardianAlert, agent/guardian.py) when the chat meets a scam script,
+when a payment with risk signals or a red tier is planned (before the yes), when a transfer is held back for checks, and
+when the safety lock comes on. The guardian's page polls every 3 s, buzzes, and offers only protective steps: freeze the
+cards, pause payments through the assistant (a payments-scope safety lock, reason GUARDIAN_PAUSE: questions and
+balances still work; lifted only in the bank app with the PIN and an SMS code), call,
+and stop a delayed transfer from its alert. No balances, no approvals, no money movement; the customer sees each step in
+their own chat (/notices) and can end the link in the bank app. 拍一下就知道: POST /api/channels/miniprogram/scam-check
+reads a photo in the isolated ingest; the vision model (AI_VISION_MODEL, qwen3.8-flash on 百炼 HK) only copies out the
+text, and screening (new SCAM_SMS pattern: card/insurance/parcel trouble plus a link, expiring points plus a link,
+loans without checks, asking for a code) decides. 长辈模式 in the Mini Program: big text, plainer chips, a big
+press-and-hold bar and read-aloud with the WechatSI plugin (still to be added in the console). tests/test_guardian.py (11); now 1,027 tests: 1,016 backend, 11 browser;
+checked in DevTools against a local bank: link, scam text, photo (read by the model, judged scam, family told), alert on
+the son's page, freeze, the parent's chat shows it.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

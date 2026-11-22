@@ -2,13 +2,15 @@
 // which scripts/start.py prints), the language, and unlinking.
 const api = require('../../utils/api')
 const chats = require('../../utils/chats')
+const speech = require('../../utils/speech')
 
 Page({
-  data: { base: '', lang: 'zh', linked: false, name: '', error: '', aiLog: [], t: {} },
+  data: { base: '', lang: 'zh', senior: false, canSpeak: false, linked: false, name: '', error: '', aiLog: [], t: {} },
 
   onShow() {
     const app = getApp()
-    this.setData({ base: app.globalData.base, lang: app.globalData.lang, error: '' })
+    this.setData({ base: app.globalData.base, lang: app.globalData.lang, senior: !!app.globalData.senior,
+      canSpeak: speech.enabled(), error: '' })
     this.words() // also reads the AI call log, in the language just set
     if (app.globalData.token) {
       api.me().then((me) => this.setData({ linked: true, name: me.name }))
@@ -30,6 +32,16 @@ Page({
         saved: en ? 'Saved' : '已保存',
         badAddress: en ? 'Enter an address starting with http:// or https://' : '请输入以 http:// 或 https:// 开头的地址',
         language: en ? 'Language' : '语言',
+        senior: en ? 'Senior mode' : '长辈模式',
+        seniorHint: en ? 'Bigger text and buttons, plainer questions, and the scam check first. With voice on, hold one big bar to speak and Foxy reads its replies aloud.'
+          : '字更大、按钮更大、问题更简单，“拍照查诈骗”放在最前面。开启语音后，按住大按钮就能说话，小狐会把回复读出来。',
+        seniorNoVoice: en ? 'Voice needs WeChat\'s speech plugin, not switched on in this build yet.' : '语音需要微信同声传译插件，这个版本还没有开启。',
+        on: en ? 'On' : '开',
+        off: en ? 'Off' : '关',
+        guardian: en ? 'Family guardian' : '亲情守护',
+        guardianHint: en ? 'On your own phone: watch over a parent. Get scam alerts the moment they happen, and freeze their cards or pause payments with one tap. You never see their balance.'
+          : '在你自己的手机上守护父母：一有诈骗苗头马上提醒你，一键冻结卡、暂停付款。看不到TA的余额。',
+        guardianOpen: en ? 'Open family guardian' : '进入亲情守护',
         account: en ? 'Bank account' : '银行账户',
         linkedAs: en ? 'Linked: ' : '已绑定：',
         notLinked: en ? 'Not linked' : '未绑定',
@@ -103,6 +115,17 @@ Page({
 
   goLink() {
     wx.navigateTo({ url: '/pages/link/link' })
+  },
+
+  onSenior(e) {
+    const senior = e.currentTarget.dataset.on === '1'
+    getApp().globalData.senior = senior
+    try { wx.setStorageSync('senior', senior) } catch (err) { /* storage unavailable: for this visit */ }
+    this.setData({ senior })
+  },
+
+  goGuardian() {
+    wx.navigateTo({ url: '/pages/guardian/guardian' })
   },
 
   onUnlink() {

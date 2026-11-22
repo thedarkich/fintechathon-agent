@@ -434,6 +434,41 @@ class ChannelLink(SQLModel, table=True):
     revoked_at: str | None = None
 
 
+class Guardian(SQLModel, table=True):
+    """A family member who watches over a customer's account from their own WeChat Mini Program (亲情守护). Told at
+    once about scam scripts, risky payments and safety locks, and able to protect (freeze the cards, pause the
+    assistant, stop a delayed transfer), but never to see balances, approve anything or move money. Invited by the
+    customer with the transaction PIN; the customer can end it any time. Only the token's hash is kept."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)  # the customer watched over
+    label: str  # who they are to the customer: 儿子, 女儿, 配偶, 家人
+    ward_label: str = "家人"  # what they call the customer: 妈妈, 爸爸
+    openid: str
+    token_hash: str = Field(index=True)
+    created_at: str = Field(default_factory=now_iso)
+    revoked_at: str | None = None
+
+
+class GuardianAlert(SQLModel, table=True):
+    """Something a guardian is told about at once. The text is the bank's own, with {who} standing for what the
+    guardian calls the customer."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    kind: str  # scam | risky_payment | delayed_transfer | lock | photo_scam
+    at: str = Field(default_factory=now_iso)
+    title: str
+    title_en: str
+    body: str
+    body_en: str
+    plan_id: str | None = None
+    transfer_id: str | None = None
+    handled: str | None = None  # what a guardian did about it: freeze | pause | cancel
+    handled_by: str | None = None
+    handled_at: str | None = None
+
+
 class SmsMessage(SQLModel, table=True):
     """The simulated phone. Real SMS delivery is out of scope for the demo bank."""
 

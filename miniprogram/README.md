@@ -17,6 +17,9 @@ The WeChat Mini Program for 中联银行 (Central Union Bank)'s assistant 小狐
 - **Chat with 小狐.** A welcome screen with questions to tap, several chats (新对话, 历史), each continuing its own conversation at the bank.
 - **Ask in WeChat, confirm in the app.** A request that needs a yes comes back as a card (需确认 or 需验证). The yes, the PIN and the SMS code happen in the bank app; the chat then shows the outcome (已办好 · 钱已到账, or that nothing moved).
 - **Places nearby.** “附近有什么好吃的火锅” returns a places card searched through the bank (Amap, Tencent Maps, OpenStreetMap), with 订座 and 导航. The phone's position is used for that one search and never kept.
+- **亲情守护 (family guardian).** A parent's bank app gives a one-time code (after their PIN); on a son's or daughter's own phone it links them as a guardian. When something on the parent's account looks like a scam (a scam script in the chat, a risky payment before the yes, a payment held back for checks, the safety lock), the guardian's page buzzes within seconds and offers three protective steps: freeze the cards, pause payments through 小狐, call. A delayed transfer can also be stopped from its alert. A guardian never sees a balance and can never approve or move money; the parent sees what the family did in their own chat.
+- **拍一下就知道 (photo scam check).** A photo or screenshot of a strange message: the model only copies out the text, the bank's own rules judge it (这是诈骗 / 有链接要小心 / 没看到常见套路), and a scam also tells the family.
+- **长辈模式 (senior mode).** Bigger text and buttons, plainer questions, the photo check first. With the speech plugin on, one big press-and-hold bar sends what was said, and replies are read aloud.
 - **Pages of its own.** Accounts, spending by category and saved payees, also used by WeChat's AI cards.
 - **A skill for WeChat's own AI.** Built to WeChat's 小程序 AI 开发模式 spec: six interfaces (`getAccountSummary`, `getSpendingReport`, `listPayees`, `prepareTransfer`, `askFoxy`, `linkBank`), each checked against its schema before it reaches the bank.
 
@@ -82,15 +85,15 @@ Publishing needs the location API enabled for the AppID (开发 → 开发管理
 </details>
 
 <details>
-<summary><b>Hold-to-speak (off by default)</b></summary>
+<summary><b>Voice: hold-to-speak and read-aloud (off by default)</b></summary>
 
 Uses WeChat's speech plugin 微信同声传译 (`WechatSI`, provider `wx069ba97219f66d99`). Asking for a plugin the app doesn't declare stalls its launch, so it stays off until:
 
 1. Mini Program console → 设置 → 第三方设置 → 插件管理 → add 微信同声传译 and note its version.
-2. Console → 设置 → 服务内容声明 → 用户隐私保护指引: add 麦克风 (语音输入，把你说的话转成文字).
+2. Console → 设置 → 服务内容声明 → 用户隐私保护指引: add 麦克风 (语音输入，把你说的话转成文字), and for the photo check 选中的照片或视频信息 and 摄像头 (拍下可疑短信，交给银行判断是否诈骗).
 3. `app.json`: `"plugins": { "WechatSI": { "version": "<version>", "provider": "wx069ba97219f66d99" } }`, and `SPEECH_PLUGIN: true` in `config.js`.
 
-Recognition works on a phone (预览), not in the DevTools simulator.
+Recognition and read-aloud (the same plugin's `textToSpeech`) work on a phone (预览), not in the DevTools simulator.
 
 </details>
 
@@ -127,7 +130,7 @@ node scripts/check-skill.js           # WeChat's limits, mcp.json against the co
 node scripts/check-skill.js --write   # after changing mcp.json: regenerate apis/schemas.js
 ```
 
-In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,005 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
+In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,016 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
 
 ## Project structure
 
@@ -136,6 +139,7 @@ app.js, config.js      the bank's address, the token and the language (WeChat st
 pages/chat             the chat: title bar with 新对话 and 历史, welcome screen, cards, places, hold-to-speak
 pages/confirm          what was planned and how to confirm it; reopened by plan id, shows the outcome
 pages/accounts, spending, payees   the pages WeChat's AI cards open
+pages/guardian         亲情守护: link with a code, the parent's state, alerts every 3 s, freeze / pause / call / stop a transfer
 pages/history, link, settings, web chats on this phone, entering the code, settings, the bank app in a web-view (https only)
 utils/                 api.js (the client), chats.js, places.js, speech.js, handoff.js, format.js, cards.wxss
 agent/                 the skill for WeChat's AI
