@@ -1,6 +1,6 @@
 // 亲情守护, the family member's side. A parent's bank app gives a six-digit code (after their transaction PIN); typed
 // here, it links this phone as their guardian. The bank then sends alerts when something on the parent's account looks
-// like a scam, and this page offers three protective steps: freeze the cards, pause payments through Foxy, call. It can also stop a
+// like a scam, and this page offers three protective steps: freeze the cards and pause payments through Foxy. It can also stop a
 // delayed transfer from its alert. It can never see a balance, approve a payment or move money (backend/app/api/guardian.py).
 const api = require('../../utils/api')
 
@@ -79,14 +79,12 @@ Page({
         paused: en ? 'Payments paused' : '付款已暂停',
         freeze: en ? 'Freeze their cards' : '一键冻结卡',
         pause: en ? 'Pause payments' : '暂停小狐付款',
-        call: en ? 'Call them' : '打电话给TA',
         alerts: en ? 'Alerts' : '提醒',
         none: en ? 'Nothing suspicious yet. You\'ll be told the moment something looks like a scam.' : '暂时没有可疑情况。一有像诈骗的事，会马上告诉你。',
         handled: en ? '✓ Handled' : '✓ 已处理',
         cancel: en ? 'Stop this transfer' : '撤销这笔转账',
         freezeShort: en ? 'Freeze cards' : '冻结卡',
         pauseShort: en ? 'Pause payments' : '暂停付款',
-        callShort: en ? 'Call' : '打电话',
         another: en ? '+ Someone else' : '+ 守护另一位家人',
         unlink: en ? 'Stop' : '结束守护',
         // who the guardian is to them, as the bank keeps it (儿子, 女儿…), in this page's language
@@ -96,7 +94,6 @@ Page({
         freezeAsk: en ? 'Freeze all of their cards now? They can unfreeze in the bank app.' : '现在冻结TA的所有卡吗？TA可以在银行 App 里解冻。',
         pauseAsk: en ? 'Pause payments through Foxy for them? They can still ask and check balances. Only they can lift it, in the bank app with their PIN and an SMS code.' : '暂停小狐付款吗？TA还能查余额、问问题。只能由TA在银行 App 里用交易密码和短信验证码解除。',
         cancelAsk: en ? 'Stop this transfer? The money goes back to their account.' : '撤销这笔转账吗？钱会退回TA的账户。',
-        noPhone: en ? 'No phone number on file.' : '没有登记电话号码。',
         newAlert: en ? 'New alert' : '新提醒'
       }
     })
@@ -188,14 +185,6 @@ Page({
     })
   },
 
-  onCall() {
-    const phone = (this.data.state || {}).phone
-    if (!phone) {
-      wx.showToast({ title: this.data.t.noPhone, icon: 'none' })
-      return
-    }
-    wx.makePhoneCall({ phoneNumber: String(phone), fail: () => null })
-  },
 
   onAddAnother() {
     this.stop()

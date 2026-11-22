@@ -131,6 +131,28 @@ export async function wechatSay(token: string, text: string, lang: Lang): Promis
   return body.replies as WechatReply[]
 }
 
+/** 亲情守护, the family member's phone: only the guardian token, never the bank session's cookie. It reads alerts about
+ * the person watched over and can only protect (freeze, pause payments, stop a delayed transfer). */
+export type GuardianState = { ward: string; ward_label: string; label: string; cards_active: number; cards_frozen: number; paused: boolean }
+export type GuardianAlert = { id: string; kind: string; at: string; title: string; body: string; handled: string | null; handled_at: string | null; actions: string[] }
+export type GuardianLinked = { token: string; ward: string; ward_label: string; label: string }
+
+export async function guardianCall<T>(token: string, method: 'GET' | 'POST', path: string, lang: Lang, data?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api/channels/miniprogram/guardian${path}${path.includes('?') ? '&' : '?'}lang=${lang}`, {
+      method, credentials: 'omit', cache: 'no-store', body: data === undefined ? undefined : JSON.stringify(data),
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    })
+  } catch {
+    throw new TypeError('network')
+  }
+  const body = await res.json().catch(() => ({}))
+  if (res.status === 429) throw new RateLimitedError(body.message_en ?? 'Too many attempts. Wait a minute.', body.message_zh ?? '尝试过于频繁，请稍后再试。')
+  if (!res.ok) throw new ApiError(res.status, body.code, body.message_en ?? 'The bank did not answer.', body.message_zh ?? '银行暂时没有回应。')
+  return body as T
+}
+
 const post = <T,>(path: string, data: unknown = {}, admin = false) =>
   request<T>(path, { method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' } }, admin)
 

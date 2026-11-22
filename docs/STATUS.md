@@ -674,7 +674,7 @@ stored as a hash). The bank raises an alert (models.GuardianAlert, agent/guardia
 when a payment with risk signals or a red tier is planned (before the yes), when a transfer is held back for checks, and
 when the safety lock comes on. The guardian's page polls every 3 s, buzzes, and offers only protective steps: freeze the
 cards, pause payments through the assistant (a payments-scope safety lock, reason GUARDIAN_PAUSE: questions and
-balances still work; lifted only in the bank app with the PIN and an SMS code), call,
+balances still work; lifted only in the bank app with the PIN and an SMS code),
 and stop a delayed transfer from its alert. No balances, no approvals, no money movement; the customer sees each step in
 their own chat (/notices) and can end the link in the bank app. 拍一下就知道: POST /api/channels/miniprogram/scam-check
 reads a photo in the isolated ingest; the vision model (AI_VISION_MODEL, qwen3.8-flash on 百炼 HK) only copies out the

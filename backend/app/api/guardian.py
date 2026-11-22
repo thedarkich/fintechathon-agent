@@ -152,7 +152,6 @@ def state(session: Session, row: Guardian) -> dict:
     paused = any(lock.reason == guardian.PAUSE_REASON for lock in locks.active(session, row.user_id))
     user = session.get(UserAccount, row.user_id)
     return {"ward": masked_name(user), "ward_label": row.ward_label, "label": row.label,
-            "phone": user.phone if getattr(user, "phone", None) else None,
             "cards_active": sum(c.status == "active" for c in cards), "cards_frozen": sum(c.status == "frozen" for c in cards),
             "paused": paused}
 
@@ -166,11 +165,11 @@ def alert_view(session: Session, row: Guardian, a: GuardianAlert, lang: str) -> 
         from app.bank import transfers
         if transfers.cancellable(t, clock.now(session, user.id)):
             actions.append("cancel")
-    actions += ["freeze", "pause", "call"]
+    actions += ["freeze", "pause"]
     zh = lang == "zh"
     return {"id": a.id, "kind": a.kind, "at": a.at, "title": fill(a.title if zh else a.title_en),
             "body": fill(a.body if zh else a.body_en), "handled": a.handled, "handled_at": a.handled_at,
-            "actions": actions if not a.handled else [x for x in actions if x == "call"]}
+            "actions": [] if a.handled else actions}
 
 
 @channel_side.get("/alerts")

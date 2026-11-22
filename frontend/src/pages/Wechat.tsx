@@ -9,8 +9,9 @@ import { Badge, Notice, PageHead, Section, TierTag } from '../components/bits'
 import { Icon } from '../components/Icon'
 import { FOXY, Foxy } from '../components/Foxy'
 import { useAuth } from '../lib/auth'
+import { FamilyPhone } from '../components/FamilyPhone'
 
-type Line = { id: number; from: 'me' | 'bank' | 'note'; reply?: WechatReply; text?: string }
+type Line = { id: number; from: 'me' | 'bank' | 'note' | 'family'; reply?: WechatReply; text?: string; title?: string }
 
 /** This tab's storage, which may be missing (private windows, blocked site data): the page works without it. The chat's
  * credential lives here too, never in localStorage (security best practice, as for the operator token): it is gone
@@ -186,7 +187,7 @@ const GUARDIAN_LABELS: [string, string][] = [['儿子', 'Son'], ['女儿', 'Daug
  * and can freeze the cards, pause Foxy or stop a delayed transfer. Never balances, never an approval, never money moved.
  * The customer invites them here with the PIN (a one-time code) and can end it any time.
  */
-function GuardianSection() {
+function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
   const { tr, lang } = useLang()
   const { user } = useAuth()
   const qc = useQueryClient()
@@ -241,6 +242,8 @@ function GuardianSection() {
           <p className="text-sm">{tr(`Ask your ${named(label).toLowerCase()} to open the “中联银行小狐” Mini Program on their own phone → Settings → Family guardian, and enter:`, `请${label}在自己手机上打开「中联银行小狐」小程序 → 设置 → 亲情守护，输入这个守护码：`)}</p>
           <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-3xl font-semibold tracking-[0.3em]">{code.code}</p>
           <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
+          <button type="button" className="btn btn-ink" onClick={() => { onTry(code.code); document.getElementById('family-phone')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+            {tr('Try it here: use this code on the family phone', '在这里试试：把守护码填到“家人的手机”')}</button>
           <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
         </> : <form onSubmit={invite} className="grid gap-2">
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr('Who', '是谁')}>
@@ -287,6 +290,7 @@ export default function Wechat() {
   const [message, setMessage] = useState('')
   const log = useRef<HTMLDivElement>(null)
   const ready = !!(link.data?.linked && token)
+  const [offered, setOffered] = useState<string | null>(null)  // a guardian code to try on the simulated family phone
 
   useEffect(() => { keep(chatKey, lines.slice(-60)) }, [chatKey, lines])
   useEffect(() => { try { localStorage.removeItem(tokenKey) } catch { /* storage unavailable */ } }, [tokenKey])  // a copy an older version left
@@ -295,6 +299,20 @@ export default function Wechat() {
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [lines, busy])
 
   const add = (...more: Omit<Line, 'id'>[]) => setLines((all) => [...all, ...more.map((l, i) => ({ ...l, id: Date.now() + i }))])
+
+  // 亲情守护: what the family did for this customer (froze the cards, paused payments, stopped a transfer) shows in the
+  // chat within seconds, as in the Mini Program. The first look only notes what is already there.
+  const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang), enabled: ready, refetchInterval: ready ? 4000 : false })
+  const noted = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const family = (notes.data?.items ?? []).filter((n) => n.kind === 'guardian')
+    if (!notes.data) return
+    if (noted.current) {
+      const added = family.filter((n) => !noted.current!.has(n.id)).reverse()
+      if (added.length) add(...added.map((n) => ({ from: 'family' as const, title: n.title, text: n.body })))
+    }
+    noted.current = new Set(family.map((n) => n.id))
+  }, [notes.data])  // add is a fresh function each render; only new notes matter
 
   async function say(words: string) {
     const clean = words.trim()
@@ -350,6 +368,16 @@ export default function Wechat() {
   const bubble = (l: Line) => {
     if (l.from === 'me') return <p className="keep ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-tile rounded-br-md bg-[var(--action)] px-3.5 py-2 text-body text-[var(--action-ink)]">{l.text}</p>
     if (l.from === 'note') return <p className="mx-auto max-w-[90%] text-center text-xs text-ink2">{l.text}</p>
+    if (l.from === 'family') return (
+      <div className="flex gap-2">
+        <span className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--action)] text-[var(--action-ink)]"><Icon name="users" size={14} /></span>
+        <div className="card w-fit max-w-[85%] space-y-0.5 border-l-4 border-l-[var(--action)] !rounded-tile !rounded-tl-md px-3.5 py-2">
+          <p className="text-xs font-semibold text-[var(--action)]">{tr('Family guardian', '亲情守护')}</p>
+          <p className="font-semibold">{l.title}</p>
+          <p className="text-sm text-ink2">{l.text}</p>
+        </div>
+      </div>
+    )
     const r = l.reply!
     let body
     if (r.kind === 'text') body = <p className="whitespace-pre-wrap">{r.text}</p>
@@ -379,7 +407,8 @@ export default function Wechat() {
       </Notice>
 
       <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-        <section aria-label={tr('Simulated WeChat chat', '模拟的微信聊天')} className="mx-auto w-full max-w-[400px] overflow-hidden rounded-[28px] border border-[var(--rule)] bg-[var(--card)] shadow-[0_12px_40px_var(--shadow)]">
+        <div className="mx-auto w-full max-w-[400px] space-y-6">
+        <section aria-label={tr('Simulated WeChat chat', '模拟的微信聊天')} className="overflow-hidden rounded-[28px] border border-[var(--rule)] bg-[var(--card)] shadow-[0_12px_40px_var(--shadow)]">
           <header className="flex items-center gap-2 border-b border-[var(--rule)] px-4 py-3">
             <Foxy size={24} />
             <p className="flex-1 font-semibold">{tr(`${FOXY.en}, Central Union Bank`, `${FOXY.zh}（中联银行）`)}</p>
@@ -401,9 +430,12 @@ export default function Wechat() {
             </form>
           </div>
         </section>
+        {/* 亲情守护: the second phone, a son's or daughter's, watching over the chat above */}
+        <div id="family-phone" className="scroll-mt-20"><FamilyPhone userId={user?.id} offered={offered} /></div>
+        </div>
 
         <div className={`space-y-8 ${ready ? '' : 'max-lg:order-first'}`}>
-          <GuardianSection />
+          <GuardianSection onTry={setOffered} />
           <MiniProgramSection />
           <WecomSection />
           <Section title={tr('Link WeChat (in the bank app)', '绑定微信（在银行 App 里）')}

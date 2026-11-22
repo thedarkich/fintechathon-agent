@@ -42,7 +42,6 @@
       <view class="big-actions">
         <button class="btn big red" disabled="{{busy || !state.cards_active}}" data-action="freeze" bindtap="onAct">{{t.freeze}}</button>
         <button class="btn big amber" disabled="{{busy || state.paused}}" data-action="pause" bindtap="onAct">{{t.pause}}</button>
-        <button class="btn big btn-line" bindtap="onCall">{{t.call}}</button>
       </view>
     </view>
 
@@ -60,7 +59,6 @@
         <view wx:if="{{item.canCancel}}" class="pick red" data-action="cancel" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.cancel}}</view>
         <view class="pick" data-action="freeze" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.freezeShort}}</view>
         <view class="pick" data-action="pause" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.pauseShort}}</view>
-        <view class="pick" bindtap="onCall" aria-role="button">{{t.callShort}}</view>
       </view>
     </view>
 

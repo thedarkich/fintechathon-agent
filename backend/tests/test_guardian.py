@@ -50,7 +50,7 @@ def test_a_scam_script_reaches_the_son_at_once_and_nothing_moves(bank):
     [alert] = alerts(son, headers)["items"]
     assert alert["kind"] == "scam" and alert["title"].startswith("妈妈")
     assert "没有动钱" in alert["body"] and "6222020000000001" not in alert["body"]  # the account is masked
-    assert {"freeze", "pause", "call"} <= set(alert["actions"])
+    assert {"freeze", "pause"} <= set(alert["actions"]) and "phone" not in alerts(son, headers)["state"]
 
 
 def test_no_guardian_no_alert(bank):
@@ -100,7 +100,7 @@ def test_a_guardian_token_reaches_nothing_else(bank):
         assert son.get(path, headers=headers).status_code == 401
     assert son.post("/api/channels/miniprogram/message", json={"text": "我还有多少钱"}, headers=headers).status_code == 401
     state = alerts(son, headers)["state"]
-    assert set(state) == {"ward", "ward_label", "label", "phone", "cards_active", "cards_frozen", "paused"}  # no balances
+    assert set(state) == {"ward", "ward_label", "label", "cards_active", "cards_frozen", "paused"}  # no balances, no phone number
 
 
 def test_the_customer_can_end_it(bank):
