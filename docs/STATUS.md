@@ -692,6 +692,23 @@ card unfreeze step. Under a scam warning the plan is now dropped when it would o
 general, or unfreeze a card (service.scam_noise): the warning is the one reply. A question about scams with no scam in it
 still gets the explainer. tests/test_guardian.py (13); now 1,029 tests: 1,018 backend, 11 browser.
 
+### 24 November: savings goals, the month plan, 'can I afford it', why spending rose
+
+From the teammate's proposals, checked live first. `savings_goal` ('明年6月去日本旅游，要存2万'): code counts the paydays
+before the date and proposes a round monthly amount (¥2,900 × 7); on the yes a named reserve opens and the scheduler tops
+it up the day after each payday, with a notice each time; skipped and told when the current account can't cover it;
+finished at the target or the date; releasing the reserve ends it (models.SavingsPlan, a new table, so the live
+database needs no migration). `month_budget` ('我刚发了8000工资，帮我安排一下这个月的钱，月底我还要去上海'): the
+payments due before payday stay in the current account, a trip budget (said, or a suggested 25% of what's left) goes to
+a reserve, savings (said, or a suggested 20%) to the savings account, and the rest is shown per day; the lines always add
+up to the income. Both cards can be changed by saying so ('存款改成2000', '旅行预算3000', '改到明年12月', '目标改成3万').
+`safe_to_spend` takes a price ('下个月我能买一台5000块的电脑吗') and answers 买得起 / 比较紧 / 不够 first. The report names the
+categories that rose ('增加最多：购物 +¥6,645'), and '为什么我这个月花了这么多' asks for it. Fixed on the way: a request of its
+own right after the assistant's question was glued onto that question ('明年6月去日本…存钱计划' became a search for travel
+income); '工资到了：2000存到储蓄，1000给妈妈' (a colon) was not read as a split; the web confirm card now keeps a step's lines.
+Checked with qwen3.8 on a local bank: all seven example phrasings (zh and en) chose the new actions, 2–4 s each.
+tests/test_budget.py (9); now 1,038 tests: 1,027 backend, 11 browser. 57 actions.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

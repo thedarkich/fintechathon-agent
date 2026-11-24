@@ -181,6 +181,24 @@ class ScheduledTransfer(SQLModel, table=True):
     detail: str | None = None
 
 
+class SavingsPlan(SQLModel, table=True):
+    """A savings goal ('明年6月去日本，存2万'): a named reserve the bank tops up from the current account once a month,
+    the day after payday, until the target or the date is reached. Code works out the monthly amount; the customer
+    confirms the whole plan once. Releasing the reserve ends the plan."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    reserve_id: str
+    name: str
+    target_fen: int
+    monthly_fen: int
+    by: str  # YYYY-MM-DD: the last day the plan saves
+    next_on: str  # YYYY-MM-DD: the next top-up
+    status: str = "active"  # active | done | cancelled
+    plan_id: str | None = None
+    created_at: str = Field(default_factory=now_iso)
+
+
 class Transfer(SQLModel, table=True):
     """A transfer as the bank processes it (bank/transfers.py): accepted, then clearing, then arrived,
     returned by the payee's bank, or cancelled by the customer while a delayed transfer waits."""

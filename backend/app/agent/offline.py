@@ -370,7 +370,7 @@ def allocations(text: str) -> list[StepOut]:
     if has(text, "生日", "birthday", "取消", "停止", "撤销", "cancel", "stop", "每月", "每个月", "monthly", "every month"):
         return []
     found: list[tuple[str, dict]] = []
-    for part in (p for p in re.split(r"[，,；;。、\n]|然后|再(?=[\d零一二两三四五六七八九十])|\band\b", text) if p.strip()):
+    for part in (p for p in re.split(r"[，,；;。、：:\n]|然后|再(?=[\d零一二两三四五六七八九十])|\band\b", text) if p.strip()):
         money = amounts(part)
         if not money:
             continue
@@ -667,6 +667,108 @@ HELP = ("我可以帮您：查余额和账单、分析消费、找出异常交�
 SAFE_TO_SPEND = re.compile(r"(还|还能|还可以|能|可以)再?花(多少|几个钱|多少钱)|花到(发工资|月底|下个月)|够不?够花|月底前.{0,6}(花|用)多少"
                            r"|safe to spend|how much (can|could) i (still )?spend|(last|make it) (until|till|to) payday"
                            r"|enough (money )?(until|till|to last until) payday")
+# 'can I afford it' ('下个月我能买一台5000块的电脑吗', 'can I afford a 5000 laptop'): what is safe to spend, with that price
+AFFORD = re.compile(r"(能|可以|能不能|可不可以|够不够|够)买|买得起|买不买得起|负担得起|承担得起|吃得消|\bcan i afford\b|\bafford\b",
+                    re.IGNORECASE)
+AFFORD_ITEM = re.compile(r"买(?:一|个|台|部|件|辆|只|块)?(?:[台部件辆只块个])?(?:[\d零〇一二两三四五六七八九十百千万.]+\s*(?:元|块钱|块)?的?)?"
+                         r"([一-龥]{1,6}?)(?:吗|呢|么|嘛|？|\?|$|，|,)")
+# saving up for something by a date ('明年6月去日本旅游，要存2万', '我想攒5万买车，两年后')
+GOAL = re.compile(r"(存|攒|储)(钱|够|下|出)?.{0,12}?[\d零〇一二两三四五六七八九十百千万]|存钱计划|攒钱计划|储蓄计划|存钱目标|攒钱目标"
+                  r"|\bsave (up )?\d|\bsavings (plan|goal)\b|\bsave up\b", re.IGNORECASE)
+GOAL_WHEN = re.compile(r"明年|今年|后年|\d{4}\s*年|[\d一二两三四五六七八九十]+\s*月|[\d一二两三四五六七八九十]+\s*个月|半年|年底|年后|\bby\b|\bnext (year|month)\b|"
+                       r"\bin \d+ months\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b",
+                       re.IGNORECASE)
+# this month's money, with no split given ('我刚发了8000工资，帮我安排一下这个月的钱，月底还要去上海')
+BUDGET = re.compile(r"(安排|规划|分配|打理|计划|管理|合理用)(一下)?.{0,6}(这个月|本月|这月|下个月)?的?(钱|工资|收入|开销|预算)"
+                    r"|(工资|薪水|收入|这笔钱|这些钱).{0,10}(怎么|如何)?(安排|规划|分配|打理|花)"
+                    r"|\bplan (my|this) (money|month|budget|salary)\b|\bbudget (my|this) (month|salary)\b", re.IGNORECASE)
+MONTHS_ZH = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12}
+MONTHS_EN = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+
+
+def paying(text: str) -> bool:
+    """Money for someone ('给妈妈转200'), not a plan of the customer's own ('a trip to Japan' names no payee)."""
+    return bool(payee_from(text)) and has(text, "转", "汇", "给", "付", "transfer", "send", "pay ")
+
+
+def goal_month(text: str, today: date) -> str | None:
+    """When the money is needed, as YYYY-MM: '明年6月', '2027年6月', '6月', '年底', '半年后', '两年后', 'by June 2027'."""
+    lowered = text.lower()
+
+    def month_of(word: str) -> int | None:
+        return int(word) if word.isdigit() else MONTHS_ZH.get(word)
+
+    if m := re.search(r"(\d{4})\s*年\s*(\d{1,2}|十一|十二|[一二两三四五六七八九十])\s*月", text):
+        if (mo := month_of(m.group(2))) and 1 <= mo <= 12:
+            return f"{m.group(1)}-{mo:02d}"
+    if m := re.search(r"(明年|后年|今年)\s*(\d{1,2}|十一|十二|[一二两三四五六七八九十])?\s*(月|底)", text):
+        year = today.year + {"今年": 0, "明年": 1, "后年": 2}[m.group(1)]
+        mo = month_of(m.group(2)) if m.group(2) else 12
+        if mo and 1 <= mo <= 12:
+            return f"{year}-{mo:02d}"
+    if "年底" in text:
+        return f"{today.year}-12" if today.month < 12 else f"{today.year + 1}-12"
+    if m := re.search(r"(\d+|[一二两三四五六七八九十]+)\s*(个月|年)(以?后|之后|内|以内)", text):
+        n = int(m.group(1)) if m.group(1).isdigit() else MONTHS_ZH.get(m.group(1), 0)
+        months = n * (12 if m.group(2) == "年" else 1)
+        if months:
+            day = add_months(today.replace(day=1), months)
+            return f"{day.year}-{day.month:02d}"
+    if "半年" in text:
+        day = add_months(today.replace(day=1), 6)
+        return f"{day.year}-{day.month:02d}"
+    if m := re.search(r"(?<![\d.])(\d{1,2}|十一|十二|[一二两三四五六七八九十])\s*月(?!\s*\d*\s*[日号])", text):
+        mo = month_of(m.group(1))
+        if mo and 1 <= mo <= 12:
+            return f"{today.year if mo > today.month else today.year + 1}-{mo:02d}"
+    if m := re.search(r"\bin (\d+) months?\b", lowered):
+        day = add_months(today.replace(day=1), int(m.group(1)))
+        return f"{day.year}-{day.month:02d}"
+    if m := re.search(r"\b(" + "|".join(MONTHS_EN) + r")\b(?:\s+(\d{4}))?", lowered):
+        mo = MONTHS_EN.index(m.group(1)) + 1
+        year = int(m.group(2)) if m.group(2) else (today.year if mo > today.month else today.year + 1)
+        return f"{year}-{mo:02d}"
+    if re.search(r"\bnext year\b", lowered):
+        return f"{today.year + 1}-12"
+    return None
+
+
+def goal_name(text: str) -> str:
+    """What the money is for: '去日本旅游' → '日本旅游', '买车' → '买车', 'a trip to Japan' → 'Japan trip'."""
+    if m := re.search(r"(?:去|到)([一-龥]{2,4}?)(旅游|旅行|玩|留学|读书|度假)", text):
+        return m.group(1) + ("旅行" if m.group(2) in ("旅游", "旅行", "玩", "度假") else m.group(2))
+    if m := re.search(r"(买|换|装修|结婚|婚礼|买房|首付|学费|留学|应急)([一-龥]{0,3}?)(?=要|，|,|。|存|攒|需要|的|$|\d)", text):
+        return (m.group(1) + m.group(2))[:8]
+    if m := re.search(r"\btrip to ([a-z]+)\b", text, re.IGNORECASE):
+        return f"{m.group(1).capitalize()} trip"
+    if m := re.search(r"\bfor (?:a |an |my )?([a-z]+(?: [a-z]+)?)\b", text, re.IGNORECASE):
+        return m.group(1).capitalize()[:20]
+    return "存钱目标" if re.search(r"[一-龥]", text) else "Savings goal"
+
+
+def budget_args(text: str, money: list[float]) -> dict:
+    """The month plan's arguments, each from the clause that says it: the income ('发了8000工资'), the trip's
+    destination and budget ('去成都玩预算2000'), savings ('存3000'). Nothing said, nothing set: code suggests."""
+    args: dict = {}
+    if m := re.search(r"(?:去|到)([一-龥]{2,3}?)(?=玩|旅游|旅行|出差|度假|[，,。！!：:]|$|\s)", text):
+        if m.group(1) not in ("哪里", "哪儿", "外面", "银行", "上班"):
+            args["trip"] = m.group(1)
+    elif m := re.search(r"\b(?:trip|going|travel(?:l?ing)?) to ([A-Z][a-z]+)", text):
+        args["trip"] = m.group(1)
+    for part in re.split(r"[，,；;。：:]|\band\b", text):
+        found = amounts(part)
+        if not found:
+            continue
+        if "income_yuan" not in args and (INCOMING.search(part) or re.search(r"工资|薪水|收入|salary|income|got paid", part, re.IGNORECASE)) \
+                and not re.search(r"存|储蓄|预算|save|budget", part, re.IGNORECASE):
+            args["income_yuan"] = found[0]
+        elif "trip_yuan" not in args and args.get("trip") and re.search(r"预算|留|花|旅游|旅行|玩|trip|budget", part, re.IGNORECASE):
+            args["trip_yuan"] = found[0]
+        elif "save_yuan" not in args and re.search(r"存|储蓄|save|savings", part, re.IGNORECASE):
+            args["save_yuan"] = found[0]
+    return args
+
+
 # for anything else ('写一首诗', '明天股票会涨吗', '订机票'): say so before what can be done
 OUT_OF_SCOPE = ("这件事我办不了，或者我没听懂。", "That's not something I can do here, or I didn't follow.")
 
@@ -782,9 +884,23 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # what is left until payday ('这个月还能花多少', '钱够花到发工资吗'), before 花/多少钱 read it as spending or a balance
     if SAFE_TO_SPEND.search(lowered):
         return one("safe_to_spend")
+    # 'can I afford it': the same, with its price ('我能买一台5000块的电脑吗')
+    if money and AFFORD.search(text) and not payee_from(text):
+        item = AFFORD_ITEM.search(text)
+        return one("safe_to_spend", {"amount_yuan": money[0], **({"item": item.group(1)} if item else {})})
     # money moved to savings, or a sum split between savings, money kept aside and people ('2000存到储蓄，1000给妈妈')
     if split := allocations(text):
         return PlanOut(steps=split)
+    # this month's money with no split given ('刚发了8000工资，帮我安排一下这个月的钱，月底要去上海')
+    stopping = has(text, "取消", "停止", "停掉", "撤销", "退回", "不要了", "cancel", "stop", "undo", "生日", "birthday")
+    if BUDGET.search(text) and not paying(text) and not stopping:
+        return one("month_budget", budget_args(text, money))
+    # saving up for something by a date ('明年6月去日本旅游，要存2万'): a savings plan the bank works out
+    if money and GOAL.search(text) and GOAL_WHEN.search(text) and not paying(text) and not stopping and not has(text, "定期", "理财", "基金"):
+        args = {"name": goal_name(text), "target_yuan": max(money)}
+        if when := goal_month(text, today):
+            args["by"] = when
+        return one("savings_goal", args)
     if REVIEW_SUBS.search(text):
         return one("subscription_review")
     if several := cancel_several(text):
@@ -1121,6 +1237,10 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # spending, reports, history
     year = has(text, "年", "year", "annual")
     offset = -1 if has(text, "上个月", "上月", "去年", "last month", "last year", "previous") else 0
+    # 'why did I spend so much': the report, which names the categories that rose against the period before
+    if re.search(r"(为什么|为啥|怎么|咋)(会)?.{0,8}(花|支出|开销|消费)(了|得)?(这么|那么|这样|太)多|\bwhy did i spend so much\b"
+                 r"|\bwhy (is|was) my spending (so )?(high|up)\b", text, re.IGNORECASE):
+        return one("report", {"period": "month", "offset": -1 if has(text, "上个月", "上月", "last month") else 0})
     if has(text, "比上个月", "和上个月比", "跟上个月比", "环比", "compared to last month", "vs last month"):
         return one("report", {"period": "month", "offset": 0})  # this month's report compares it with the last
     if has(text, "比前个月", "比前一个月", "比上上个月", "多花了多少", "少花了多少", "than the month before", "compared with the month before"):

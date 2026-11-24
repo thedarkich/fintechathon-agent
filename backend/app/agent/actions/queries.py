@@ -287,6 +287,12 @@ def report_reply(ctx: Ctx, r: dict, res: dict) -> str:
     biggest = res["largest"][0] if res["largest"] else None
     lines = [ctx.t(f"{name} {kind}报告{'（截至今天）' if not res['complete'] else ''}：支出 {yuan(res['spend_fen'])}{trend}；收入 {yuan(res['income_fen'])}，结余 {yuan(res['net_fen'])}。",
                    f"{name} {kind} report{' (to date)' if not res['complete'] else ''}: spent {yuan(res['spend_fen'])}{trend}; income {yuan(res['income_fen'])}, net {yuan(res['net_fen'])}.")]
+    # why it went up: the categories that rose most against the period before ('购物 +¥2,900')
+    rose = sorted((c for c in res.get("changes", []) if c["fen"] > c["previous_fen"]), key=lambda c: c["previous_fen"] - c["fen"])[:3]
+    if res["previous_spend_fen"] and rose and change > 0:
+        moved = [(label(c["category"], ctx.lang), c["fen"] - c["previous_fen"]) for c in rose]
+        lines.append(ctx.t("增加最多：" + "、".join(f"{n} +{yuan(f)}" for n, f in moved) + "。",
+                           "Up the most: " + ", ".join(f"{n} +{yuan(f)}" for n, f in moved) + "."))
     if tops:
         lines.append(ctx.t(f"占比最高：{tops}。", f"Largest shares: {tops}."))
     if biggest:

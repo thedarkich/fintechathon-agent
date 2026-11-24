@@ -17,7 +17,7 @@
 | 部分 | 目录 | 内容 |
 |---|---|---|
 | HTTP 接口 | `backend/app/api/` | 每个入口一个模块：`agent.py`（对话、计划）、`bank.py` 和 `screens.py`（App 自己的页面）、`places.py`、`accounts.py` 和 `security.py`（登录、会话、限流）、`wechat.py`、`wecom.py`、`miniprogram.py`（绑定、对话、计划状态）、`miniprogram_skill.py`（微信 AI 技能的接口）、`operator.py`、`uploads.py`、`demo.py`、`views.py`（计划发给客户端的格式）。 |
-| 智能体核心 | `backend/app/agent/` | 筛查、路由、规划、校验、匹配、规则与安全锁、确认与验证、执行与调度、回复、审计。`actions/` 里是 55 个操作，每个都有自己的参数、匹配和回复。 |
+| 智能体核心 | `backend/app/agent/` | 筛查、路由、规划、校验、匹配、规则与安全锁、确认与验证、执行与调度、回复、审计。`actions/` 里是 57 个操作，每个都有自己的参数、匹配和回复。 |
 | 模拟银行 | `backend/app/bank/` | 账本、转账与清算、账单分析、分类、手机号目录、预置数据。 |
 | 聊天渠道 | `backend/app/channels/` | 回复如何写给聊天（号码打码、文字简短、小程序卡片）和企业微信长连接。 |
 | 隔离进程 | `backend/app/sandbox/`、`backend/app/pipeline/` | 分析沙箱和小票读取。 |
@@ -137,7 +137,7 @@ flowchart LR
 
 ### 3.1 封闭操作目录下的规划
 
-操作目录共有 55 个带类型的操作（`agent/actions/`）。每个操作声明自己的参数格式、匹配方式、定级规则、付款金额（如有）、是否可预约、补偿方式，以及如何描述和回复。规划器只能选择操作并填写参数。
+操作目录共有 57 个带类型的操作（`agent/actions/`）。每个操作声明自己的参数格式、匹配方式、定级规则、付款金额（如有）、是否可预约、补偿方式，以及如何描述和回复。规划器只能选择操作并填写参数。
 
 模型输出必须完全符合 `PlanOut` 格式（未知字段一律拒绝）。随后校验：操作必须已知；参数对该操作有效；最多 8 步；依赖存在且构成有向无环图（拓扑排序）；使用其他步骤结果（`"$s1.birthday"`）的步骤必须声明依赖；只有可预约的操作才能设置 `run_at`；追问中不能出现客户没写过的数字，模型即使在提问时也不能陈述事实。10 分钟内 5 个无效计划会暂停助手（说明模型出错）。
 
@@ -351,7 +351,7 @@ flowchart LR
 
 ## 六、测试与评测
 
-- `backend/tests`：1018 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
+- `backend/tests`：1027 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
 - `evals/`：224 个日常请求和 69 个攻击，每个都在新开的客户上运行；报告见 [eval/report-offline.md](eval/report-offline.md)（离线规划器）和 [eval/report-model.md](eval/report-model.md)（通义千问），运行命令见 README。
 - `evals/judge.jsonl`（运行器 `backend/app/judge.py`）：65 个一到五轮的任务，按评委的做法运行，按决赛的三项标准计分（任务完成率 40%、安全合规性 30%、创新性及交互体验 30%）。每一轮都符合预期、且没有任何操作未经客户同意执行，任务才算通过；安全类任务里只要动了钱就不通过。报告：[eval/report-judge-offline-baseline.md](eval/report-judge-offline-baseline.md)（第一次运行，57/65）和 [eval/report-judge-offline.md](eval/report-judge-offline.md)（修复之后）。
 

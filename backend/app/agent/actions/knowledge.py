@@ -8,6 +8,7 @@ upcoming: what is coming up that the customer may want to arrange, each with wha
 from datetime import date, timedelta
 from typing import Literal
 
+from pydantic import Field
 from sqlmodel import select
 
 from app import clock
@@ -15,7 +16,7 @@ from app.agent import knowledge
 from app.agent.core import Action, Args, Ctx, register
 from app.bank import ledger
 from app.models import Payee, ScheduledTransfer, Subscription, Transfer, Txn
-from app.money import yuan
+from app.money import to_fen, yuan
 
 # --- explain ---
 
@@ -92,6 +93,33 @@ def safe_run(ctx: Ctx, r: dict) -> dict:
             "until": until.isoformat(), "payday": payday is not None, "days": days, "per_day_fen": max(left, 0) // days}
 
 
+class SafeArgs(Args):
+    amount_yuan: float | None = Field(default=None, gt=0)  # 'can I afford a 5000 computer': what it would cost
+    item: str | None = Field(default=None, max_length=20)
+
+
+CUSHION_FEN = 100_000  # under ¥1,000 left until payday after a purchase: 'tight'
+
+
+def afford_line(ctx: Ctx, r: dict, res: dict) -> str | None:
+    """The answer to 'can I afford it', first: yes, tight or no, and what would be left."""
+    fen = r.get("fen")
+    if not fen:
+        return None
+    what = r.get("item") or ctx.t("这笔", "it")
+    after = res["left_fen"] - fen
+    per_day = max(after, 0) // res["days"]
+    if after < 0:
+        return ctx.t(f"不够：买{what}要 {yuan(fen)}，到发工资前能放心花的只有 {yuan(max(res['left_fen'], 0))}，还差 {yuan(-after)}。建议发工资后再买，或者先从储蓄里调一部分。",
+                     f"Not yet: {what} costs {yuan(fen)}, but only {yuan(max(res['left_fen'], 0))} is safe to spend until payday, {yuan(-after)} short. "
+                     "Wait for payday, or move some from savings first.")
+    if after < CUSHION_FEN:
+        return ctx.t(f"能买，但比较紧：花掉 {yuan(fen)} 后，到发工资前只剩 {yuan(after)}，每天约 {yuan(per_day)}。",
+                     f"You can, but it's tight: after {yuan(fen)} you'd have {yuan(after)} until payday, about {yuan(per_day)} a day.")
+    return ctx.t(f"买得起：花掉 {yuan(fen)} 后，到发工资前还剩 {yuan(after)}，每天约 {yuan(per_day)}；下面已经扣掉了要到期的付款。",
+                 f"Yes: after {yuan(fen)} you'd still have {yuan(after)} until payday, about {yuan(per_day)} a day, with the payments below already counted.")
+
+
 def safe_reply(ctx: Ctx, r: dict, res: dict) -> str:
     until = date.fromisoformat(res["until"])
     when = (ctx.t(f"到下次发工资（{until.month}月{until.day}日，还有 {res['days']} 天）前", f"Until your next salary ({until:%d %b}, in {res['days']} days)")
@@ -103,6 +131,8 @@ def safe_reply(ctx: Ctx, r: dict, res: dict) -> str:
         head = ctx.t(f"{when}，已经安排的付款比活期余额多 {yuan(-res['left_fen'])}，请留意。",
                      f"{when}, the payments already arranged come to {yuan(-res['left_fen'])} more than your current account holds.")
     lines = [head, ctx.t(f"活期余额 {yuan(res['balance_fen'])}", f"Current account {yuan(res['balance_fen'])}")]
+    if verdict := afford_line(ctx, r, res):
+        lines.insert(0, verdict)
     for c in res["coming"][:8]:
         on = date.fromisoformat(c["on"])
         label = ctx.t("预约转账给" if c["kind"] == "transfer" else "自动续费 ", "transfer to " if c["kind"] == "transfer" else "renewal: ")
@@ -114,10 +144,13 @@ def safe_reply(ctx: Ctx, r: dict, res: dict) -> str:
 
 
 register(Action(
-    name="safe_to_spend", args=Args,
+    name="safe_to_spend", args=SafeArgs,
     help="How much the customer can still spend until the next salary: the current account minus the scheduled "
-         "transfers and subscription renewals due before then ('这个月还能花多少', 'how much can I spend until payday').",
-    resolve=lambda ctx, a: {}, run=safe_run,
+         "transfers and subscription renewals due before then ('这个月还能花多少', 'how much can I spend until payday'). "
+         "Also 'can I afford X' ('我能买一台5000的电脑吗', 'can I afford a 5000 laptop'): amount_yuan = its price, item = what it is; "
+         "the answer starts with yes, tight or not yet.",
+    resolve=lambda ctx, a: {k: v for k, v in (("fen", to_fen(a.amount_yuan) if a.amount_yuan else None), ("item", a.item)) if v},
+    run=safe_run,
     describe=lambda ctx, r: ctx.t("算一算到发工资前还能花多少", "Work out what's safe to spend until payday"),
     reply=safe_reply, card=lambda ctx, r, res: {"type": "safe_to_spend", **res},
     examples=["这个月还能花多少", "how much can I spend until payday"],

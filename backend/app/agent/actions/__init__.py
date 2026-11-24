@@ -2,6 +2,7 @@
 
 from app.agent.actions import (  # noqa: F401
     analysis,
+    budget,
     cards,
     control,
     knowledge,

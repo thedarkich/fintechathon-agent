@@ -245,7 +245,7 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
                   {/* keyed by status: a step that changes state shows its new symbol with a small pop */}
                   <StepIcon key={s.status} s={s} />
                   <span className="min-w-0 flex-1">
-                    <span className={s.status === 'cancelled' || s.status === 'skipped' ? 'text-ink2 line-through' : ''}>{s.text}</span>
+                    <span className={`whitespace-pre-line ${s.status === 'cancelled' || s.status === 'skipped' ? 'text-ink2 line-through' : ''}`}>{s.text}</span>
                     {s.status === 'waiting' && s.run_at && <span className="block text-xs text-ink2">{tr(`runs ${stamp(s.run_at)}, after the rules check it again`, `${stamp(s.run_at)} 执行，执行前会再检查一次`)}</span>}
                     {s.removed && <span className="block text-xs text-ink2">{tr('Taken off this card', '已从卡片上去掉')}</span>}
                     {own?.mismatch && <Notice tone="alert" className="mt-2" title={own.mismatch.label}>{own.mismatch.value}</Notice>}

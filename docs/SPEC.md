@@ -55,6 +55,7 @@ The thresholds match the brief exactly. **Today's agent payments** = transfers +
 | `card_unfreeze`, `card_restrict` turning something **on**, `card_limit` **higher** | red | `R_RISK_INCREASING` |
 | `card_report_lost` | red | `R_CARD_LOSS` |
 | `reserve_create`, `reserve_release`, `account_transfer` (between the customer's own current and savings accounts; not a payment, so not counted in the day's total) | yellow | `Y_INTERNAL_MOVE` |
+| `savings_goal` (a named reserve topped up monthly the day after payday until the target or date; code works out the monthly amount; `models.SavingsPlan`, run by the scheduler), `month_budget` (this month's money: payments due before payday stay in the current account, a trip budget and savings set aside, the rest free per day; code computes every figure) | yellow | `Y_INTERNAL_MOVE` |
 | `wealth_redeem` | yellow | `Y_WEALTH_REDEEM` |
 | `wealth_redeem` returning less than its share of principal | red | `R_REDEEM_AT_LOSS` |
 | `risk_assessment` | yellow | `Y_PROFILE_CHANGE` |

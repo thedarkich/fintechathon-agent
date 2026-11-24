@@ -392,6 +392,7 @@ RESULT_KIND = {
     "transfer": ("转账", "Transfer", "¥"), "phone_transfer": ("转账", "Transfer", "¥"),
     "schedule_transfer": ("预约转账", "Scheduled transfer", "¥"), "account_transfer": ("本人账户互转", "Between your accounts", "¥"),
     "collect": ("AA 收款", "Split bill", "¥"), "reserve_create": ("预留资金", "Money set aside", "存"),
+    "savings_goal": ("存钱计划", "Savings plan", "存"), "month_budget": ("本月资金安排", "This month's plan", "存"),
     "reserve_release": ("释放预留", "Released", "存"), "wealth_subscribe": ("买入理财", "Investment bought", "理"),
     "wealth_redeem": ("赎回理财", "Investment sold", "理"), "risk_assessment": ("风险测评", "Risk profile", "理"),
     "card_freeze": ("冻结卡片", "Card frozen", "卡"), "card_unfreeze": ("解冻卡片", "Card unfrozen", "卡"),

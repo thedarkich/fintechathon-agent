@@ -57,6 +57,9 @@ AMEND = re.compile(r"改成|改为|换成|变成|改到|不对|应该是|不是|
 AGAIN = re.compile(r"再来一笔|再来一次|再转一次|再转一笔|同样再|一样的再|照样再|\bagain\b|\banother one\b|\bone more\b|再|又|另外|\banother\b|\bmore\b", re.I)
 SAME = re.compile(r"也|一样|同样|照样|\bsame\b|\btoo\b|\bas well\b|\balso\b", re.I)
 PRONOUN = re.compile(r"她|他|\bTA\b|\bher\b|\bhim\b|\bthem\b", re.I)
+# words that start a request of its own rather than answer a question ('帮我…', '我想…', 'help me…')
+NEW_REQUEST = re.compile(r"帮我|帮忙|我想|我打算|我准备|做个|做一个|计划|规划|\bhelp me\b|\bi want\b|\bi'd like\b|\bplan\b",
+                         re.IGNORECASE)
 RECALL = re.compile(r"(?:刚才|上一笔).{0,6}(多少|给谁|谁|什么)|what did i (just )?(send|say|ask)|how much did i (just )?send|who did i (just )?send", re.I)
 MOST = re.compile(r"最多|最大|最高|花得最多|biggest|largest|most", re.I)
 DETAILS = re.compile(r"明细|列一下|列出|清单|每一笔|details|list (them|it|those)|each payment", re.I)
@@ -151,8 +154,9 @@ def resolve(session: Session, user_id: str, conversation_id: str, text: str, tod
     # '算了' when the assistant has just asked something: nothing to do
     if asked and STOP.fullmatch(t):
         return Followup(note=("好的，那就先不办了。", "OK, I'll leave it."))
-    # an answer to the assistant's own question ('转钱' → '转给谁？' → '妈妈') joins the request it asked about
-    if asked and reply.plan_id is None and not on_its_own.steps:
+    # an answer to the assistant's own question ('转钱' → '转给谁？' → '妈妈') joins the request it asked about; a request
+    # of its own ('我想明年6月去日本，存2万，帮我做个存钱计划') is not an answer, however the planner reads it alone
+    if asked and reply.plan_id is None and not on_its_own.steps and not (len(t) >= 12 and NEW_REQUEST.search(t)):
         before = previous_words(session, conversation_id)
         if before:
             joined_text = f"{before}，{t}"
@@ -199,7 +203,40 @@ def follow_on(session: Session, user_id: str, conversation_id: str, prior: Plan,
         return subscription(session, user_id, t, today, shown_subscriptions(session, conversation_id))
     if action in ORDERS and any(s["action"] == "merchant_order" for s in prior.steps):
         return orders(prior, t, is_open, today)
+    if action in ("month_budget", "savings_goal") and is_open:
+        return budget_change(action, args, t, today)
     return None
+
+
+def budget_change(action: str, args: dict, t: str, today: date) -> Followup | None:
+    """A change to the month plan or the savings goal still on its card ('存款改成2000', '旅行预算3000',
+    '目标改成3万', '改到明年12月'): the same plan with that figure, worked out again and confirmed again."""
+    if len(t) > 16 or NEW_REQUEST.search(t):
+        return None  # '我想明年6月去日本，要存2万…' is a request of its own, not a change to this card
+    money = amounts(t)
+    changed = dict(args)
+    if action == "month_budget":
+        if not money or len(money) > 1:
+            return None
+        if has(t, "存", "储蓄", "save", "savings"):
+            changed["save_yuan"] = money[0]
+        elif has(t, "旅行", "旅游", "预算", "玩", "trip", "travel", "budget"):
+            changed["trip_yuan"] = money[0]
+        elif has(t, "工资", "收入", "一共", "总共", "income", "salary"):
+            changed["income_yuan"] = money[0]
+        else:
+            return None
+    else:
+        when = offline.goal_month(t, today)
+        if money and len(money) == 1 and has(t, "目标", "一共", "总共", "存够", "改成", "goal", "target", "total"):
+            changed["target_yuan"] = money[0]
+        elif when and has(t, "改", "到", "前", "推迟", "提前", "by", "move", "change"):
+            changed["by"] = when
+        else:
+            return None
+    if changed == args:
+        return None
+    return Followup(plan=one(action, changed))
 
 
 def recall(prior: Plan, action: str, args: dict, t: str) -> Followup | None:

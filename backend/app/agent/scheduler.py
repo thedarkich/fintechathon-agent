@@ -21,6 +21,7 @@ from app.models import (
     Conversation,
     Payee,
     Plan,
+    SavingsPlan,
     ScheduledTransfer,
     Subscription,
     Txn,
@@ -176,6 +177,41 @@ def release_reserves(ctx: Ctx) -> None:
             audit.append(ctx.session, ctx.user.id, "reserve_released", {"reserve": reserve.id})
 
 
+def savings_plans(ctx: Ctx) -> None:
+    """Savings goals (actions/budget.py): the monthly top-up from the current account, told each time; skipped and
+    told when the current account can't cover it; finished when the target or the date is reached."""
+    for row in ctx.session.exec(select(SavingsPlan).where(SavingsPlan.user_id == ctx.user.id, SavingsPlan.status == "active")).all():
+        reserve = ctx.session.get(BankAccount, row.reserve_id)
+        if reserve is None or reserve.status != "open":
+            row.status = "cancelled"
+            ctx.session.add(row)
+            continue
+        while row.status == "active" and date.fromisoformat(row.next_on) <= ctx.today:
+            on = date.fromisoformat(row.next_on)
+            fen = min(row.monthly_fen, max(row.target_fen - reserve.balance_fen, 0))
+            checking = ledger.checking(ctx.session, ctx.user.id)
+            if fen and checking.balance_fen >= fen:
+                ledger.move(ctx.session, checking, reserve, fen, when=datetime.combine(on, time(9, 0), CST), plan_id=row.plan_id)
+                audit.append(ctx.session, ctx.user.id, "savings_topup", {"plan": row.id, "fen": fen})
+                executor.notify(ctx, f"savings:{row.id}:{on}", "info", f"已为“{row.name}”存入 {yuan(fen)}",
+                                f"{yuan(fen)} saved for “{row.name}”",
+                                f"进度 {yuan(reserve.balance_fen)} / {yuan(row.target_fen)}。",
+                                f"Progress: {yuan(reserve.balance_fen)} of {yuan(row.target_fen)}.")
+            elif fen:
+                audit.append(ctx.session, ctx.user.id, "savings_skipped", {"plan": row.id, "fen": fen})
+                executor.notify(ctx, f"savings:{row.id}:{on}", "info", f"“{row.name}”这个月没存上", f"“{row.name}” skipped this month",
+                                f"活期余额不够存 {yuan(fen)}，这个月先跳过，下个月照常。",
+                                f"The current account couldn't cover {yuan(fen)}, so this month is skipped; next month goes ahead as usual.")
+            following = clock.add_months(on, 1)
+            if reserve.balance_fen >= row.target_fen or following > date.fromisoformat(row.by):
+                row.status = "done"
+                executor.notify(ctx, f"savings:{row.id}:done", "info", f"“{row.name}”存钱计划完成", f"“{row.name}” savings plan finished",
+                                f"一共存了 {yuan(reserve.balance_fen)}（目标 {yuan(row.target_fen)}），钱在预留资金“{row.name}”里。",
+                                f"{yuan(reserve.balance_fen)} saved (goal {yuan(row.target_fen)}); it's in the reserve “{row.name}”.")
+            row.next_on = following.isoformat()
+            ctx.session.add(row)
+
+
 def collections(ctx: Ctx) -> None:
     for row in ctx.session.exec(select(Collection).where(Collection.user_id == ctx.user.id, Collection.status == "open")):
         created = clock.parse(row.created_at)
@@ -232,6 +268,7 @@ def tick(session: Session, user: UserAccount, lang: str = "zh") -> None:
     salary(ctx)
     renew_subscriptions(ctx)
     release_reserves(ctx)
+    savings_plans(ctx)
     collections(ctx)
     reminders(ctx)
     session.commit()

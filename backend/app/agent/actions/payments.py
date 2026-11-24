@@ -675,6 +675,11 @@ def release_run(ctx: Ctx, r: dict) -> dict:
         ledger.move(ctx.session, reserve, ledger.checking(ctx.session, ctx.user.id), fen, when=ctx.now)
     reserve.status = "closed"
     ctx.session.add(reserve)
+    from app.models import SavingsPlan  # a savings goal saving into it ends with it
+
+    for goal in ctx.session.exec(select(SavingsPlan).where(SavingsPlan.reserve_id == reserve.id, SavingsPlan.status == "active")):
+        goal.status = "cancelled"
+        ctx.session.add(goal)
     return {"fen": fen}
 
 
