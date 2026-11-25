@@ -27,7 +27,8 @@ def higher(a: str, b: str) -> str:
 
 
 class Args(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, hide_input_in_errors=True)
+    # allow_inf_nan: JSON's Infinity and NaN parse as floats, and no amount, limit or count is ever one
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, hide_input_in_errors=True, allow_inf_nan=False)
 
 
 @dataclass

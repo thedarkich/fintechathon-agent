@@ -9,6 +9,7 @@ import hmac
 import json
 import secrets
 import time
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 import webauthn
@@ -22,10 +23,15 @@ from webauthn.helpers.structs import (
 )
 
 from app.agent import audit, locks
-from app.models import Challenge, Passkey, SmsMessage, UserAccount
+from app.models import AuditEntry, Challenge, Passkey, SmsMessage, UserAccount
 
 CODE_SECONDS = 300
 MAX_ATTEMPTS = 3
+# Wrong PINs a customer may enter in an hour, across every route that takes the PIN. Six digits are a million
+# guesses: at five an hour that is over twenty years, where without a limit it was about eleven hours. Counted from
+# the audit log, so a restart doesn't reset it, and checked before the PIN, so a refused try says nothing about it.
+PIN_TRIES = 5
+PIN_WINDOW = 3600
 
 
 class VerifyError(Exception):
@@ -44,19 +50,48 @@ def failed(session: Session, user_id: str, what: str, plan_id: str | None) -> No
     session.commit()
 
 
+def pin_failures(session: Session, user_id: str) -> int:
+    since = (datetime.now(UTC) - timedelta(seconds=PIN_WINDOW)).isoformat()
+    rows = session.exec(select(AuditEntry).where(AuditEntry.user_id == user_id, AuditEntry.kind == "verification_failed",
+                                                 AuditEntry.at >= since))
+    return sum(1 for row in rows if (row.data or {}).get("factor") == "pin")
+
+
 def check_pin(session: Session, user: UserAccount, pin: str | None, plan_id: str | None) -> None:
     from app.api.accounts import verify_password
 
     if not user.pin_hash:
         raise VerifyError(409, "NO_PIN", "Set a transaction PIN first.", "请先设置交易密码。")
+    if pin_failures(session, user.id) >= PIN_TRIES:
+        raise VerifyError(429, "PIN_TRIES", "Too many wrong PINs. Try again in an hour.",
+                          "交易密码错误次数过多，请一小时后再试。")
     if not pin or not (len(pin) == 6 and pin.isdigit()) or not verify_password(user.pin_hash, pin):
         failed(session, user.id, "pin", plan_id)
         raise VerifyError(401, "BAD_PIN", "The PIN is incorrect.", "交易密码不正确。")
 
 
+def six_digits() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def unused_code(session: Session, purpose: str) -> str:
+    """A six-digit link code that no other live code of this purpose shares. A link code alone says whose account a
+    phone joins (the Mini Program, a family guardian, WeCom), so two customers holding the same digits would let one
+    of them link to the other's account."""
+    now = int(time.time())
+    for _ in range(50):
+        code = six_digits()
+        taken = session.exec(select(Challenge.id).where(
+            Challenge.purpose == purpose, Challenge.code_hash == digest(code), Challenge.used.is_(False),
+            Challenge.expires_at > now)).first()
+        if taken is None:
+            return code
+    raise VerifyError(503, "BUSY", "Too many codes are waiting. Try again in a minute.", "等待中的绑定码太多，请稍后再试。")
+
+
 def send_sms(session: Session, user: UserAccount, *, plan_id: str | None, purpose: str, summary_zh: str,
              summary_en: str) -> Challenge:
-    code = f"{secrets.randbelow(10**6):06d}"
+    code = six_digits()
     challenge = Challenge(user_id=user.id, plan_id=plan_id, purpose=purpose, kind="sms", code_hash=digest(code),
                           expires_at=int(time.time()) + CODE_SECONDS)
     session.add(challenge)

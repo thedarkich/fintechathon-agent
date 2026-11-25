@@ -836,6 +836,32 @@ scripts and styles can stay cached): a browser had kept the page from before a r
 tests/test_security.py (+1); now 1,103 tests: 1,092 backend, 11 browser.
 The website's chat draws the bank's charts too (components/ChartSpec, from the same app/charts.py): balances, safe to spend and holdings as charts in place of their rows, a chart above product comparisons, subscriptions and sandbox analyses, and the salary split or savings goal on the confirm card before the yes; report and spending keep the website's own charts. The Mini Program's welcome greets on the same deep green as the website's assistant page. tests/test_charts.py (+1); now 1,104 tests: 1,093 backend, 11 browser.
 
+### 26 November (night): the PIN, link codes and impossible amounts, from an attacker's side
+
+A local bank on a throwaway database, attacked as a stolen session, a second customer or an anonymous visitor would.
+Every customer-to-customer attempt was refused and red payments still needed the PIN and code; three things gave way,
+fixed here (tests/test_hardening.py, 6):
+
+- **The PIN could be guessed.** `/api/unlock` and the plan's `/verify` checked the PIN as often as asked (about 24 a
+  second) and the safety lock didn't stop them, since lifting it takes the PIN; a wrong PIN said BAD_PIN and the right
+  one moved on to the code, so the answer told them apart. Now every route that takes the PIN shares one count: after
+  5 wrong PINs in an hour (`verify.PIN_TRIES`, counted from the audit log, so a restart doesn't reset it) the next try
+  is refused with PIN_TRIES before the PIN is looked at.
+- **A link code could join the wrong customer.** Mini Program, guardian and WeCom codes were six random digits never
+  checked against the codes other customers held, and linking took the first match: two customers drawing the same
+  digits (forced in the test) linked one's phone to the other's account. `verify.unused_code` draws again while a live
+  code of the same kind has the same digits.
+- **An amount too large to hold ended the request** (「给妈妈转99999999999999999999999元」, or a card edited to 1e308,
+  Infinity or NaN): `to_fen`'s error went uncaught, and for a huge number the rounding itself overflowed. Now `to_fen`
+  checks the size before rounding and raises `AmountError`; a planned step turns it into the BAD_AMOUNT refusal, an
+  edit is refused with BAD_ARGS and keeps the card, and step arguments refuse Infinity and NaN outright.
+
+Found and left for after the final: 16 slow uploads can hold every write slot (`RequestBoundary` counts in total, not
+per address, and Caddy passes bodies through as they come); changing the password doesn't end Mini Program, WeCom or
+guardian links; and, as designed for the demo, `/api/phone` and `/api/me` show the SMS code and demo PIN, and the demo
+tools can make a held transfer arrive at once (`DEMO_TOOLS_ENABLED=false` turns them off). Now 1,110 tests: 1,099
+backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

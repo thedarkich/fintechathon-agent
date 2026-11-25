@@ -63,7 +63,7 @@ def new_code(session: Session, user_id: str) -> tuple[str, int]:
                                                     Challenge.used.is_(False))):
         old.used = True
         session.add(old)
-    code, expires = f"{secrets.randbelow(10**6):06d}", int(time.time()) + CODE_SECONDS
+    code, expires = verify.unused_code(session, "wecom_link"), int(time.time()) + CODE_SECONDS
     session.add(Challenge(user_id=user_id, purpose="wecom_link", kind="code", code_hash=verify.digest(code), expires_at=expires))
     return code, expires
 

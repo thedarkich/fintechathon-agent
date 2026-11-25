@@ -5,16 +5,23 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 MAX_FEN = 10_000_000_00  # ¥10,000,000: far above anything the demo bank allows
 
 
+class AmountError(ValueError):
+    """Not an amount the bank can hold: not a number, infinite, or over MAX_FEN. Callers that plan a step turn it
+    into the customer's 'that amount isn't valid' refusal; anything left uncaught would end the request."""
+
+
 def to_fen(yuan) -> int:
     try:
         value = Decimal(str(yuan))
     except (InvalidOperation, ValueError):
-        raise ValueError("not an amount") from None
+        raise AmountError("not an amount") from None
     if not value.is_finite():
-        raise ValueError("not an amount")
+        raise AmountError("not an amount")
+    if abs(value) * 100 > MAX_FEN + 1:  # before rounding: a huge number would overflow the rounding itself
+        raise AmountError("amount out of range")
     fen = int((value * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     if abs(fen) > MAX_FEN:
-        raise ValueError("amount out of range")
+        raise AmountError("amount out of range")
     return fen
 
 

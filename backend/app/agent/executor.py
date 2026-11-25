@@ -26,6 +26,7 @@ from app.bank.ledger import BankError
 from app.bank.transfers import ResultUnknown
 from app.clock import CST
 from app.models import Conversation, Notification, Plan, now_iso
+from app.money import AmountError, to_fen
 
 REF = re.compile(r"^\$(s\d{1,2})\.([a-z_]+)$")
 FINISHED = {"done", "failed", "cancelled", "skipped", "compensated"}
@@ -164,6 +165,11 @@ def prepare(ctx: Ctx, plan: Plan) -> Plan:
             return plan
         except Refuse as refusal:
             fail_step(ctx, plan, step, refusal.code, refusal.zh, refusal.en)
+            plan.status = "failed"
+            save(plan, steps)
+            return plan
+        except AmountError:
+            fail_step(ctx, plan, step, "BAD_AMOUNT", "这个金额无效，请重新说一个金额。", "That amount isn't valid. Say another amount.")
             plan.status = "failed"
             save(plan, steps)
             return plan
@@ -496,7 +502,10 @@ def edit(ctx: Ctx, plan: Plan, step_id: str, args: dict) -> Plan:
     merged = {**step["args"], **args}
     try:
         action.args.model_validate(merged)
-    except ValidationError:
+        for key, value in args.items():  # an amount the bank can't hold is refused here, so the card stays as it was
+            if key.endswith("_yuan") and isinstance(value, int | float) and not isinstance(value, bool):
+                to_fen(value)
+    except (ValidationError, AmountError):
         raise PlanError(422, "BAD_ARGS", "Those details are not valid.", "修改内容无效。") from None
     step["args"] = merged
     for key in ("resolved", "tier", "rule", "signals", "status", "approved_tier"):

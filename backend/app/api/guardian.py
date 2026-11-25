@@ -69,7 +69,7 @@ async def invite_code(request: Request, body: InviteIn, user_id: str = Depends(r
                                                         Challenge.used.is_(False))):
             old.used = True
             session.add(old)
-        code, expires = f"{secrets.randbelow(10**6):06d}", int(time.time()) + CODE_SECONDS
+        code, expires = verify.unused_code(session, "guardian_link"), int(time.time()) + CODE_SECONDS
         session.add(Challenge(user_id=user_id, purpose="guardian_link", kind="code", code_hash=verify.digest(code),
                               payload={"label": body.label}, expires_at=expires))
         audit.append(session, user_id, "guardian_invited", {"label": body.label})
