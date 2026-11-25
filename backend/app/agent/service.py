@@ -20,6 +20,7 @@ from app.agent import (
     router,
     screening,
 )
+from app.agent import say as say_check
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.planner import Planner, PlanOut, StepOut, validate
@@ -529,14 +530,28 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         # script along or say the warning twice; the warning stands alone, whoever planned it
         audit.append(session, user.id, "scam_answer", {"flags": flags, "dropped": [s.action for s in proposed.steps]})
         proposed = PlanOut()
+    # the model's own short answer (app/agent/say.py): never when the message was flagged, where the bank's warning speaks
+    said, dropped = None, []
+    if proposed.say is not None:
+        said, dropped = say_check.check(proposed.say.zh if ctx.lang == "zh" else proposed.say.en, ctx.lang, clean,
+                                        flagged=bool(flags or warning or proposed.suspicious))
+        audit.append(session, user.id, "say_checked", {"shown": said is not None, "dropped": dropped})
     if not proposed.steps:
         if warning:  # a scam script with nothing to plan: the warning, not a question that helps it along ('转给谁？')
             tell_guardians_scam(session, user.id, clean, flags)
             out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
             session.commit()
             return conversation, out, None
+        if said and proposed.ask is None:  # answered in a few words: nothing to ask, nothing to plan
+            closing = offline.CLOSING.fullmatch(clean.strip())
+            out.append(add_message(session, ctx, conversation, "assistant", said, cards=[planned],
+                                   summary="[closing]" if closing else "[said]"))
+            session.commit()
+            return conversation, out, None
         question = proposed.ask or offline.ask(*offline.HELP).ask
         text = question.zh if ctx.lang == "zh" else question.en
+        if said:  # an answer, then what it needs to know
+            text = f"{said}\n{text}"
         if offline.CLOSING.fullmatch(clean.strip()):  # 'thanks', '不用了': an OK, not a question, so nothing to escalate
             out.append(add_message(session, ctx, conversation, "assistant", text, summary="[closing]"))
             session.commit()
@@ -573,6 +588,8 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     if warning:  # above the card: what this scam looks like, in the bank's words
         tell_guardians_scam(session, user.id, clean, flags)
         out.append(add_message(session, ctx, conversation, "assistant", ctx.t(*warning), summary="[scam warning]"))
+    if said:  # the answer to the question in the message, above the card for its request
+        out.append(add_message(session, ctx, conversation, "assistant", said, summary="[said]"))
     out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
     session.commit()
     return conversation, out, plan

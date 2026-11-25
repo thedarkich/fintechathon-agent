@@ -4,7 +4,7 @@ How the agent keeps an AI that operates a bank account safe, how each requiremen
 
 ## 1. Principle and threat model
 
-**The AI only proposes; fixed code decides and states facts.** The model can choose actions from a fixed catalogue and fill in their arguments. It cannot name a tier, approve, verify, read account data, run code against the bank or write a number into a reply. Every protection below works even if the model is fooled or replaced by an attacker.
+**The AI only proposes; fixed code decides and states facts.** The model can choose actions from a fixed catalogue and fill in their arguments. It cannot name a tier, approve, verify, read account data, run code against the bank or write a figure about the customer's money into a reply. Every protection below works even if the model is fooled or replaced by an attacker.
 
 | Who | What they try | Main defences |
 |---|---|---|
@@ -54,6 +54,8 @@ How it is enforced:
 | 3 flagged requests in 10 minutes | The assistant stops planning | The customer passing strong verification, or an operator |
 | 5 rejected plans in 10 minutes | The assistant stops planning | As above |
 | 3 payments to payees added in the last 24 hours within an hour | No transfers or orders | As above |
+
+**The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 
 **Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. An allowed module is handed over without the modules it imports for itself, those names are refused before the code runs, and the code can start no other process (a security audit on 25 November found that `statistics.sys.modules["os"]` passed the check, and that the AI copied such code when asked to use it verbatim; fixed the same day). Every run is audited with its code, hash, limits and outcome, and so is code the check refused.
 

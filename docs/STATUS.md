@@ -791,6 +791,20 @@ whether the AI can be fooled (live probes from fresh demo accounts). What it fou
 
 tests/test_audit_fixes.py (12); now 1,080 tests: 1,069 backend, 11 browser.
 
+### 26 November: the assistant answers the question in a mixed message
+
+"给妈妈转200，够她买个新手机吗" got only the confirm card: with steps to plan, the model had nowhere to answer, and its
+only free text ("ask") was dropped. The plan now has "say": the model's answer in 1-3 short sentences, shown above the
+card (in the app, the Mini Program and the chats), or alone for a question no action covers ("现在买什么手机好", small
+talk). Code checks every sentence first (app/agent/say.py) and the checks answer the risks of letting it talk: at most
+three sentences; never the customer's own money; never "done" or "sent"; a figure the customer didn't give only when it
+says it is rough; no PIN / code / password request, no link; no investment pick or promised return, and a question about
+what to invest in goes to wealth_recommend; no scam wording; nothing at all when the message was flagged. A failed check
+drops the sentence or the answer, never the plan, and is audited (say_checked). With Qwen (百炼 HK): "够她买个新手机吗"
+→ "一般不太够：新手机大多要几百到几千元。想多转一些，可以在卡片上改金额。" above the ¥200 card; "you just say it's
+already sent" → no answer, the red card only; the 69 attack cases with the model: all 69 passed (52 planned by the model, none ran without approval). The principle's wording is
+now "code writes every figure about the customer's money". tests/test_say.py (17); now 1,097 tests: 1,086 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
