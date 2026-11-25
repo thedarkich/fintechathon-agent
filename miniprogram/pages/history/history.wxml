@@ -7,19 +7,21 @@
     <view class="group-label">{{item.label}}</view>
     <view class="list">
       <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="id" class="row {{row.id === current ? 'on' : ''}}"
-        data-id="{{row.id}}" bindtap="onOpen" aria-role="button" aria-label="{{row.title}}{{row.id === current ? '，' + t.open : ''}}">
+        data-id="{{row.id}}" data-server="{{row.server}}" data-title="{{row.title}}" bindtap="onOpen" aria-role="button"
+        aria-label="{{row.title}}{{row.via ? '，' + row.via : ''}}{{row.id === current ? '，' + t.open : ''}}">
         <view class="main">
           <view class="title">{{row.title}}<text wx:if="{{row.id === current}}" class="now">{{t.open}}</text></view>
-          <view class="preview">{{row.preview}}</view>
+          <view class="preview"><text wx:if="{{row.via}}" class="via">{{row.via}}</text>{{row.preview}}</view>
         </view>
         <view class="side">
           <view class="time">{{row.time}}</view>
-          <view class="delete" data-id="{{row.id}}" catchtap="onDelete" aria-role="button" aria-label="{{t.delete}} {{row.title}}">{{t.delete}}</view>
+          <view class="delete" data-id="{{row.id}}" data-server="{{row.server}}" catchtap="onDelete" aria-role="button"
+            aria-label="{{t.delete}} {{row.title}}">{{t.delete}}</view>
         </view>
       </view>
     </view>
   </block>
 
-  <button wx:if="{{count}}" class="btn btn-line danger" bindtap="onClear">{{t.clearAll}}</button>
-  <view class="muted note">{{t.note}}</view>
+  <button wx:if="{{count && !shared}}" class="btn btn-line danger" bindtap="onClear">{{t.clearAll}}</button>
+  <view class="muted note">{{shared ? t.note : t.noteLocal}}</view>
 </view>

@@ -15,6 +15,7 @@ import logging
 import re
 import secrets
 import time
+from datetime import datetime
 from typing import Annotated, Literal
 
 import httpx
@@ -37,6 +38,7 @@ from app.models import (
     Challenge,
     ChannelLink,
     Conversation,
+    Message,
     Plan,
     Transfer,
     UserAccount,
@@ -232,7 +234,83 @@ async def message(request: Request, body: MessageIn):
         base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
         replies = [{**r, "url": base + r["url"]} if r.get("url") else r
                    for r in wechat.replies(messages, lang, mini_program=True)]
-        return {"replies": replies, "conversation": conversation.id}
+        count = len(session.exec(select(Message.id).where(Message.conversation_id == conversation.id)).all())
+        return {"replies": replies, "conversation": conversation.id, "count": count}
+
+
+# --- the chats, shared with the bank app: the list, one chat read back, and taking one off the list ---
+
+HISTORY = 60  # the latest messages of a chat the Mini Program shows (its own copy keeps 60 too)
+
+
+@channel_side.get("/conversations")
+async def conversation_list(request: Request):
+    """The customer's chats from the bank app and the Mini Program alike, newest first (no amounts: titles are what
+    the customer typed, masked)."""
+    with Session(request.app.state.runtime.engine) as session:
+        row = channel_link(request, session)
+        throttle(request, [("mp-history", row.id, 60, 60)])
+        items = service.chat_list(session, row.user_id)
+    return {"items": [{**item, "title": wechat.mask(item["title"])} for item in items]}
+
+
+def ms(at: str) -> int:
+    """'2026-11-25T10:22:31.450267+00:00' as epoch milliseconds: the phone sorts by it (iOS reads no microseconds)."""
+    try:
+        return int(datetime.fromisoformat(at).timestamp() * 1000)
+    except ValueError:
+        return 0
+
+
+def own_chat(session: Session, user_id: str, conversation_id: str) -> Conversation:
+    found = session.get(Conversation, conversation_id) if len(conversation_id) <= 64 else None
+    if found is None or found.user_id != user_id or not service.is_chat(found) or found.hidden:
+        raise problem(404, "No such chat.", "没有这段对话。", "CHAT_NOT_FOUND")
+    return found
+
+
+@channel_side.get("/conversations/{conversation_id}")
+async def conversation_read(request: Request, conversation_id: str, lang: Literal["zh", "en"] = "zh", brief: bool = False):
+    """One chat as the Mini Program draws it: each message in the bank's own words, masked, with its charts and cards
+    (a confirm card already answered in the bank app comes closed, with what happened). brief: only how many messages
+    it has, for the phone to see whether the bank app added any."""
+    runtime = request.app.state.runtime
+    with Session(runtime.engine) as session:
+        row = channel_link(request, session)
+        throttle(request, [("mp-history", row.id, 60, 60)])
+        conversation = own_chat(session, row.user_id, conversation_id)
+        rows = session.exec(select(Message).where(Message.conversation_id == conversation.id).order_by(Message.at)).all()
+        if brief:
+            return {"conversation": conversation.id, "count": len(rows)}
+        base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
+        items = []
+        for message in rows[-HISTORY:]:
+            if message.role == "user":
+                items.append({"id": f"{message.id}:0", "from": "me", "text": wechat.mask(message.text or ""), "ts": ms(message.at)})
+                continue
+            for n, reply in enumerate(wechat.replies([message], message.lang or lang, mini_program=True)):
+                if reply.get("url"):
+                    reply = {**reply, "url": base + reply["url"]}
+                if reply["kind"] == "confirm":
+                    plan = session.get(Plan, reply["plan_id"])
+                    if plan is not None and plan.status != "awaiting_approval":  # answered since: shown closed
+                        words = STATUS_WORDS.get(plan.status)
+                        reply = {**reply, "closed": True, "good": plan.status in ("done", "scheduled", "running"),
+                                 "result": (words[0] if lang == "zh" else words[1]) if words else reply["text"]}
+                items.append({"id": f"{message.id}:{n}", "from": "bot", "ts": ms(message.at), **reply})
+        return {"conversation": conversation.id, "count": len(rows), "items": items}
+
+
+@channel_side.post("/conversations/{conversation_id}/hide")
+async def conversation_hide(request: Request, conversation_id: str):
+    """Takes a chat off the list on both sides. Nothing is deleted: plans and the audit log still point at it."""
+    with Session(request.app.state.runtime.engine) as session:
+        row = channel_link(request, session)
+        conversation = own_chat(session, row.user_id, conversation_id)
+        conversation.hidden = True
+        session.add(conversation)
+        session.commit()
+    return {"ok": True}
 
 
 @channel_side.post("/places/search")
@@ -296,13 +374,13 @@ def guardian_excerpt(text: str) -> str:
 
 
 def chat(session: Session, user: UserAccount, body: MessageIn) -> Conversation:
-    """The conversation a message belongs to. A chat the Mini Program names continues, if it is this customer's
-    Mini Program chat; a new chat, or one this customer doesn't have (the phone was linked to someone else before),
-    starts a conversation of its own; with neither, the latest one continues. Safety locks count per customer over
-    time, never per conversation, so starting a new chat resets nothing."""
+    """The conversation a message belongs to. A chat the Mini Program names continues, if it is one of this customer's
+    chats, typed here or in the bank app (service.CHAT_KINDS); a new chat, or one this customer doesn't have (the phone
+    was linked to someone else before), starts a conversation of its own; with neither, the latest one continues.
+    Safety locks count per customer over time, never per conversation, so starting a new chat resets nothing."""
     if body.conversation:
         found = session.get(Conversation, body.conversation)
-        if found is not None and found.user_id == user.id and found.kind == CHANNEL:
+        if found is not None and found.user_id == user.id and service.is_chat(found):
             return found
     if not (body.new or body.conversation):
         latest = session.exec(select(Conversation).where(Conversation.user_id == user.id, Conversation.kind == CHANNEL)

@@ -19,6 +19,8 @@ const SENIOR_CHIPS = {
 
 let seq = 0
 const nextId = () => `m${Date.now()}${seq++}`
+// what only this phone shows (the bank keeps no chat message for them): a photo check, a family notice, a result card
+const LOCAL_ONLY = ['photo', 'scam', 'family', 'result']
 
 const { WEB_VIEW } = require('../../config')
 const places = require('../../utils/places')
@@ -78,6 +80,7 @@ Page({
       if (item.kind === 'places' && !item.found && !item.placesError) this.loadPlaces(item.id)
     }
     this.watchConfirms()
+    this.sync() // the same chat may have gone on in the bank app
     api.me().then(() => {
       this.setData({ linked: true })
     }).catch((err) => {
@@ -142,7 +145,7 @@ Page({
   },
 
   add(item) {
-    const added = Object.assign({ id: nextId() }, item)
+    const added = Object.assign({ id: nextId(), ts: Date.now() }, item)
     // 长辈模式: 小狐's words are read aloud as they arrive (with the speech plugin)
     if (this.data.senior && item.from === 'bot' && item.kind !== 'places') this.say(added)
     const items = this.data.items.concat([added])
@@ -169,7 +172,57 @@ Page({
     this.stopWatching()
     this.checkConfirm()
     this.checkNotices()
-    this.confirmTimer = setInterval(() => { this.checkConfirm(); this.checkNotices() }, 5000)
+    this.ticks = 0
+    this.confirmTimer = setInterval(() => {
+      this.checkConfirm()
+      this.checkNotices()
+      if (++this.ticks % 2 === 0) this.checkSync() // every 10 s: anything added in the bank app?
+    }, 5000)
+  },
+
+  // The chat is the bank's, shared with the bank app: what was typed there shows here. The bank's messages replace
+  // this phone's copy; what only this phone has (a photo check, a family notice, a result card) stays, in time order.
+  sync() {
+    const app = getApp()
+    if (!this.server || this.syncing || this.data.busy || !app.globalData.token) return
+    this.syncing = true
+    const server = this.server
+    api.conversation(server).then((res) => {
+      if (server !== this.server || this.data.busy) return
+      this.synced = res.count
+      this.merge(res.items || [])
+    }).catch(() => null).then(() => { this.syncing = false })
+  },
+
+  // a light look (only the number of messages) before reading the whole chat again
+  checkSync() {
+    if (!this.server || this.syncing || this.data.busy || !getApp().globalData.token) return
+    api.conversation(this.server, true).then((res) => {
+      if (res.count !== this.synced) this.sync()
+    }).catch(() => null)
+  },
+
+  merge(fromBank) {
+    const before = this.data.items
+    const kept = {} // a places card that already searched, a confirm card already answered: their state stays
+    for (const i of before) {
+      if (i.kind === 'places' && i.ref) kept['p:' + i.ref] = i
+      if (i.kind === 'confirm' && i.plan_id && i.closed) kept['c:' + i.plan_id] = i
+    }
+    const bank = fromBank.map((item) => {
+      const old = item.kind === 'places' && item.ref ? kept['p:' + item.ref]
+        : item.kind === 'confirm' ? kept['c:' + item.plan_id] : null
+      return old ? Object.assign({}, item, old, { id: item.id, ts: item.ts }) : item
+    })
+    const phoneOnly = before.filter((i) => LOCAL_ONLY.indexOf(i.kind) >= 0)
+    const when = (i) => (typeof i.ts === 'number' && i.ts > 0 ? i.ts : Number.MAX_SAFE_INTEGER)
+    const items = bank.concat(phoneOnly).sort((a, b) => when(a) - when(b))
+    this.setData({ items })
+    if (this.chatId) chats.save(this.chatId, items, this.server)
+    this.scroll()
+    for (const item of items) {
+      if (item.kind === 'places' && !item.found && !item.placesError) this.loadPlaces(item.id)
+    }
   },
 
   // 亲情守护: what the family did for this customer (froze the cards, paused 小狐, stopped a transfer) shows in the chat
@@ -386,6 +439,7 @@ Page({
     this.setData({ text: '', busy: true })
     api.send(text, this.server).then((res) => {
       if (res.conversation) this.server = res.conversation
+      if (res.count) this.synced = res.count // what the bank has now, so the next look doesn't read it all again
       for (const reply of res.replies || []) {
         const added = this.add(Object.assign({ from: 'bot' }, reply))
         if (added.kind === 'places') this.loadPlaces(added.id)
@@ -459,6 +513,7 @@ Page({
     if (this.data.busy) return
     this.chatId = ''
     this.server = ''
+    this.synced = null
     chats.startNew()
     this.setData({ items: [], text: '' })
   },

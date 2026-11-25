@@ -58,6 +58,16 @@ module.exports = {
     write(CURRENT, id)
   },
 
+  // a chat the bank lists (typed here or in the bank app) that this phone hasn't kept yet: opened under the bank's id,
+  // its messages come from the bank when the chat page shows it
+  ensure(id, title) {
+    const all = read(KEY, [])
+    if (!all.some((c) => c.id === id)) {
+      write(KEY, [{ id, server: id, title: clip(title, 24), updated: Date.now(), items: [] }].concat(all).slice(0, MAX_CHATS))
+    }
+    write(CURRENT, id)
+  },
+
   remove(id) {
     write(KEY, read(KEY, []).filter((c) => c.id !== id))
     if (read(CURRENT, '') === id) write(CURRENT, '')

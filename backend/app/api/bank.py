@@ -311,7 +311,8 @@ async def plans(request: Request, lang: Lang = "zh", limit: int = Query(50, ge=1
             outcome, outcome_text = bank_outcome(session, p, lang) if p.status == "done" else (None, None)
             items.append({
                 "id": p.id, "status": p.status, "tier": p.tier, "request": p.request, "created_at": p.created_at,
-                "source": p.source, "flags": p.flags, "steps": len(p.steps), "via": kinds.get(p.conversation_id),
+                "source": p.source, "flags": p.flags, "steps": len(p.steps),
+                "via": (None if p.via == "app" else p.via) if p.via else kinds.get(p.conversation_id),
                 "actions": [s["action"] for s in p.steps],
                 "fen": sum((s.get("resolved") or {}).get("fen") or 0 for s in p.steps if s["action"] in PAYMENT_ACTIONS) or None,
                 "reason": (failed["error"]["zh"] if lang == "zh" else failed["error"]["en"]) if failed else outcome_text,

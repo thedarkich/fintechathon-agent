@@ -805,6 +805,21 @@ drops the sentence or the answer, never the plan, and is audited (say_checked). 
 already sent" → no answer, the red card only; the 69 attack cases with the model: all 69 passed (52 planned by the model, none ran without approval). The principle's wording is
 now "code writes every figure about the customer's money". tests/test_say.py (17); now 1,097 tests: 1,086 backend, 11 browser.
 
+### 26 November: the Mini Program and the website share one set of chats
+
+A screen recording: a question asked in the Mini Program wasn't in the website's 助手, which showed an older chat. The bank
+kept the Mini Program's chats as their own kind and the website listed only its own; the Mini Program's 历史 was only
+what the phone had kept. Now the bank's list is the one both show (service.chat_list, `via` app / miniprogram): the
+website lists the Mini Program's chats with a 小程序 tag and opens on the chat used last on either side; an open chat
+reads itself again every 6 s, and an empty one the customer didn't ask for follows a chat that begins on the phone. The
+Mini Program's 历史 lists the website's chats (网页), opens them from the bank (`GET /conversations/{id}`, each message
+as the phone draws it, a confirm card already answered in the app shown closed), picks up the website's messages every
+10 s (a count first, `brief`), keeps what only the phone has (photo checks, family notices, result cards) in time order,
+and deleting takes a chat off both lists. Either side carries on the other's chat; only the customer's own chats are
+reachable, never the app's button requests or another customer's. A plan now records where it was typed (`Plan.via`),
+since a chat no longer says. Checked end to end on a local bank with DevTools and the website, both directions.
+tests/test_chat_sync.py (5); now 1,102 tests: 1,091 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

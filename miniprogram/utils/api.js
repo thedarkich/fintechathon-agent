@@ -73,6 +73,11 @@ module.exports = {
   places: (body) => call('POST', '/places/search', Object.assign({ lang: app().globalData.lang }, body)),
   // what the family did for this customer (亲情守护): froze the cards, paused Foxy, stopped a transfer
   notices: (after) => call('GET', '/notices', Object.assign({ lang: app().globalData.lang }, after ? { after } : {})),
+  // the chats, shared with the bank app: the list, one chat (brief: only how many messages it has), off the list
+  conversations: () => call('GET', '/conversations'),
+  conversation: (id, brief) => call('GET', '/conversations/' + encodeURIComponent(id),
+    Object.assign({ lang: app().globalData.lang }, brief ? { brief: 1 } : {})),
+  hideConversation: (id) => call('POST', '/conversations/' + encodeURIComponent(id) + '/hide', {}),
   // 拍一下就知道: a photo of a message, judged by the bank's scam rules
   scamCheck: (filePath) => upload('/scam-check', filePath),
 

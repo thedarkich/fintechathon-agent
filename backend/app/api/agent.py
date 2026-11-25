@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlmodel import Session, func, select
+from sqlmodel import Session, select
 
 from app import clock
 from app.agent import audit, executor, locks, service, verify
@@ -133,23 +133,10 @@ async def conversation(request: Request, conversation_id: str | None = None, use
 
 @router.get("/conversations")
 async def conversations(request: Request, user_id: str = Depends(require_user)):
-    """The customer's chats, most recent first, each titled by the first thing they asked."""
+    """The customer's chats, most recent first, each titled by the first thing they asked: the ones typed in the Mini
+    Program too (via "miniprogram"), so a chat started on the phone carries on here."""
     with Session(runtime(request).engine) as session:
-        stats = {cid: (count, last) for cid, count, last in session.exec(
-            select(Message.conversation_id, func.count(Message.id), func.max(Message.at))
-            .where(Message.user_id == user_id).group_by(Message.conversation_id))}
-        items = []
-        for conv in session.exec(select(Conversation).where(Conversation.user_id == user_id, Conversation.hidden.is_not(True),
-                                                            Conversation.kind.is_(None))):
-            if conv.id not in stats:
-                continue  # a chat opened but never used
-            first = session.exec(select(Message.text).where(Message.conversation_id == conv.id, Message.role == "user")
-                                 .order_by(Message.at).limit(1)).first()
-            count, last = stats[conv.id]
-            items.append({"id": conv.id, "title": (first or "")[:60], "updated_at": last, "messages": count,
-                          "escalated": conv.escalated})
-        items.sort(key=lambda item: item["updated_at"], reverse=True)
-        return {"items": items[:100]}
+        return {"items": service.chat_list(session, user_id)}
 
 
 @router.post("/conversations/{conversation_id}/hide")

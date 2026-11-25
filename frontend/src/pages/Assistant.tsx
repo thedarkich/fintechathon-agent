@@ -83,7 +83,7 @@ export default function Assistant() {
   const { conversationId, messages, pending, error, send, escalated, newConversation, openConversation } = useChat()
   const qc = useQueryClient()
   const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang) })
-  const chats = useQuery({ queryKey: ['conversations'], queryFn: api.conversations })
+  const chats = useQuery({ queryKey: ['conversations'], queryFn: api.conversations, refetchInterval: 15_000 })  // chats started in the Mini Program appear too
   const wide = useWide()
   const [pinned, setPinned] = useState(sidebarStored)  // the desktop choice, remembered
   const [drawer, setDrawer] = useState(false)  // the phone drawer, closed on every visit

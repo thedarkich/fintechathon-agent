@@ -14,3 +14,4 @@
 .danger { color: var(--red); }
 .note { line-height: 1.6; text-align: center; }
 .now { margin-left: 12rpx; font-size: 22rpx; font-weight: 600; color: var(--green); background: var(--card); padding: 2rpx 12rpx; border-radius: 999rpx; }
+.via { margin-right: 10rpx; font-size: 22rpx; font-weight: 600; color: var(--green); background: var(--green-wash); padding: 2rpx 12rpx; border-radius: 999rpx; }

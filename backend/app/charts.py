@@ -236,7 +236,7 @@ def balances(card: dict, lang: str) -> dict | None:
     parts = [{"label": f"{a['name']} {a['number'][-4:]}", "value": a["fen"], "show": money(a["fen"]),
               "color": SERIES[i % len(SERIES)]} for i, a in enumerate(accounts)]
     return chart(None, [split(t(lang, "钱在哪些账户", "Where it is"), parts)], big=big,
-                 aria=t(lang, f"账户合计{money(card['total_fen'])}", f"{money(card['total_fen'])} in all"))
+                 aria=t(lang, f"存款合计{money(card['total_fen'])}", f"{money(card['total_fen'])} in cash"))
 
 
 def safe_to_spend(card: dict, lang: str) -> dict:

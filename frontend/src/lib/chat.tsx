@@ -35,6 +35,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const [planId, setPlanId] = useState<string | null>(null)
   const starting = useRef<Promise<string> | null>(null)  // a new chat the server is still opening
+  const chosenEmpty = useRef(false)  // the customer pressed New chat: an empty chat they asked for stays put
+  const shown = useRef(0)  // how many messages are on screen, for the timer below
 
   const refreshBank = useCallback(() => {
     for (const key of BANK_QUERIES) void qc.invalidateQueries({ queryKey: [key] })
@@ -57,6 +59,34 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [conversationId])
 
   useEffect(() => { void reload().catch(() => undefined) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the same chat can go on in the WeChat Mini Program: while this page is visible and nothing is being sent, read it
+  // again every few seconds and show what was added there (and the chat list, for a chat started on the phone)
+  useEffect(() => { shown.current = messages.length }, [messages])
+  useEffect(() => {
+    if (!conversationId) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || pending || starting.current) return
+      if (shown.current === 0 && !chosenEmpty.current) {
+        // nothing typed here yet and no New chat pressed: a chat that began on the phone since is the one to show
+        void api.conversations().then(({ items }) => {
+          if (items[0] && items[0].id !== conversationId && shown.current === 0 && !chosenEmpty.current) void openConversation(items[0].id)
+        }).catch(() => undefined)
+        return
+      }
+      void api.conversation(conversationId).then((body) => {
+        if (body.conversation_id !== conversationId) return
+        setMessages((current) => {
+          const last = (list: Message[]) => list[list.length - 1]?.id
+          if (body.messages.length === current.length && last(body.messages) === last(current)) return current
+          void qc.invalidateQueries({ queryKey: ['conversations'] })
+          void qc.invalidateQueries({ queryKey: ['plan'] })
+          return body.messages
+        })
+      }).catch(() => undefined)
+    }, 6000)
+    return () => window.clearInterval(timer)
+  }, [conversationId, pending, qc]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = useCallback(async (text: string, attachmentId?: string) => {
     const message = text.trim()
@@ -94,6 +124,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [lang, qc, refreshBank, showPlan])
 
   const newConversation = useCallback(async () => {
+    chosenEmpty.current = true
     setMessages([])
     setEscalated(false)
     setPlanId(null)

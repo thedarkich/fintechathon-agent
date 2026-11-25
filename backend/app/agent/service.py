@@ -3,7 +3,7 @@
 import re
 import time
 
-from sqlmodel import Session, select
+from sqlmodel import Session, func, or_, select
 
 from app import clock
 from app.agent import (
@@ -45,14 +45,57 @@ def detect_lang(text: str, fallback: str) -> str:
     return "zh" if chinese else "en" if words else fallback
 
 
+# the customer's chats with the assistant, wherever they were typed: the bank app (kind None) and the Mini Program.
+# Both show the same list and either can carry on a chat the other started.
+CHAT_KINDS = (None, "miniprogram")
+
+
+def is_chat(conversation: Conversation) -> bool:
+    return conversation.kind in CHAT_KINDS
+
+
+def chat_kinds():
+    return or_(Conversation.kind.is_(None), Conversation.kind == "miniprogram")
+
+
+def latest_chat(session: Session, user_id: str) -> Conversation | None:
+    """The chat the customer used last, on either side (by its latest message; a chat never used, by when it opened)."""
+    last = func.max(Message.at)
+    row = session.exec(select(Conversation.id, last).join(Message, Message.conversation_id == Conversation.id)
+                       .where(Conversation.user_id == user_id, Conversation.hidden.is_not(True), chat_kinds())
+                       .group_by(Conversation.id).order_by(last.desc()).limit(1)).first()
+    if row is not None:
+        return session.get(Conversation, row[0])
+    return session.exec(select(Conversation).where(Conversation.user_id == user_id, Conversation.hidden.is_not(True),
+                                                   chat_kinds()).order_by(Conversation.created_at.desc()).limit(1)).first()
+
+
+def chat_list(session: Session, user_id: str) -> list[dict]:
+    """The customer's chats, most recent first, each titled by the first thing they asked and saying where it began
+    (via: "app" or "miniprogram")."""
+    stats = {cid: (count, last) for cid, count, last in session.exec(
+        select(Message.conversation_id, func.count(Message.id), func.max(Message.at))
+        .where(Message.user_id == user_id).group_by(Message.conversation_id))}
+    items = []
+    for conv in session.exec(select(Conversation).where(Conversation.user_id == user_id, Conversation.hidden.is_not(True),
+                                                        chat_kinds())):
+        if conv.id not in stats:
+            continue  # a chat opened but never used
+        first = session.exec(select(Message.text).where(Message.conversation_id == conv.id, Message.role == "user")
+                             .order_by(Message.at).limit(1)).first()
+        count, last = stats[conv.id]
+        items.append({"id": conv.id, "title": (first or "")[:60], "updated_at": last, "messages": count,
+                      "escalated": conv.escalated, "via": conv.kind or "app"})
+    items.sort(key=lambda item: item["updated_at"], reverse=True)
+    return items[:100]
+
+
 def conversation_for(session: Session, user: UserAccount, conversation_id: str | None) -> Conversation:
     if conversation_id:
         conversation = session.get(Conversation, conversation_id)
         if conversation and conversation.user_id == user.id:
             return conversation
-    conversation = session.exec(select(Conversation).where(Conversation.user_id == user.id, Conversation.hidden.is_not(True),
-                                                           Conversation.kind.is_(None))
-                                .order_by(Conversation.created_at.desc()).limit(1)).first()
+    conversation = latest_chat(session, user.id)
     if conversation is None:
         conversation = Conversation(user_id=user.id)
         session.add(conversation)
@@ -572,7 +615,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         audit.append(session, user.id, "screening", {"flags": ["MODEL_SUSPICIOUS"]})
         locks.evaluate(session, user.id)
     plan = Plan(user_id=user.id, conversation_id=conversation.id, request=clean, lang=ctx.lang, source=source,
-                model=versions.get("planner"), flags=flags, planned_ms=planned["ms"],
+                model=versions.get("planner"), flags=flags, planned_ms=planned["ms"], via=channel or "app",
                 steps=[{"id": s.id, "action": s.action, "args": s.args, "after": s.after,
                         "run_at": s.run_at.model_dump() if hasattr(s.run_at, "model_dump") else s.run_at}
                        for s in proposed.steps])

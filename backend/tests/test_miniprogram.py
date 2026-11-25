@@ -91,8 +91,8 @@ def test_with_an_app_secret_the_link_is_to_the_wechat_account(tmp_path, monkeypa
 
 
 def test_chats_each_have_their_own_conversation(bank):
-    """The Mini Program's 历史: a new chat starts a conversation of its own, naming one continues it, and a chat that
-    isn't this customer's Mini Program chat is never continued."""
+    """The Mini Program's 历史: a new chat starts a conversation of its own, naming one continues it (the bank app's
+    chats too, since both sides share them), and anything else named starts a new one."""
     from sqlmodel import Session, select
 
     from app.models import Conversation, Message
@@ -111,7 +111,7 @@ def test_chats_each_have_their_own_conversation(bank):
         assistant_id = assistant_chat.id
     other = mini(bank, "/message", {"text": "余额", "conversation": assistant_id}, token).json()["conversation"]
     unknown = mini(bank, "/message", {"text": "余额", "conversation": "not-a-chat"}, token).json()["conversation"]
-    assert other not in (assistant_id, first, second) and unknown not in (assistant_id, first, second, other)
+    assert other == assistant_id and unknown not in (assistant_id, first, second)
 
 
 def test_a_new_chat_does_not_escape_the_safety_lock(bank):

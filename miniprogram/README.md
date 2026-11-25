@@ -25,6 +25,10 @@ The WeChat Mini Program for 中联银行 (Central Union Bank)'s assistant 小狐
 
 ## How it works
 
+**One set of chats with the bank app.** The bank keeps the chats: 历史 lists the ones typed here and in the bank app
+(网页), opening one reads it from the bank, an open chat picks up what was typed in the bank app (it checks every 10 s),
+and deleting takes a chat off both lists. The bank app lists the Mini Program's chats (小程序) and carries them on.
+
 **Charts.** An answer with figures comes as a chart, drawn from plain blocks (`components/chart`), no chart library:
 a month's spending by day and by category with what moved, where the money is, what is safe to spend before payday,
 a salary split, the months to a savings goal, investments and their gains, products side by side, subscriptions by
@@ -136,7 +140,7 @@ node scripts/check-skill.js           # WeChat's limits, mcp.json against the co
 node scripts/check-skill.js --write   # after changing mcp.json: regenerate apis/schemas.js
 ```
 
-In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,086 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
+In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,091 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
 
 ## Project structure
 

@@ -401,6 +401,9 @@ class Plan(SQLModel, table=True):
     request: str
     lang: str = "zh"
     source: str = "offline"  # ai | rules | offline | offline_fallback | followup | screen | operator
+    # where the request was typed: "app", "miniprogram", "wechat", "wecom". A chat is shared by the bank app and the
+    # Mini Program, so its conversation no longer says; None (older plans, the app's buttons): the conversation's kind
+    via: str | None = None
     planned_ms: int | None = None  # how long planning took, shown under the reply
     model: str | None = None
     steps: list = json_list()

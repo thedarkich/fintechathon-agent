@@ -92,6 +92,8 @@ export interface ConversationItem {
   updated_at: string
   messages: number
   escalated: boolean
+  /** where the chat began: the bank app or the WeChat Mini Program (both show the same chats) */
+  via?: 'app' | 'miniprogram'
 }
 
 export interface PlanStep {
