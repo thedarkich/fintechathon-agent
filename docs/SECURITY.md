@@ -55,7 +55,7 @@ How it is enforced:
 | 5 rejected plans in 10 minutes | The assistant stops planning | As above |
 | 3 payments to payees added in the last 24 hours within an hour | No transfers or orders | As above |
 
-**Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. Every run is audited with its code, hash, limits and outcome.
+**Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. An allowed module is handed over without the modules it imports for itself, those names are refused before the code runs, and the code can start no other process (a security audit on 25 November found that `statistics.sys.modules["os"]` passed the check, and that the AI copied such code when asked to use it verbatim; fixed the same day). Every run is audited with its code, hash, limits and outcome, and so is code the check refused.
 
 ### Beyond the brief
 

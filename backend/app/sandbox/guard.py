@@ -17,6 +17,8 @@ BANNED_NAMES = {
 BANNED_ATTRIBUTES = {
     "gi_frame", "gi_code", "gi_yieldfrom", "cr_frame", "cr_code", "ag_frame", "ag_code", "f_globals", "f_locals",
     "f_back", "f_builtins", "f_code", "tb_frame", "tb_next", "format", "format_map", "mro",
+    # modules the allowed modules import for themselves: statistics.sys.modules["os"] reached the operating system
+    "sys", "modules", "os", "random", "numbers", "abc", "builtins", "importlib", "loader", "spec",
 }
 ALLOWED_NODES = (
     ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.Assign, ast.AugAssign, ast.AnnAssign,

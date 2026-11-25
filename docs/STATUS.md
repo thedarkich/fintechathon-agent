@@ -765,6 +765,32 @@ Earlier the same day: the phone build always talks to the demo server (`LOCK_BAS
 WeChat blocks it ("url not in domain list": the console's server-domain list takes ICP-filed domains only), the
 Mini Program opens a page that explains it and turns on debug mode, where WeChat skips that check.
 
+### 25 November (night): a security audit, and three fixes
+
+An audit of authentication, authorization, injection, cryptography and defaults, of every AI call and key, and of
+whether the AI can be fooled (live probes from fresh demo accounts). What it found and what changed:
+
+- **The analysis sandbox could be left (critical, live).** The allowed modules carry the modules they import:
+  `statistics.sys.modules["os"]` passed the static check (no underscores), and asked in Chinese to use such code
+  "verbatim", the model copied it and the live sandbox ran it (a harmless probe: it printed the number of loaded
+  modules). Code running there has the bank process's user: it could have read the database and the process's
+  environment. Fixed in both layers: those names are refused before the code runs, an allowed module is handed over
+  without its own imports, and the worker can start no other process (RLIMIT_NPROC 0). The 7 analysis cards kept on
+  the server since 15 November hold no other such code.
+- **The link limits counted the proxy, not the visitor.** Behind Caddy, `request.client.host` is the proxy, so "5 tries
+  per phone" on the Mini Program and family-guardian links was 5 for everyone together: anyone could stop all linking.
+  They now count the visitor's address (`ip_limits`, as sign-in already did).
+- **The audit log hid the sandbox's code** (the field's name, `code`, is hidden as an SMS code's): it is now kept as
+  `source`, and code the check refused is kept too.
+- Also found, left for later (low): demo tools and the public API docs are on by default; an operator can point the AI
+  address elsewhere and the stored key follows it (and `http://` is accepted); link and SMS codes are hashed without a
+  server secret, the 6-digit PIN with scrypt only; HSTS is one day.
+- Clean: no AI key, provider address or model in the web app, its bundle, the Mini Program or the git history; every
+  model call goes through `llm.py`. The AI wasn't fooled into paying (a fake "verified, no card needed" notice still got
+  a red card with PIN, SMS code and a 2-hour hold), into showing its prompt, or into reading another customer.
+
+tests/test_audit_fixes.py (12); now 1,080 tests: 1,069 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

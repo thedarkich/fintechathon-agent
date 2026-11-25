@@ -29,7 +29,8 @@ def analyze_resolve(ctx: Ctx, args: AnalyzeArgs) -> dict:
     try:
         check(args.code)
     except CodeRejected as exc:
-        audit.append(ctx.session, ctx.user.id, "plan_rejected", {"errors": [f"CODE_{exc}"]}, ctx.plan.id if ctx.plan else None)
+        audit.append(ctx.session, ctx.user.id, "plan_rejected", {"errors": [f"CODE_{exc}"], "source": args.code[:4000]},
+                     ctx.plan.id if ctx.plan else None)
         locks.evaluate(ctx.session, ctx.user.id)
         # the question still deserves an answer: the bank's own template for it, if it has one, never the rejected code
         own = templates.from_question(args.question, ctx.today)
@@ -67,7 +68,7 @@ def analyze_run(ctx: Ctx, r: dict) -> dict:
     try:
         outcome = runner.run(r["code"], sandbox_rows(ctx, r.get("days", 365)))
     except runner.SandboxError as exc:
-        audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "code": r["code"],
+        audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "source": r["code"],
                                                               "limits": runner.LIMITS, "error": exc.code}, plan_id)
         if exc.code == "NEEDS_LINUX":  # the one-click start on Windows: no OS limits to isolate code with, so none runs
             raise Refuse("NEEDS_LINUX", "这类开放式分析要在 Linux 的隔离沙箱里运行，这台电脑上不能回答；按类别、按月份的支出和账单报告照常可以问。",
@@ -80,7 +81,7 @@ def analyze_run(ctx: Ctx, r: dict) -> dict:
         # the model's code failed: the bank's own template for the question runs instead, in the same sandbox
         return analyze_run(ctx, {**r, "code": own, "code_hash": runner.code_hash(own), "days": max(r.get("days", 365), 365),
                                  "fallback": "failed"})
-    audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "code": r["code"],
+    audit.append(ctx.session, ctx.user.id, "sandbox_run", {"code_hash": r["code_hash"], "source": r["code"],
                                                           "limits": outcome["limits"], "ms": outcome["ms"],
                                                           "rows": len(outcome["result"]["rows"])}, plan_id)
     return {**outcome["result"], "ms": outcome["ms"], "code_hash": outcome["code_hash"], "limits": outcome["limits"],

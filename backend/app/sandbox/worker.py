@@ -5,6 +5,7 @@ one JSON result on stdout."""
 import json
 import resource
 import sys
+import types
 
 
 def limit_resources():
@@ -13,6 +14,7 @@ def limit_resources():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     resource.setrlimit(resource.RLIMIT_NOFILE, (16, 16))
+    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))  # no fork, no shell: the analysis can start no other process
 
 
 SAFE_BUILTINS = {
@@ -26,10 +28,18 @@ ALLOWED = {"math", "statistics", "datetime", "collections", "itertools"}
 INTERNAL = {"_strptime"}
 
 
+def public(module):
+    """An allowed module as the checked code sees it: its public functions, classes and constants, never the modules
+    it imported for itself (statistics.sys, datetime.sys), which led to sys.modules and from there to os."""
+    return types.SimpleNamespace(**{name: value for name, value in vars(module).items()
+                                    if not name.startswith("_") and not isinstance(value, types.ModuleType)})
+
+
 def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):  # noqa: A002
     if level or name.split(".")[0] not in ALLOWED | INTERNAL:
         raise ImportError("module not allowed")
-    return __import__(name, globals, locals, fromlist, level)
+    module = __import__(name, globals, locals, fromlist, level)
+    return module if name in INTERNAL else public(module)
 
 
 def clean(result):

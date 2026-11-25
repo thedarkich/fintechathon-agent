@@ -28,7 +28,7 @@ from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.verify import VerifyError
 from app.api import places
-from app.api.accounts import throttle
+from app.api.accounts import ip_limits, throttle
 from app.api.bank import bank_outcome
 from app.api.security import problem, require_user
 from app.api.views import plan_view
@@ -172,8 +172,10 @@ def channel_link(request: Request, session: Session) -> ChannelLink:
 async def link(request: Request, body: LinkIn):
     runtime = request.app.state.runtime
     settings = runtime.settings
-    # six digits live ten minutes: few tries per phone address, and few for everyone together
-    throttle(request, [("mp-link-ip", request.client.host if request.client else "?", 600, 5), ("mp-link-all", "all", 600, 50)])
+    # six digits live ten minutes: few tries per phone address, and few for everyone together. The address is the
+    # visitor's (ip_limits: behind the proxy, the one the proxy appends), never the proxy's own, which made the per-phone
+    # limit one shared by everyone
+    throttle(request, [*ip_limits(request, "mp-link-ip", 600, 5), ("mp-link-all", "all", 600, 50)])
     if settings.mp_appid and settings.mp_secret.get_secret_value():
         if not body.wx_code:
             raise problem(400, "Sign in with WeChat first (wx.login).", "请先用微信登录。", "WECHAT_LOGIN_NEEDED")

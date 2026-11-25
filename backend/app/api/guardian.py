@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 from app import clock
 from app.agent import audit, guardian, locks, verify
 from app.agent.verify import VerifyError
-from app.api.accounts import throttle
+from app.api.accounts import ip_limits, throttle
 from app.api.miniprogram import wechat_openid
 from app.api.security import problem, require_user
 from app.models import Card, Challenge, Guardian, GuardianAlert, Transfer, UserAccount, now_iso
@@ -116,7 +116,7 @@ def guardian_link(request: Request, session: Session) -> Guardian:
 async def link(request: Request, body: LinkIn):
     runtime = request.app.state.runtime
     settings = runtime.settings
-    throttle(request, [("gd-link-ip", request.client.host if request.client else "?", 600, 5), ("gd-link-all", "all", 600, 50)])
+    throttle(request, [*ip_limits(request, "gd-link-ip", 600, 5), ("gd-link-all", "all", 600, 50)])
     if settings.mp_appid and settings.mp_secret.get_secret_value():
         if not body.wx_code:
             raise problem(400, "Sign in with WeChat first (wx.login).", "请先用微信登录。", "WECHAT_LOGIN_NEEDED")
