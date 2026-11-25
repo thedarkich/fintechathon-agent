@@ -32,10 +32,16 @@ NUMERIC_FIELDS = {"amount_yuan", "total_yuan", "daily_limit_yuan", "horizon_mont
 def detect_lang(text: str, fallback: str) -> str:
     """The message's own language; one that mixes both ("Cancel 百度网盘SVIP" sent from the English app) gets the app's."""
     fallback = fallback if fallback in ("zh", "en") else "zh"
-    chinese, latin = re.search(r"[一-鿿]", text), re.search(r"[A-Za-z]{2,}", text)
-    if chinese and latin:
+    chinese = len(re.findall(r"[一-鿿]", text))
+    words = len(re.findall(r"\b[A-Za-z]{2,}\b", text))
+    if chinese and words:
+        glue = re.search(r"\b(to|for|send|buy|pay|my|the|some|me|please|can|what|how|cancel|from|and|is|of)\b", text, re.I)
+        if glue and ((words >= 3 and chinese <= 8) or (words >= 2 and chinese <= 4)):
+            return "en"  # an English sentence with a Chinese name in it
+        if chinese >= 6 and words <= 1:
+            return "zh"  # a Chinese sentence with an English brand in it
         return fallback
-    return "zh" if chinese else "en" if latin else fallback
+    return "zh" if chinese else "en" if words else fallback
 
 
 def conversation_for(session: Session, user: UserAccount, conversation_id: str | None) -> Conversation:
@@ -472,7 +478,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         if planner.routing:  # two models: fixed rules pick the quick or the smart one (app/agent/router.py)
             route = router.choose(clean, flags=flags, has_history=bool(earlier), attachment=bool(attachment),
                                   rules_plan=offline.plan(clean, ctx.today, suspicious=bool(flags)))
-        proposed, source, route = await plan_with_models(session, user.id, planner, planner_text, earlier, ctx.today,
+        proposed, source, route = await plan_with_models(session, user.id, planner, planner_text, earlier, ctx.now,
                                                          versions, route)
     if proposed is None:
         proposed = offline.plan(clean, ctx.today, suspicious=bool(flags), attachment=attachment.id if attachment else None)
@@ -531,6 +537,10 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
             return conversation, out, None
         question = proposed.ask or offline.ask(*offline.HELP).ask
         text = question.zh if ctx.lang == "zh" else question.en
+        if offline.CLOSING.fullmatch(clean.strip()):  # 'thanks', '不用了': an OK, not a question, so nothing to escalate
+            out.append(add_message(session, ctx, conversation, "assistant", text, summary="[closing]"))
+            session.commit()
+            return conversation, out, None
         last = session.exec(select(Message).where(Message.conversation_id == conversation.id, Message.role == "assistant")
                             .order_by(Message.at.desc()).limit(1)).first()
         if last is not None and (last.summary or "").startswith("[asked]"):

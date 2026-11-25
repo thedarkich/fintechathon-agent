@@ -694,6 +694,12 @@ MONTHS_ZH = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 
 MONTHS_EN = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 
 
+# the end of a conversation ('ok, no need, thanks', '好的谢谢', '不用了'): a short OK
+CLOSING = re.compile(r"(?:(?:好的|好吧|好|行|嗯嗯?|知道了|明白了|没事了?|不用了|不需要了?|没有了|就这样吧?|再见|拜拜|谢谢你?|谢啦|多谢|辛苦了"
+                     r"|ok|okay|no need|no thanks|thanks|thank you|that'?s (?:all|it)|nothing(?: else)?|bye|goodbye|got it|cool|great|perfect)"
+                     r"[\s,，。.!！~]*)+", re.IGNORECASE)
+
+
 def paying(text: str) -> bool:
     """Money for someone ('给妈妈转200'), not a plan of the customer's own ('a trip to Japan' names no payee)."""
     return bool(payee_from(text)) and has(text, "转", "汇", "给", "付", "transfer", "send", "pay ")
@@ -1288,6 +1294,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # a bare answer to an open question
     if pending_field == "amount_yuan" and money:
         return PlanOut()
+    if CLOSING.fullmatch(text.strip()):
+        return ask("好的，有需要随时叫我。", "OK. I'm here whenever you need me.")
     if re.fullmatch(r"(?:你好|您好|嗨|哈喽|在吗|hi|hello|hey)[呀啊，,！!。.\s]*", lowered):
         return ask("您好！" + HELP[0], "Hello! " + HELP[1])
     if re.search(r"(能|会|可以)(做|干|办|帮我?(做|干|办)?)(些)?什么|有(哪些|什么)功能|what can you (do|help)|\bhelp\b", lowered):

@@ -727,6 +727,22 @@ within a minute are merged only when the words are the same too. A flaky propert
 by timestamp) now uses the signed-in customer. tests/test_stability.py (2), tests/test_elder_safety.py (4); now 1,044
 tests: 1,033 backend, 11 browser.
 
+### 25 November (later): what made the assistant look slow-witted in real use
+
+From the live server's own conversations of 24 November. 「send 200 to my mom after 30 minutes」 failed with "the time
+must be in the future": the model was told only the date, so it guessed a time. It now gets the bank's time with each
+message (`Now: …T…`, in the user part, so the system prompt stays cacheable), and the prompt says how to add 半小时后 /
+2小时后; checked with qwen3.8: 11:14 → 11:44, 13:14. 「buy some 稳享货币A for 1000 yuan」 was answered in Chinese: a mixed
+message now takes the language it is mostly in (an English sentence with a Chinese name is English; a Chinese one with an
+English brand is Chinese; anything else, the app's). 「ok, no need, thanks」 got the list of everything the bank can do:
+'thanks' / '好的谢谢' / '不用了' now get a short OK from the rules, with no model call, and don't count as an unclear
+message. 「send mom 500, actually, I want to ask you for an advice…」 turned into a transfer card (and, after a card, into a
+change to it): a message that turns into a question is never a change to the card, and the prompt says not to plan a
+request taken back in the same message; checked: the model now says it can't advise on phone prices. The 15 s reply that
+day was the server overload fixed earlier. A full test run hung once near the end (the WeCom tests, which depend on
+timing) while a local AI server was also running; those files pass on their own and in order (47 in 26 s).
+tests/test_smarter.py (4); now 1,048 tests: 1,037 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

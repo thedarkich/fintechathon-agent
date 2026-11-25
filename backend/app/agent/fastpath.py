@@ -111,6 +111,10 @@ def normal(text: str) -> str:
 
 def match(text: str) -> tuple[str, set[str]] | None:
     """Which everyday request the whole message is, if it is one."""
+    from app.agent.offline import CLOSING
+
+    if CLOSING.fullmatch(text.strip()):
+        return "closing", set()  # answered by the rules at once: no model call for 'thanks'
     said = normal(text)
     if not said or len(said) > 40:
         return None

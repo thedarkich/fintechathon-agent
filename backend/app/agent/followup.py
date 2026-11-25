@@ -57,6 +57,9 @@ AMEND = re.compile(r"改成|改为|换成|变成|改到|不对|应该是|不是|
 AGAIN = re.compile(r"再来一笔|再来一次|再转一次|再转一笔|同样再|一样的再|照样再|\bagain\b|\banother one\b|\bone more\b|再|又|另外|\banother\b|\bmore\b", re.I)
 SAME = re.compile(r"也|一样|同样|照样|\bsame\b|\btoo\b|\bas well\b|\balso\b", re.I)
 PRONOUN = re.compile(r"她|他|\bTA\b|\bher\b|\bhim\b|\bthem\b", re.I)
+# a message that turns into asking something ('…actually, I want to ask you for an advice', '算了，先问你个事'): not a change
+ASKING = re.compile(r"问你|请教|想问|咨询一下|给我点?建议|\bask you\b|\ba question\b|\ban? advice\b|\bsome advice\b|\badvise me\b",
+                    re.IGNORECASE)
 # words that start a request of its own rather than answer a question ('帮我…', '我想…', 'help me…')
 NEW_REQUEST = re.compile(r"帮我|帮忙|我想|我打算|我准备|做个|做一个|计划|规划|\bhelp me\b|\bi want\b|\bi'd like\b|\bplan\b",
                          re.IGNORECASE)
@@ -178,6 +181,8 @@ def follow_on(session: Session, user_id: str, conversation_id: str, prior: Plan,
     first = prior.steps[0]
     action, args = first["action"], dict(first.get("args") or {})
     is_open = prior.status in ("awaiting_approval", "clarifying")
+    if ASKING.search(t):
+        return None  # 'send mom 500, actually, I want to ask you for an advice…' turns into a question: the planner's
     if prior.status == "awaiting_approval" and CONFIRM.fullmatch(t):
         if prior.tier == "red":
             return Followup(note=("为了安全，我不能替你确认。请在上面的卡片上核对后点“验证并确认”，再输入交易密码和验证码。",
