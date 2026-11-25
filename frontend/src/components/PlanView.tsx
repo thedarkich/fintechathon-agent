@@ -10,6 +10,7 @@ import { useOverview } from '../lib/bank'
 import { useChat } from '../lib/chat'
 import { seconds, stamp, yuan } from '../lib/format'
 import { ComplianceChecks, Notice, TierTag } from './bits'
+import { ChartSpec } from './ChartSpec'
 import { ShopPicker } from './Places'
 import { Decision } from './Decision'
 import { Seal, type MarkKind, type SealKind } from './Seal'
@@ -272,6 +273,9 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
             </dl>
           </div>
         )}
+        {waiting && p.steps.filter((s) => s.chart && s.status === 'pending').map((s) => (
+          <div key={`chart-${s.id}`} className="mt-3 rounded-tile bg-paper2 px-4 py-3"><ChartSpec spec={s.chart!} /></div>
+        ))}
         {waiting && <ComplianceChecks checks={p.checks} />}
         {waiting && deciding?.rule_text && (
           <p className="mt-3 text-sm leading-snug text-ink2">

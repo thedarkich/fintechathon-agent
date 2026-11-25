@@ -164,3 +164,18 @@ def test_chart_money_is_short():
     assert charts.signed(-120000) == "−¥1,200" and charts.signed(5) == "+¥0.05"
     assert charts.for_card({"type": "cards", "items": []}, "zh") is None  # a list of cards has nothing to draw
     assert charts.for_card({"type": "balances", "accounts": [], "total_fen": 0}, "en") is None
+
+
+def test_the_website_gets_the_same_charts(bank):
+    """The website draws the bank's charts too: an answer's card carries its chart, and a salary split waiting for
+    the yes carries its preview on the plan."""
+    body = bank.chat("我还有多少钱")
+    card = body["messages"][-1]["cards"][0]
+    assert card["type"] == "balances" and card["chart"]["big"]["value"].startswith("¥")
+    check_chart(card["chart"])
+    plan = bank.chat("我刚发了8000工资，帮我安排一下这个月的钱，月底还要去上海")["plan"]
+    [step] = [s for s in plan["steps"] if s["action"] == "month_budget"]
+    check_chart(step["chart"])
+    assert step["chart"]["parts"][0]["type"] == "split"
+    report = bank.chat("这个月的消费分析")["messages"][-1]["cards"][0]
+    assert report["type"] == "report" and "chart" not in report  # the website draws its own report chart

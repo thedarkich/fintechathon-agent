@@ -834,6 +834,7 @@ forest green (#104736, the chat's own bar with the light-green line) on mist-gre
 shadows. The app's page is now asked again on every visit (`Cache-Control: no-cache` on `/` and `.html`; the hashed
 scripts and styles can stay cached): a browser had kept the page from before a rebuild and showed the old design.
 tests/test_security.py (+1); now 1,103 tests: 1,092 backend, 11 browser.
+The website's chat draws the bank's charts too (components/ChartSpec, from the same app/charts.py): balances, safe to spend and holdings as charts in place of their rows, a chart above product comparisons, subscriptions and sandbox analyses, and the salary split or savings goal on the confirm card before the yes; report and spending keep the website's own charts. The Mini Program's welcome greets on the same deep green as the website's assistant page. tests/test_charts.py (+1); now 1,104 tests: 1,093 backend, 11 browser.
 
 ## Still to do
 

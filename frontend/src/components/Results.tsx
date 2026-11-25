@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ChartSpec } from './ChartSpec'
 import { useNavigate } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronDown } from 'lucide-react'
@@ -370,6 +371,7 @@ export function Result({ card }: { card: Card }) {
         </div>
       )
     case 'safe_to_spend':
+      if (card.chart) return <div className="card p-4"><ChartSpec spec={card.chart} /></div>
       return (
         <Rows items={[
           { key: 'balance', main: tr('Current account now', '活期余额'), value: yuan(card.balance_fen) },
@@ -383,6 +385,7 @@ export function Result({ card }: { card: Card }) {
         ]} />
       )
     case 'balances':
+      if (card.chart) return <div className="card p-4"><ChartSpec spec={card.chart} /></div>
       return (
         <Rows items={card.accounts.map((a: { id: string; name: string; number: string; fen: number }) => ({
           key: a.id, main: <>{a.name} <span className="font-mono text-cap text-ink2">{a.number.slice(-4)}</span></>, value: yuan(a.fen),
@@ -420,6 +423,7 @@ export function Result({ card }: { card: Card }) {
     case 'subscriptions':
       return (
         <div className="space-y-2">
+          {card.chart && <div className="card p-4"><ChartSpec spec={card.chart} /></div>}
           <Rows items={card.items.filter((s: { status: string }) => s.status === 'active').map((s: { id: string; merchant: string; fen: number; cycle: string; next_charge_on: string; new: boolean }) => ({
             key: s.id,
             main: <>{s.merchant}{s.new && <span className="ml-1.5 text-xs text-cinnabar">{tr('new', '近期开通')}</span>}</>,
@@ -438,6 +442,7 @@ export function Result({ card }: { card: Card }) {
         }))} />
       )
     case 'holdings':
+      if (card.chart) return <div className="card p-4"><ChartSpec spec={card.chart} /></div>
       return (
         <Rows items={card.items.map((h: { code: string; name: string; value_fen: number; gain_fen: number; return_pct: number }) => ({
           key: h.code, main: h.name,
@@ -464,6 +469,7 @@ export function Result({ card }: { card: Card }) {
       const safer = items.find((p) => p.code === card.safer)
       return (
         <div className="space-y-1.5">
+          {card.chart && <div className="card p-4"><ChartSpec spec={card.chart} /></div>}
           <Table head={['', ...items.map((p) => p.name)]} minWidth={`${10 + items.length * 9}rem`}>
             {rows.map(([label, value]) => (
               <tr key={label} className="rule-b last:border-b-0">
@@ -507,14 +513,14 @@ export function Result({ card }: { card: Card }) {
       const show = (v: number, unit: string = card.unit) => (unit === 'count' ? tr(`${v} times`, `${v} 次`) : unit === 'percent' ? `${v}%` : yuan(Math.round(v * 100)))
       return (
         <div className="space-y-2">
-          <div className="card p-4">
+          {card.chart ? <div className="card p-4"><ChartSpec spec={card.chart} /></div> : <div className="card p-4">
             <p className="text-sm text-ink2">{card.title}</p>
             {card.value !== null && <p className="num cond mt-1 text-[1.8rem] font-semibold leading-none">{show(card.value)}</p>}
             {card.rows.length > 0 && <AnalysisRows rows={card.rows} show={show} />}
             {card.rows.length > 0 && card.rows.every(([label]: [string, number]) => /^\d{4}-\d{2}$/.test(label)) && (
               <p className="mt-2 text-xs text-ink2">{tr('Only months with any are listed.', '只列出有记录的月份。')}</p>
             )}
-          </div>
+          </div>}
           <details className="agent-detail !mt-0">
             <summary className="fold inline-flex items-center gap-1">{tr('The generated code and the sandbox limits', '生成的代码与沙箱限制')}<ChevronDown size={14} aria-hidden /></summary>
             <pre className="mt-2 max-h-64 overflow-auto rounded-box bg-[#0f1114] p-3 font-code text-xs leading-relaxed text-[#eef6f1]">{card.code}</pre>

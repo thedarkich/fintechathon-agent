@@ -1,5 +1,6 @@
 """Explicit public projections. Nothing internal (hashes, raw secrets, other customers) leaves here."""
 
+from app import charts
 from app.agent import executor
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
@@ -8,10 +9,19 @@ from app.bank import transfers
 from app.models import Message, Plan
 from app.money import capitals, yuan
 
+# answers the website draws from the bank's chart (app/charts.py); report and spending have their own charts there
+WEB_CHARTS = {"balances", "safe_to_spend", "holdings", "compare", "subscriptions", "analysis"}
+
+
+def with_chart(card: dict, lang: str) -> dict:
+    if card.get("type") in WEB_CHARTS and (built := charts.for_card(card, lang)) is not None:
+        return {**card, "chart": built}
+    return card
+
 
 def message_view(m: Message) -> dict:
     return {"id": m.id, "at": m.at, "role": m.role, "text": m.text, "lang": m.lang, "plan_id": m.plan_id,
-            "cards": m.cards}
+            "cards": [with_chart(c, m.lang or "zh") for c in m.cards or []]}
 
 
 def details(ctx: Ctx, action: str, r: dict | None) -> list[dict]:
@@ -203,6 +213,8 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
             "error": (error.get("zh") if ctx.lang == "zh" else error.get("en")) if error else None,
             "error_code": error.get("code") if error else None,
             "irreversible": bool(s.get("irreversible")),
+            # a salary split or a savings plan drawn before the yes (app/charts.py)
+            "chart": charts.preview(s["action"], resolved, ctx.lang) if s.get("status") == "pending" else None,
             "fen": (resolved or {}).get("fen"),
             "purpose": s.get("purpose"), "purpose_needed": bool(s.get("purpose_needed")),
             "purpose_options": purpose_options(ctx.lang) if s.get("purpose_needed") or s.get("purpose") else None,

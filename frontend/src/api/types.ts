@@ -96,6 +96,20 @@ export interface ConversationItem {
   via?: 'app' | 'miniprogram'
 }
 
+/** A chart the bank worked out (backend/app/charts.py); drawn by components/ChartSpec. */
+export type ChartPart =
+  | { type: 'columns'; title?: string | null; note?: string | null; points: { h: number; on: boolean }[]; from: string; to: string; peak: string }
+  | { type: 'bars'; title?: string | null; note?: string | null; rows: { label: string; show: string; w: number; hint?: string | null; color: string; delta?: string | null; tone?: string | null }[] }
+  | { type: 'split'; title?: string | null; note?: string | null; parts: { label: string; show: string; w: number; hint: string; color: string }[] }
+  | { type: 'progress'; title?: string | null; note?: string | null; w: number; left: string; right: string }
+export interface ChartSpec {
+  title?: string | null
+  big?: { label: string; value: string; change?: string | null; tone?: string | null; sub?: string | null } | null
+  parts: ChartPart[]
+  note?: string | null
+  aria: string
+}
+
 export interface PlanStep {
   id: string
   action: string
@@ -111,6 +125,8 @@ export interface PlanStep {
   signal_codes: string[]
   after: string[]
   run_at: string | null
+  /** before the yes: a salary split or a savings plan as a chart */
+  chart?: ChartSpec | null
   error: string | null
   error_code: string | null
   irreversible: boolean
