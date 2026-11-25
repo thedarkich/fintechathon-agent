@@ -9,6 +9,7 @@
     "pages/accounts/accounts",
     "pages/guardian/guardian",
     "pages/settings/settings",
+    "pages/debug/debug",
     "pages/web/web"
   ],
   "window": {

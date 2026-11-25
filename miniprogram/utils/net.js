@@ -1,9 +1,10 @@
 // When a phone can't reach the bank. WeChat lets a Mini Program call only the domains in its console list
 // (request 合法域名), and that list takes ICP-filed domains only. The demo server has none, so on a phone WeChat
 // stops every call with "url not in domain list" before it leaves the phone. WeChat skips that check while the
-// phone's debug mode (开发调试) is on, so when it happens we turn debug mode on (asking first) instead of showing a
-// network error; it was never the network or the server.
-let asked = false
+// phone's debug mode (开发调试) is on, so when it happens we open pages/debug (how to turn debug mode on, with a
+// button that does it) instead of showing a network error: it was never the network or the server.
+const PAGE = 'pages/debug/debug'
+let shownAt = 0
 
 function blocked(errMsg) {
   return /domain list|合法域名|not in domain/i.test(String(errMsg || ''))
@@ -14,53 +15,49 @@ function t(zh, en) {
   return app && app.globalData.lang === 'en' ? en : zh
 }
 
-function manual() {
-  wx.showModal({
-    title: t('请打开调试模式', 'Turn on debug mode'),
-    content: t('点右上角“···”→“开发调试”，然后关掉小程序再打开。', 'Tap “···” at the top right → “Debug”, then close and reopen the Mini Program.'),
+// open the instructions page; not again while it is open, and at most every 15 s (a page with several calls fails
+// them all at once)
+function fix() {
+  const pages = getCurrentPages()
+  if (!pages.length) return setTimeout(fix, 500) // still launching: wait for the first page
+  if (pages[pages.length - 1].route === PAGE || Date.now() - shownAt < 15000) return
+  shownAt = Date.now()
+  wx.navigateTo({ url: '/' + PAGE, fail: () => wx.redirectTo({ url: '/' + PAGE }) })
+}
+
+// switch debug mode on for the customer (WeChat applies it once the Mini Program is reopened)
+function enableDebug() {
+  const manual = () => wx.showModal({
+    title: t('没能自动打开', "Couldn't turn it on"),
+    content: t('请按下面的步骤手动打开：右上角“···”→“开发调试”。', 'Follow the steps below: “···” at the top right → “Debug”.'),
     showCancel: false
   })
-}
-
-// once per launch: ask, switch debug mode on, and tell the customer to reopen
-function fix() {
-  if (asked) return
-  asked = true
-  wx.showModal({
-    title: t('需要打开调试模式', 'Debug mode needed'),
-    content: t('这是演示版小程序，微信只在调试模式下允许它连接银行服务器。打开后小程序会重新启动一次。',
-      'This demo Mini Program can reach the bank only with WeChat debug mode on. It will restart once.'),
-    confirmText: t('打开', 'Turn on'),
-    cancelText: t('以后再说', 'Not now'),
-    success(res) {
-      if (!res.confirm) return
-      if (!wx.setEnableDebug) return manual()
-      wx.setEnableDebug({
-        enableDebug: true,
+  if (!wx.setEnableDebug) return manual()
+  wx.setEnableDebug({
+    enableDebug: true,
+    success() {
+      wx.showModal({
+        title: t('已打开调试模式', 'Debug mode is on'),
+        content: t('请关掉小程序再打开一次，就能连上银行了。', 'Close the Mini Program and open it again to connect.'),
+        showCancel: false,
         success() {
-          wx.showModal({
-            title: t('已打开', 'Done'),
-            content: t('请关掉小程序再打开一次，就能连上了。', 'Close the Mini Program and open it again to connect.'),
-            showCancel: false,
-            success() {
-              if (wx.restartMiniProgram) wx.restartMiniProgram({ path: '/pages/chat/chat' })
-            }
-          })
-        },
-        fail: manual
+          if (wx.restartMiniProgram) wx.restartMiniProgram({ path: '/pages/chat/chat' })
+        }
       })
-    }
+    },
+    fail: manual
   })
 }
 
-// the error a failed wx.request / wx.uploadFile shows; a blocked domain also starts fix()
+// the error a failed wx.request / wx.uploadFile shows; a blocked domain also opens the instructions
 function failure(res, base, prefix) {
   const errMsg = res && res.errMsg ? String(res.errMsg) : ''
   const error = new Error('')
   error.code = 'NETWORK'
   if (blocked(errMsg)) {
     error.code = 'DOMAIN_BLOCKED'
-    error.message = t('微信还没允许小程序连接银行：请按提示打开调试模式。', 'WeChat is blocking the bank until debug mode is on: follow the prompt.')
+    error.message = t('微信拦住了银行服务器：要先打开调试模式（看刚打开的说明页）。',
+      "WeChat is blocking the bank until debug mode is on: see the steps that just opened.")
     fix()
     return error
   }
@@ -73,13 +70,21 @@ function failure(res, base, prefix) {
   return error
 }
 
-// at launch, before anyone types a code: one light call, so a blocked domain is caught on the first screen
-function probe(base) {
-  wx.request({
-    url: String(base).replace(/\/+$/, '') + '/api/health',
-    timeout: 15000,
-    fail(res) { if (res && blocked(res.errMsg)) fix() }
+// one light call to the bank: 'ok', 'blocked' (WeChat's domain list) or 'down'
+function check(base) {
+  return new Promise((resolve) => {
+    wx.request({
+      url: String(base).replace(/\/+$/, '') + '/api/health',
+      timeout: 15000,
+      success: (res) => resolve(res.statusCode >= 200 && res.statusCode < 300 ? 'ok' : 'down'),
+      fail: (res) => resolve(res && blocked(res.errMsg) ? 'blocked' : 'down')
+    })
   })
 }
 
-module.exports = { blocked, failure, fix, probe }
+// at launch, before anyone types a code: a blocked domain opens the instructions on the first screen
+function probe(base) {
+  check(base).then((result) => { if (result === 'blocked') fix() })
+}
+
+module.exports = { blocked, check, enableDebug, failure, fix, probe }

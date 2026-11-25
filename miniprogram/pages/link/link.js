@@ -21,6 +21,7 @@ Page({
     this.setData({
       base: app.globalData.base,
       locked: !!LOCK_BASE,
+      error: '', // back from pages/debug: an old 'blocked' error is stale
       t: {
         lead: en ? 'Link this Mini Program to your Central Union Bank account in three steps:'
           : '三步把小程序和你的中联银行账户绑定：',

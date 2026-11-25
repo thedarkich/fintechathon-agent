@@ -1,0 +1,25 @@
+<view class="wrap">
+  <view class="card">
+    <view class="title">{{t.title}}</view>
+    <view class="why">{{t.why}}</view>
+  </view>
+
+  <view class="card">
+    <view class="lead">{{t.quick}}</view>
+    <button class="btn btn-ink" bindtap="onAuto">{{t.auto}}</button>
+    <view class="muted hint">{{t.autoHint}}</view>
+  </view>
+
+  <view class="card">
+    <view class="lead">{{t.byHand}}</view>
+    <view class="step"><text class="num">1</text><text>{{t.s1}}</text></view>
+    <view class="step"><text class="num">2</text><text>{{t.s2}}</text></view>
+    <view class="step"><text class="num">3</text><text>{{t.s3}}</text></view>
+    <view class="step"><text class="num">4</text><text>{{t.s4}}</text></view>
+  </view>
+
+  <view wx:if="{{status}}" class="{{good ? 'good' : 'error'}}">{{status}}</view>
+  <button class="btn btn-line" loading="{{busy}}" disabled="{{busy}}" bindtap="onRetry">{{t.retry}}</button>
+
+  <view class="muted member">{{t.member}}</view>
+</view>
