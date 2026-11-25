@@ -9,6 +9,7 @@ import json
 
 from sqlalchemy.orm.attributes import flag_modified
 
+from app import charts
 from app.agent import compliance, locks, policy
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
@@ -49,6 +50,7 @@ def approval_card(ctx: Ctx, plan: Plan) -> dict:
             "text": with_time(ctx, action.describe(ctx, step["resolved"]), step.get("run_at_resolved")),
             "run_at": step.get("run_at_resolved"),
             "day_total_fen": step.get("day_total_fen"),
+            **({"chart": chart} if (chart := charts.preview(step["action"], step["resolved"], ctx.lang)) else {}),
         })
     return {"type": "approval", "plan_id": plan.id, "approval_hash": plan.approval_hash, "tier": plan.tier,
             "needs": "verify" if plan.tier == "red" else "confirm", "secrets": secrets, "steps": steps}

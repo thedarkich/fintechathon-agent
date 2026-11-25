@@ -65,6 +65,11 @@ NEW_REQUEST = re.compile(r"帮我|帮忙|我想|我打算|我准备|做个|做�
                          re.IGNORECASE)
 RECALL = re.compile(r"(?:刚才|上一笔).{0,6}(多少|给谁|谁|什么)|what did i (just )?(send|say|ask)|how much did i (just )?send|who did i (just )?send", re.I)
 MOST = re.compile(r"最多|最大|最高|花得最多|biggest|largest|most", re.I)
+CHART = re.compile(r"(?:画|做)(?:个|一个|一张|成|出)?图(?:表|形)?|图表|饼图|柱状图|条形图|折线图|曲线图|趋势图|可视化|图形|"
+                   r"\b(?:graphs?|charts?|plot|visuali[sz]e|diagram|visual)\b", re.I)
+CHART_FILLER = (r"用|以|做成|画成|变成|换成|显示|展示|给我|帮我|我|看|能不能|可不可以|可以|能|吗|请|一张|一个|形式|方式|来|成|"
+                r"\b(?:show|me|it|as|in|a|an|this|that|these|make|draw|turn|into|give|can|you|could|display|form|of|"
+                r"instead|with|please|do|put|them|those)\b")
 DETAILS = re.compile(r"明细|列一下|列出|清单|每一笔|details|list (them|it|those)|each payment", re.I)
 TRANSFER_WORDS = ("转", "打", "汇", "send", "transfer", "pay")
 BUY = ("买", "申购", "要", "选", "buy", "go with", "get")
@@ -193,8 +198,10 @@ def follow_on(session: Session, user_id: str, conversation_id: str, prior: Plan,
         if is_open:
             return Followup(stop=prior, note=("好的，这一笔已取消，什么都没有办。", "Done: that's cancelled, and nothing was carried out."))
         return None
-    if RECALL.search(t) and not re.search(r"撤销|撤回|取消|退回|undo|cancel|stop|reverse", t, re.I):
+    if RECALL.search(t) and not re.search(r"撤销|撤回|取消|退回|\bundo\b|\bcancel\b|\bstop\b|\breverse\b", t, re.I):
         return recall(prior, action, args, t)  # '撤销上一笔转账' is a request of its own, never a recap
+    if CHART.search(t) and bare(t, CHART.pattern, CHART_FILLER):
+        return redraw(prior)
     if action in TRANSFER:
         names = tuple(n for p in session.exec(select(Payee).where(Payee.user_id == user_id)) for n in (p.name, p.name_en) if n)
         return transfer(prior, action, args, t, is_open, on_its_own, names)
@@ -211,6 +218,19 @@ def follow_on(session: Session, user_id: str, conversation_id: str, prior: Plan,
     if action in ("month_budget", "savings_goal") and is_open:
         return budget_change(action, args, t, today)
     return None
+
+
+def redraw(prior: Plan) -> Followup:
+    """'用图表显示' / 'show it as a graph' after an answer: the same read again, and its reply comes with its chart. Only
+    reads are run again; a step that needs a yes is never repeated for a picture."""
+    from app import charts
+
+    step = next((s for s in prior.steps if s["action"] in charts.REDRAW), None)
+    if step is None:
+        return Followup(note=("这个回答里没有可以画成图的数字。问我“这个月钱花在哪了”“我还有多少钱”，回答会带图表。",
+                              "That answer has no figures to draw. Ask “where did my money go this month” or “what's my "
+                              "balance”: those answers come with charts."))
+    return Followup(plan=one(step["action"], dict(step.get("args") or {})))
 
 
 def budget_change(action: str, args: dict, t: str, today: date) -> Followup | None:

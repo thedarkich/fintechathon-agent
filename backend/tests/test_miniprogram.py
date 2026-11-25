@@ -45,7 +45,7 @@ def test_a_code_takes_the_pin_and_links_once(bank):
 def test_the_mini_program_asks_and_plans_but_the_yes_is_in_the_app(bank):
     token = linked(bank)
     balance = mini(bank, "/message", {"text": "我还有多少钱"}, token).json()["replies"]
-    assert balance and balance[0]["kind"] == "text"
+    assert balance and balance[0]["kind"] == "chart" and balance[0]["big"]["value"].startswith("¥")  # drawn
     transfer = mini(bank, "/message", {"text": "给妈妈转200"}, token).json()["replies"]
     confirm = next(r for r in transfer if r["kind"] == "confirm")
     assert confirm["url"].startswith("http") and "/#/confirm/" in confirm["url"]  # absolute: the Mini Program opens it

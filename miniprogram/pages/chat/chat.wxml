@@ -82,6 +82,9 @@
             <text wx:else class="tag {{item.tier === 'red' ? 'tag-red' : 'tag-amber'}}">{{item.tier === 'red' ? t.red : t.yellow}}</text>
           </view>
           <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="line"><view class="dot"></view><text>{{line}}</text></view>
+          <view wx:if="{{!item.closed}}" wx:for="{{item.charts}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="confirm-chart">
+            <chart spec="{{c}}" senior="{{senior}}" />
+          </view>
           <block wx:if="{{!item.closed}}">
             <view class="needs">{{item.needs}}</view>
             <button class="btn btn-ink" data-id="{{item.id}}" bindtap="onConfirm">{{t.confirmIn}}</button>
@@ -110,11 +113,18 @@
             <view wx:for="{{r.lines}}" wx:for-item="line" wx:key="*this" class="receipt-row">
               <view class="dot"></view><text user-select>{{line}}</text>
             </view>
+            <view wx:if="{{r.chart}}" class="receipt-chart"><chart spec="{{r.chart}}" senior="{{senior}}" /></view>
             <view wx:if="{{r.say}}" class="receipt-actions">
               <view class="pick ink" data-text="{{r.say}}" bindtap="onChip" aria-role="button">{{t.cancelThese}}</view>
             </view>
           </view>
         </view>
+      </view>
+
+      <!-- an answer's figures as a chart (backend/app/charts.py works out every number) -->
+      <view wx:elif="{{item.kind === 'chart'}}" class="row bot">
+        <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
+        <view class="card chart-card"><chart spec="{{item}}" senior="{{senior}}" /></view>
       </view>
 
       <view wx:elif="{{item.kind === 'link'}}" class="row bot">

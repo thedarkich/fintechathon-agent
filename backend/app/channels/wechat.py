@@ -8,6 +8,7 @@ the chat app's servers, so account and phone numbers are masked and long lists a
 import re
 from urllib.parse import urlencode
 
+from app import charts
 from app.agent.actions.places import bookable
 from app.models import Message
 
@@ -28,6 +29,19 @@ def mask(text: str) -> str:
     """'13971230418' → '139****0418', '6222021203457801' → '****7801'."""
     text = re.sub(r"(?<!\d)(1\d{2})\d{4}(\d{4})(?!\d)", r"\1****\2", text)
     return re.sub(r"(?<!\d)\d{8,19}(?!\d)", lambda m: "****" + m.group(0)[-4:], text)
+
+
+def masked(chart: dict) -> dict:
+    """A chart's words masked like the chat's text (an account number in a label shows its last four digits)."""
+    def walk(value):
+        if isinstance(value, str):
+            return mask(value)
+        if isinstance(value, list):
+            return [walk(v) for v in value]
+        if isinstance(value, dict):
+            return {k: walk(v) for k, v in value.items()}
+        return value
+    return walk(chart)
 
 
 def for_chat(text: str) -> str:
@@ -60,7 +74,11 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
         confirm = None
         places = None
         places_card = None
+        chart = None
+        chart_type = None
         for card in m.cards or []:
+            if mini_program and chart is None and (built := charts.for_card(card, lang)) is not None:
+                chart, chart_type = built, card.get("type")
             if card.get("type") == "approval":
                 confirm = card
             elif card.get("type") == "places":
@@ -83,13 +101,24 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
             # the card's own text ('请核对：') is for the app; the chat says where the yes happens
             out.append({"kind": "confirm", "plan_id": confirm["plan_id"], "tier": confirm["tier"],
                         "lines": [mask(s["text"]) for s in confirm["steps"]],
+                        "charts": [masked(s["chart"]) for s in confirm["steps"] if s.get("chart")] if mini_program else [],
                         "text": t(lang, "需要你在中联银行 App 里确认：", "This needs your OK in the Central Union Bank app:"),
                         "needs": t(lang, "交易密码 + 短信验证码", "your PIN and an SMS code") if confirm["tier"] == "red"
                         else t(lang, "点一下确认", "one tap to confirm"),
                         "url": f"/#/confirm/{confirm['plan_id']}"})
             continue
+        if chart is not None and chart_type in charts.SHORT and text:
+            # the chart says what the text listed, its headline figure first: the chart takes the text's place (an
+            # analysis keeps how it was computed as the chart's note); without a headline figure, the text's first
+            # line stays as one
+            lines = text.splitlines()
+            if chart_type == "analysis" and len(lines) > 1 and lines[-1].startswith(("（", "(")):
+                chart = {**chart, "note": lines[-1].strip("（）()")}
+            text = "" if chart.get("big") else lines[0]
         if text:
             out.append({"kind": "text", "text": text})
+        if chart is not None:
+            out.append({"kind": "chart", **masked(chart)})
         if places and places_card is not None:
             # the Mini Program runs the search itself (its own location, its own token) and shows the places inline
             out.append({"kind": "places", "bookable": bookable(places_card.get("what") or ""),

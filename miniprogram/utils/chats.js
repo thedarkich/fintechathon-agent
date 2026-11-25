@@ -36,6 +36,7 @@ function previewOf(items) {
   const item = items.slice().reverse().find((i) => i.from === 'bot' && i.kind !== 'link') || items[items.length - 1]
   if (!item) return ''
   if (item.kind === 'confirm') return clip((item.lines && item.lines[0]) || item.text, 34)
+  if (item.kind === 'chart') return clip(item.aria || item.title, 34)
   return clip(item.text, 34)
 }
 

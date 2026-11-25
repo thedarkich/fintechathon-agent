@@ -1,0 +1,61 @@
+/* The chart's own palette: the app's ink and green (app.wxss), red for a warning, green for good news. */
+.chart { color: #111827; font-size: 26rpx; line-height: 1.45; }
+.title { font-size: 28rpx; font-weight: 600; margin-bottom: 12rpx; }
+
+.big { margin-bottom: 8rpx; }
+.big-label { color: #5f6672; font-size: 24rpx; }
+.big-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4rpx 16rpx; margin-top: 4rpx; }
+.big-value { font-size: 52rpx; font-weight: 700; letter-spacing: -1rpx; font-variant-numeric: tabular-nums; }
+.change { font-size: 24rpx; font-weight: 600; padding: 2rpx 12rpx; border-radius: 999rpx; background: #f1f2f4; color: #5f6672; }
+.change.bad { background: #fdecec; color: #c62828; }
+.change.good { background: #e8f5ee; color: #1a7f4f; }
+.big-sub { color: #5f6672; font-size: 24rpx; margin-top: 4rpx; }
+
+.part { margin-top: 24rpx; }
+.part-title { color: #5f6672; font-size: 24rpx; font-weight: 600; margin-bottom: 12rpx; }
+
+/* columns */
+.cols { display: flex; align-items: flex-end; height: 200rpx; gap: 4rpx; border-bottom: 2rpx solid #eceef2; }
+.col-slot { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.col { width: 100%; border-radius: 4rpx 4rpx 0 0; background: #9fd3b7; min-height: 2rpx; }
+.col.on { background: #1a7f4f; }
+.col.zero { background: #eceef2; }
+.axis { display: flex; justify-content: space-between; gap: 12rpx; color: #5f6672; font-size: 22rpx; margin-top: 8rpx; }
+.axis .peak { color: #1a7f4f; font-weight: 600; text-align: center; }
+
+/* bars */
+.bar-row { margin-top: 16rpx; }
+.bar-row:first-child { margin-top: 0; }
+.bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16rpx; }
+.bar-label { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; }
+.bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-value { display: flex; align-items: baseline; gap: 10rpx; flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta { font-size: 22rpx; font-weight: 600; color: #5f6672; }
+.delta.bad { color: #c62828; }
+.delta.good { color: #1a7f4f; }
+.hint { color: #5f6672; font-size: 22rpx; flex-shrink: 0; }
+.swatch { width: 16rpx; height: 16rpx; border-radius: 4rpx; flex-shrink: 0; }
+.track { height: 14rpx; border-radius: 999rpx; background: #f1f2f4; margin-top: 8rpx; overflow: hidden; }
+.track.thick { height: 22rpx; }
+.fill { height: 100%; border-radius: 999rpx; background: #1a7f4f; }
+
+/* split */
+.split { display: flex; height: 36rpx; border-radius: 10rpx; overflow: hidden; gap: 3rpx; background: #ffffff; }
+.seg { height: 100%; }
+.legend-row { display: flex; align-items: center; gap: 12rpx; margin-top: 12rpx; }
+.legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend-value { font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+
+/* progress */
+.prog-head { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.prog-right { font-weight: 600; color: #1a7f4f; }
+
+.note { color: #5f6672; font-size: 22rpx; margin-top: 12rpx; }
+
+/* 长辈模式: larger words, taller bars */
+.senior { font-size: 32rpx; }
+.senior .big-label, .senior .big-sub, .senior .part-title { font-size: 30rpx; }
+.senior .big-value { font-size: 64rpx; }
+.senior .change, .senior .hint, .senior .delta, .senior .axis, .senior .note { font-size: 28rpx; }
+.senior .track { height: 22rpx; }
+.senior .cols { height: 260rpx; }

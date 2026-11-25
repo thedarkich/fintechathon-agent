@@ -743,6 +743,28 @@ day was the server overload fixed earlier. A full test run hung once near the en
 timing) while a local AI server was also running; those files pass on their own and in order (47 in 26 s).
 tests/test_smarter.py (4); now 1,048 tests: 1,037 backend, 11 browser. Checked live after the deploy: the model set the right send time (12:36 → run_at 13:06), but the confirm card only showed it after the yes, so the card read like an instant transfer; a step that runs later now says so first (今天 13:06 执行：…) on every card. The prompt says a time to send is never a slower arrival (半小时后 had also picked 2-hour arrival), and a time worked out from now (半小时后, in an hour, tonight) goes to the smart model. 2 more tests: 1,050 (1,039 backend, 11 browser).
 
+### 25 November (evening): answers drawn as charts in the Mini Program, and its demo build locked to the server
+
+The live log showed 「do the analysis of the spendings for this month」 and then 「show as a graph」 answered twice with
+the same paragraph: the bank had the figures (the web app draws them), but the Mini Program's replies kept only the
+text. `backend/app/charts.py` now turns an answer's card into a chart: a headline figure with its change, and up to
+three parts of four shapes (columns over time, bars by category / merchant / product with share and change, a split of
+a whole adding up to 100, progress to a target). Every number and bar length is code's, from the same result as the
+text; the model writes none. It covers the report, spending, sandbox analyses (the sandbox line stays as the chart's
+note), balances, safe to spend, holdings, compare, products, upcoming payments, split bills, transaction lists, and,
+on the result card after the yes, subscriptions, the month plan and savings goals; the month plan and a savings goal
+are also drawn on the confirm card before the yes. Where the chart says all the text said, it takes the text's place.
+「用图表显示」 / 'show it as a graph' after an answer runs that read again (never a step that needs a yes; after a transfer
+it says there is nothing to draw). WeChat and WeCom keep their text. The Mini Program draws with blocks
+(`components/chart`), in 长辈模式 larger, and reads a chart's one-line summary aloud. Checked in DevTools, Chinese and
+English, both modes. Also fixed: a backspace character in followup.py's 'undo / cancel' words (a shell-quoting slip
+from an earlier commit) that kept 'undo the last…' from being told apart from a recap. tests/test_charts.py (18);
+now 1,068 tests: 1,057 backend, 11 browser.
+
+Earlier the same day: the phone build always talks to the demo server (`LOCK_BASE`, no address to change), and when
+WeChat blocks it ("url not in domain list": the console's server-domain list takes ICP-filed domains only), the
+Mini Program opens a page that explains it and turns on debug mode, where WeChat skips that check.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

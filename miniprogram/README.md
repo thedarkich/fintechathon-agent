@@ -25,6 +25,12 @@ The WeChat Mini Program for 中联银行 (Central Union Bank)'s assistant 小狐
 
 ## How it works
 
+**Charts.** An answer with figures comes as a chart, drawn from plain blocks (`components/chart`), no chart library:
+a month's spending by day and by category with what moved, where the money is, what is safe to spend before payday,
+a salary split, the months to a savings goal, investments and their gains, products side by side, subscriptions by
+monthly cost. The bank works out every figure and every bar's length (`backend/app/charts.py`); the Mini Program only
+draws them, in 长辈模式 with larger words. 「用图表显示」 / 'show it as a graph' after an answer draws that answer again.
+
 ```text
 WeChat ─► Mini Program ──(own token)──► bank /api/channels/miniprogram ─► the bank's agent core
                                                                             │  plans, checks rules,
@@ -130,7 +136,7 @@ node scripts/check-skill.js           # WeChat's limits, mcp.json against the co
 node scripts/check-skill.js --write   # after changing mcp.json: regenerate apis/schemas.js
 ```
 
-In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,039 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
+In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,057 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
 
 ## Project structure
 

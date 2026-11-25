@@ -247,7 +247,7 @@ Page({
   say(item) {
     if (!this.data.canRead || !item) return
     const words = item.kind === 'scam' ? `${item.title}。${item.text}` : item.kind === 'result' ? item.title
-      : item.kind === 'family' ? `${item.title}。${item.text}` : item.text
+      : item.kind === 'family' ? `${item.title}。${item.text}` : item.kind === 'chart' ? item.aria : item.text
     speech.speak(words, getApp().globalData.lang)
   },
 

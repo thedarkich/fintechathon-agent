@@ -11,6 +11,7 @@ wx.login and asks WeChat (jscode2session) whose phone it is, so the link is to t
 them, as in WeChat DevTools with a test AppID, the one-time code alone links it.
 """
 
+import logging
 import re
 import secrets
 import time
@@ -21,7 +22,7 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from app import clock
+from app import charts, clock
 from app.agent import audit, locks, service, verify
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
@@ -41,6 +42,8 @@ from app.models import (
     UserAccount,
     now_iso,
 )
+
+logger = logging.getLogger(__name__)
 
 CHANNEL = "miniprogram"
 CODE_SECONDS = 600
@@ -380,8 +383,10 @@ async def plan_status(request: Request, plan_id: str, lang: Literal["zh", "en"] 
         else:
             text = "这项请求还没有准备好。" if zh else "This isn't ready yet."
         ctx = Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang, plan=plan)
+        previews = [charts.preview(s["action"], s.get("resolved"), lang) for s in plan.steps if s.get("status") == "pending"]
         return {"kind": "confirm", "plan_id": plan.id, "status": plan.status, "waiting": waiting, "tier": plan.tier,
                 "outcome": outcome, "results": [] if waiting else step_results(ctx, plan, view),
+                "charts": [wechat.masked(c) for c in previews if c] if waiting else [],
                 "lines": [wechat.mask(s["text"]) for s in view["steps"] if not s["removed"]], "text": text,
                 "needs": (("交易密码 + 短信验证码" if zh else "your PIN and an SMS code") if plan.tier == "red"
                           else ("点一下确认" if zh else "one tap to confirm")) if waiting else None,
@@ -435,10 +440,24 @@ def step_results(ctx: Ctx, plan: Plan, view: dict) -> list[dict]:
         say = next((m.group(1) or m.group(2) for line in lines
                     if (m := re.search(r"“(取消订阅：[^”]+)”|“(cancel these subscriptions: [^”]+)”", line))), None)
         out.append({"action": step["action"], "kind": ctx.t(zh, en) if zh else action.describe(ctx, resolved)[:20],
+                    "chart": step_chart(ctx, action, resolved, result) if status == "done" else None,
                     "glyph": glyph, "status": status, "amount": f"¥{fen / 100:,.2f}" if fen else None,
                     "headline": lines[0] if lines else "", "lines": [ln for ln in lines[1:] if not ln.startswith(("在卡片上勾选", "Tick the"))],
                     "say": say})
     return out
+
+
+def step_chart(ctx: Ctx, action, resolved: dict, result: dict) -> dict | None:
+    """A finished step's figures as a chart on the result card (a salary split, a savings plan, the subscriptions
+    found), from the same card the bank app shows. Only ever a picture: a step it can't draw keeps its text."""
+    if action.card is None:
+        return None
+    try:
+        built = charts.for_card(action.card(ctx, resolved, result), ctx.lang)
+    except (KeyError, TypeError, ValueError):
+        logger.warning("no chart for a finished %s step", action.name, exc_info=True)
+        return None
+    return wechat.masked(built) if built else None
 
 
 def money_outcome(session: Session, plan: Plan, lang: str) -> tuple[str | None, str | None]:

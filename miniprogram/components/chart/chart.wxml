@@ -1,0 +1,68 @@
+<view wx:if="{{spec}}" class="chart {{senior ? 'senior' : ''}}" aria-label="{{spec.aria}}">
+  <view wx:if="{{spec.title}}" class="title">{{spec.title}}</view>
+
+  <view wx:if="{{spec.big}}" class="big">
+    <view class="big-label">{{spec.big.label}}</view>
+    <view class="big-row">
+      <text class="big-value">{{spec.big.value}}</text>
+      <text wx:if="{{spec.big.change}}" class="change {{spec.big.tone}}">{{spec.big.change}}</text>
+    </view>
+    <view wx:if="{{spec.big.sub}}" class="big-sub">{{spec.big.sub}}</view>
+  </view>
+
+  <view wx:for="{{spec.parts}}" wx:for-item="p" wx:for-index="pi" wx:key="pi" class="part">
+    <view wx:if="{{p.title}}" class="part-title">{{p.title}}</view>
+
+    <!-- money over time: a column per day or month, the highest one marked -->
+    <block wx:if="{{p.type === 'columns'}}">
+      <view class="cols" aria-hidden="true">
+        <view wx:for="{{p.points}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="col-slot">
+          <view class="col {{c.on ? 'on' : ''}} {{c.h ? '' : 'zero'}}" style="height: {{c.h || 2}}%"></view>
+        </view>
+      </view>
+      <view class="axis"><text>{{p.from}}</text><text class="peak">{{p.peak}}</text><text>{{p.to}}</text></view>
+    </block>
+
+    <!-- one row each: label, amount, share, change -->
+    <block wx:elif="{{p.type === 'bars'}}">
+      <view wx:for="{{p.rows}}" wx:for-item="r" wx:for-index="ri" wx:key="ri" class="bar-row">
+        <view class="bar-head">
+          <view class="bar-label">
+            <view class="swatch" style="background: {{r.color}}"></view>
+            <text class="bar-name">{{r.label}}</text>
+            <text wx:if="{{r.hint}}" class="hint">{{r.hint}}</text>
+          </view>
+          <view class="bar-value">
+            <text>{{r.show}}</text>
+            <text wx:if="{{r.delta}}" class="delta {{r.tone}}">{{r.delta}}</text>
+          </view>
+        </view>
+        <view class="track"><view class="fill" style="width: {{r.w}}%; background: {{r.color}}"></view></view>
+      </view>
+    </block>
+
+    <!-- the parts of a whole, widths adding up to 100 -->
+    <block wx:elif="{{p.type === 'split'}}">
+      <view class="split" aria-hidden="true">
+        <view wx:for="{{p.parts}}" wx:for-item="s" wx:for-index="si" wx:key="si" class="seg"
+          style="width: {{s.w}}%; background: {{s.color}}"></view>
+      </view>
+      <view wx:for="{{p.parts}}" wx:for-item="s" wx:for-index="si" wx:key="si" class="legend-row">
+        <view class="swatch" style="background: {{s.color}}"></view>
+        <text class="legend-name">{{s.label}}</text>
+        <text class="hint">{{s.hint}}</text>
+        <text class="legend-value">{{s.show}}</text>
+      </view>
+    </block>
+
+    <!-- how far towards a target -->
+    <block wx:elif="{{p.type === 'progress'}}">
+      <view class="prog-head"><text>{{p.left}}</text><text class="prog-right">{{p.right}}</text></view>
+      <view class="track thick"><view class="fill" style="width: {{p.w}}%"></view></view>
+    </block>
+
+    <view wx:if="{{p.note}}" class="note">{{p.note}}</view>
+  </view>
+
+  <view wx:if="{{spec.note}}" class="note">{{spec.note}}</view>
+</view>
