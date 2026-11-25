@@ -1,5 +1,7 @@
 // Calls to the bank's Mini Program channel (backend/app/api/miniprogram.py). Every call carries only this Mini
 // Program's own token; none can approve, verify or reach any other part of the bank.
+const net = require('./net')
+
 const PREFIX = '/api/channels/miniprogram'
 
 function app() {
@@ -36,12 +38,8 @@ function call(method, path, data) {
         else reject(errorOf(res))
       },
       fail(res) {
-        // WeChat's own reason, e.g. "url not in domain list" in a preview without 开发调试, helps tell the cases apart
-        const why = res && res.errMsg ? ` [${String(res.errMsg).replace(/^request:fail ?/, '') || 'fail'}]` : ''
-        const error = new Error(t(`连不上银行服务器（${base}）。请确认银行已启动，或在“设置”里改地址。${why}`,
-          `Can't reach the bank at ${base}. Check it's running, or change the address in Settings.${why}`))
-        error.code = 'NETWORK'
-        reject(error)
+        // WeChat's own reason tells the cases apart: "url not in domain list" is WeChat, not the network
+        reject(net.failure(res, base, 'request'))
       }
     })
   })
@@ -104,10 +102,7 @@ function guardianCall(token, method, path, data) {
         else reject(errorOf(res))
       },
       fail(res) {
-        const why = res && res.errMsg ? ` [${String(res.errMsg).replace(/^request:fail ?/, '') || 'fail'}]` : ''
-        const error = new Error(t(`连不上银行服务器（${base}）。${why}`, `Can't reach the bank at ${base}.${why}`))
-        error.code = 'NETWORK'
-        reject(error)
+        reject(net.failure(res, base, 'request'))
       }
     })
   })
@@ -130,9 +125,8 @@ function upload(path, filePath) {
         else reject(errorOf({ statusCode: res.statusCode, data }))
       },
       fail(res) {
-        const why = res && res.errMsg ? ` [${String(res.errMsg).replace(/^uploadFile:fail ?/, '') || 'fail'}]` : ''
-        const error = new Error(t(`照片没能发到银行。${why}`, `The photo didn't reach the bank.${why}`))
-        error.code = 'NETWORK'
+        const error = net.failure(res, base, 'uploadFile')
+        if (error.code === 'NETWORK') error.message = t('照片没能发到银行。', "The photo didn't reach the bank.") + error.message
         reject(error)
       }
     })

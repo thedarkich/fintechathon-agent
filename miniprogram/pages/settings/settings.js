@@ -3,13 +3,14 @@
 const api = require('../../utils/api')
 const chats = require('../../utils/chats')
 const speech = require('../../utils/speech')
+const { LOCK_BASE } = require('../../config')
 
 Page({
   data: { base: '', lang: 'zh', senior: false, canSpeak: false, linked: false, name: '', error: '', aiLog: [], t: {} },
 
   onShow() {
     const app = getApp()
-    this.setData({ base: app.globalData.base, lang: app.globalData.lang, senior: !!app.globalData.senior,
+    this.setData({ base: app.globalData.base, locked: !!LOCK_BASE, lang: app.globalData.lang, senior: !!app.globalData.senior,
       canSpeak: speech.enabled(), error: '' })
     this.words() // also reads the AI call log, in the language just set
     if (app.globalData.token) {
@@ -94,6 +95,7 @@ Page({
   },
 
   onSave() {
+    if (LOCK_BASE) return
     const base = this.data.base.replace(/\/+$/, '')
     if (!/^https?:\/\/[^\s/]+/.test(base)) {
       this.setData({ error: this.data.t.badAddress })

@@ -1,5 +1,5 @@
 <view class="wrap {{senior ? 'senior' : ''}}">
-  <view class="card group">
+  <view wx:if="{{!locked}}" class="card group">
     <view class="label">{{t.server}}</view>
     <input class="field" value="{{base}}" placeholder="http://127.0.0.1:8000" bindinput="onBase" bindconfirm="onSave" />
     <view wx:if="{{error}}" class="error">{{error}}</view>

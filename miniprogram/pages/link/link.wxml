@@ -13,7 +13,7 @@
 
   <view class="muted safe">{{t.safe}}</view>
 
-  <view class="server muted">
+  <view wx:if="{{!locked}}" class="server muted">
     <text>{{t.server}}：{{base}}</text>
     <text class="change" bindtap="goSettings">{{t.change}}</text>
   </view>

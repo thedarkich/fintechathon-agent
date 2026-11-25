@@ -2,6 +2,7 @@
 // works once, for 10 minutes; what comes back is a token that can only send messages.
 const api = require('../../utils/api')
 const chats = require('../../utils/chats')
+const { LOCK_BASE } = require('../../config')
 
 Page({
   data: { code: '', busy: false, error: '', base: '', t: {} },
@@ -19,6 +20,7 @@ Page({
     wx.setNavigationBarTitle({ title: en ? 'Link your account' : '绑定银行账户' })
     this.setData({
       base: app.globalData.base,
+      locked: !!LOCK_BASE,
       t: {
         lead: en ? 'Link this Mini Program to your Central Union Bank account in three steps:'
           : '三步把小程序和你的中联银行账户绑定：',

@@ -3,6 +3,9 @@
 // set on the Settings page. A published Mini Program needs an HTTPS address registered in the WeChat admin console.
 module.exports = {
   DEFAULT_BASE: 'http://127.0.0.1:8000',
+  // true in a build made for one server (the demo): it always talks to DEFAULT_BASE, an address saved earlier is
+  // ignored, and the address can't be changed in the Mini Program
+  LOCK_BASE: false,
   // Press and hold to speak, with WeChat's speech plugin 微信同声传译 (WechatSI). To switch it on: add the plugin to the
   // AppID (Mini Program console → 设置 → 第三方设置 → 插件管理), declare it in app.json
   //   "plugins": { "WechatSI": { "version": "<the version the console shows>", "provider": "wx069ba97219f66d99" } }

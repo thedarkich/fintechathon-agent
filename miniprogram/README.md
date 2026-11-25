@@ -51,7 +51,7 @@ The bank's address defaults to `http://127.0.0.1:8000` (`config.js`); change it 
 
 1. Put the phone and the computer on the same Wi-Fi, and set the server address in 设置 to the phone address the start script printed (for example `http://192.168.1.5:8000`).
 2. Press 预览 in DevTools and scan the code with WeChat.
-3. An unreleased Mini Program may need 开发调试 turned on (capsule menu ···) before it can reach an http address.
+3. WeChat lets a Mini Program call only the domains in its console list (request 合法域名), which must be ICP-filed. With a server that has none, a phone stops every call with "url not in domain list" unless 开发调试 is on (capsule menu ···). The Mini Program catches that error, at launch and on any call, and offers to turn debug mode on (). A build for one server sets  in : it always uses  and hides the address field.
 4. The confirm link also points at the phone address, so it opens in the phone's browser.
 
 </details>
