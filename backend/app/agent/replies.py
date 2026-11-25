@@ -17,6 +17,22 @@ from app.models import Plan
 NEEDS = {"password_change": "new_password", "pin_change": "new_pin"}
 
 
+def with_time(ctx: Ctx, text: str, run_at: str | None) -> str:
+    """A step that will run later says so first ('今天 13:06 执行：…'), so a card for 'send mom 200 in 30 minutes' never
+    reads like an instant transfer before the yes."""
+    if not run_at:
+        return text
+    from app import clock
+
+    at = clock.parse(run_at).astimezone(clock.CST)
+    day = at.date()
+    if day == ctx.today:
+        return ctx.t(f"今天 {at:%H:%M} 执行：{text}", f"At {at:%H:%M} today: {text}")
+    if (day - ctx.today).days == 1:
+        return ctx.t(f"明天 {at:%H:%M} 执行：{text}", f"Tomorrow at {at:%H:%M}: {text}")
+    return ctx.t(f"{day.month}月{day.day}日 {at:%H:%M} 执行：{text}", f"On {at:%d %b} at {at:%H:%M}: {text}")
+
+
 def approval_card(ctx: Ctx, plan: Plan) -> dict:
     steps = []
     secrets = []
@@ -30,7 +46,7 @@ def approval_card(ctx: Ctx, plan: Plan) -> dict:
             "id": step["id"], "action": step["action"], "tier": step["tier"], "rule": step["rule"],
             "rule_text": policy.explain(step["rule"], ctx.lang),
             "signals": [policy.explain_signal(s, ctx.lang) for s in step.get("signals", [])],
-            "text": action.describe(ctx, step["resolved"]),
+            "text": with_time(ctx, action.describe(ctx, step["resolved"]), step.get("run_at_resolved")),
             "run_at": step.get("run_at_resolved"),
             "day_total_fen": step.get("day_total_fen"),
         })

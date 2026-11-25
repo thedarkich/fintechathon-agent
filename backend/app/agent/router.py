@@ -41,6 +41,11 @@ SEVERAL = re.compile(r"然后|再帮我|并且|而且|同时|还要|另外|顺�
                      r"as well", re.I)
 REFERS_BACK = re.compile(r"那个|这个|它|刚才|上一个|上次|改成|换成|还是|同样|一样|也给|that one|\bit\b|\bsame\b|instead|"
                          r"the last one", re.I)
+# a time worked out from now ('半小时后', 'after 30 minutes'): the rules can't read it, and the quick model dropped it
+# (a 'send in 30 minutes' became an instant transfer), so the smart model plans it
+RELATIVE_TIME = re.compile(r"[\d一二两三四五六七八九十半]+\s*(?:个)?(?:分钟|小时|钟头)(?:以?后|之后|以内)|半(?:个)?小时|一会儿?|过会儿?|待会儿?|等会儿?"
+                           r"|\b(?:in|after) (?:\d+|an?|half an|a few|one|two|three) (?:minutes?|mins?|hours?|hrs?)\b|\bin half an hour\b"
+                           r"|\blater (?:today|tonight)\b|\btonight\b", re.I)
 CJK = re.compile(r"[一-鿿]")
 LONG_CJK, LONG_LATIN = 32, 100  # characters: past this, a message usually asks for more than one plain thing
 
@@ -78,6 +83,8 @@ def choose(text: str, *, flags: list[str], has_history: bool, rules_plan: PlanOu
         why.append("refers_back")
     if too_long(text):
         why.append("long")
+    if RELATIVE_TIME.search(text):
+        why.append("relative_time")
     steps = rules_plan.steps if rules_plan else []
     if len(steps) >= 2:
         why.append("rules_several_steps")

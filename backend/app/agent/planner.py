@@ -122,6 +122,8 @@ Rules:
   shown; the bank puts the full number back.
 - amount_yuan is a number. Dates are YYYY-MM-DD, times YYYY-MM-DDTHH:MM in China time. Today is {today} ({weekday});
   the customer's message comes with the time now. "半小时后" / "in 30 minutes" / "2小时后": add it to that time.
+  That is when to send (run_at or schedule_transfer.when), never "arrival": arrival only when they ask how fast it
+  should arrive ("普通到账", "次日到账", "standard arrival").
   "下周三" / "next Wednesday" is the Wednesday of next week; "周三" / "this Wednesday" is the coming one.
 - A step that uses another step's result lists that step in "after" and writes the field as the string "$s1.field".
   Result fields: contact_lookup → payee_id, name, birthday. reserve_create → reserve_id.

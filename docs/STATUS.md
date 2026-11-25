@@ -741,7 +741,7 @@ change to it): a message that turns into a question is never a change to the car
 request taken back in the same message; checked: the model now says it can't advise on phone prices. The 15 s reply that
 day was the server overload fixed earlier. A full test run hung once near the end (the WeCom tests, which depend on
 timing) while a local AI server was also running; those files pass on their own and in order (47 in 26 s).
-tests/test_smarter.py (4); now 1,048 tests: 1,037 backend, 11 browser.
+tests/test_smarter.py (4); now 1,048 tests: 1,037 backend, 11 browser. Checked live after the deploy: the model set the right send time (12:36 → run_at 13:06), but the confirm card only showed it after the yes, so the card read like an instant transfer; a step that runs later now says so first (今天 13:06 执行：…) on every card. The prompt says a time to send is never a slower arrival (半小时后 had also picked 2-hour arrival), and a time worked out from now (半小时后, in an hour, tonight) goes to the smart model. 2 more tests: 1,050 (1,039 backend, 11 browser).
 
 ## Still to do
 

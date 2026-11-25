@@ -188,6 +188,10 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
         action = REGISTRY.get(s["action"])
         resolved = s.get("resolved")
         text = action.describe(ctx, resolved) if action and resolved is not None else s["action"]
+        if s.get("status") == "pending":  # before the yes, a later step says when it runs (after it, the card shows it)
+            from app.agent.replies import with_time
+
+            text = with_time(ctx, text, s.get("run_at_resolved"))
         error = s.get("error")
         steps.append({
             "id": s["id"], "action": s["action"], "status": s.get("status") or "new", "removed": bool(s.get("removed")), "tier": s.get("tier"),

@@ -42,3 +42,29 @@ def test_a_message_that_turns_into_a_question_does_not_change_the_card(bank):
     body = bank.chat("给妈妈转500，算了，先问你个事，现在买什么手机好")
     assert body["plan"] is None or body["plan"]["id"] == first["id"] or body["plan"]["steps"][0]["action"] != "transfer"
     assert bank.get(f"/api/plans/{first['id']}").json()["status"] == "awaiting_approval"  # the first card is untouched
+
+
+def test_a_step_that_runs_later_says_when_on_the_card_before_the_yes(tmp_path):
+    from datetime import datetime, timedelta
+
+    from test_model_planner import bank_with
+
+    from app.clock import CST
+
+    tomorrow = (datetime.now(CST) + timedelta(days=1)).strftime("%Y-%m-%d")
+    bank, _ = bank_with(tmp_path, {"steps": [{"id": "s1", "action": "transfer", "args": {"payee": "妈妈", "amount_yuan": 200},
+                                              "run_at": f"{tomorrow}T09:00"}]})
+    body = bank.chat("明天早上9点给妈妈转200")
+    card = next(c for m in body["messages"] for c in (m.get("cards") or []) if c.get("type") == "approval")
+    assert card["steps"][0]["text"].startswith("明天 09:00 执行：")
+    view = bank.get(f"/api/plans/{body['plan']['id']}").json()
+    view = view.get("plan", view)
+    assert view["steps"][0]["text"].startswith("明天 09:00 执行：")
+
+
+def test_a_time_worked_out_from_now_goes_to_the_smart_model():
+    from app.agent import router
+
+    for text in ("半小时后给妈妈转200", "2小时后给爸爸转300", "in an hour send dad 100", "send 200 to mom tonight"):
+        assert router.choose(text, flags=[], has_history=False, rules_plan=None).tier == router.SMART, text
+    assert router.choose("给妈妈转200", flags=[], has_history=False, rules_plan=None).tier == router.QUICK
