@@ -820,6 +820,15 @@ reachable, never the app's button requests or another customer's. A plan now rec
 since a chat no longer says. Checked end to end on a local bank with DevTools and the website, both directions.
 tests/test_chat_sync.py (5); now 1,102 tests: 1,091 backend, 11 browser.
 
+### 26 November: the signed-in pages in the team's design D
+
+The nine signed-in pages take the look the team chose (design D): a deep forest-green header (#104736 → #286853) with
+a light-green underline on the current page, the home greeting over a bundled photograph of glass architecture (by Sean
+Pollock, Unsplash) with the white account card across its edge, mist-green pages (#F2F6F3), page titles on a raised
+band, card faces in emerald and slate. Styling only (`frontend/src/workspace.css` and class names): data, amounts,
+plans, verification and every flow are as they were; the public pages keep their own look. Checked at 1440 px and
+390 px, light and dark: no page scrolls sideways; the 11 browser tests pass.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

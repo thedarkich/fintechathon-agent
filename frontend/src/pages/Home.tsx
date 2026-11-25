@@ -66,7 +66,7 @@ export default function Home() {
   }
 
   return (
-    <main tabIndex={-1} className="page-content">
+    <main tabIndex={-1} className="page-content home-page">
       <h1 className="mb-5">{user?.name ? tr(`${hello}, ${user.name}`, `${hello}，${user.name}`) : hello}</h1>
 
       <section aria-label={tr('Current account', '活期账户')} className="card home-card">

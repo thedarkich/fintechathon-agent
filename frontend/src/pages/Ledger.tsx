@@ -44,7 +44,7 @@ export default function Ledger() {
   const fresh = useArrivals(entries.data?.items)
 
   return (
-    <main tabIndex={-1} className="page-content ">
+    <main tabIndex={-1} className="page-content ledger-page">
       <PageHead title={t.ledger_title} right={chain.data && (
         <Badge tone={chain.data.ok ? 'green' : 'red'} className="px-3 py-1.5 text-sm">
           <SealMark kind={chain.data.ok ? 'done' : 'blocked'} size={18} />

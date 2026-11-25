@@ -70,9 +70,9 @@ function CardsPage() {
 function CardFace({ card: c }: { card: BankCard }) {
   const { tr } = useLang()
   const off = c.status === 'frozen' || c.status === 'lost'
-  const face = off ? 'linear-gradient(135deg, #8a929c, #6b737d)' : c.kind === 'virtual' ? 'linear-gradient(135deg, #2b2357, #5b3fb8)' : 'var(--hero)'
+  const face = off ? 'linear-gradient(135deg, #8a929c, #6b737d)' : c.kind === 'virtual' ? 'linear-gradient(125deg, #292b49, #435161 72%, #476d67)' : 'var(--hero)'
   return (
-    <div className="relative flex h-[76px] w-[120px] shrink-0 flex-col justify-between overflow-hidden rounded-box p-2.5 text-white shadow-[0_6px_16px_var(--shadow)]" style={{ background: face }} aria-hidden>
+    <div className="payment-card-face relative flex h-[76px] w-[120px] shrink-0 flex-col justify-between overflow-hidden rounded-box p-2.5 text-white shadow-[0_6px_16px_var(--shadow)]" style={{ background: face }} aria-hidden>
       <span className="flex items-center justify-between text-[0.62rem] font-semibold opacity-90">{tr('Central Union', '中联银行')}<span>{c.kind === 'virtual' ? tr('Virtual', '虚拟') : tr('Debit', '借记')}</span></span>
       {c.kind === 'debit' && <span className="h-3.5 w-5 rounded-[3px] bg-[#e9d18c]" />}
       <span className="font-mono text-xs tracking-wider">•••• {c.last4}</span>

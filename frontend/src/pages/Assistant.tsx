@@ -268,7 +268,7 @@ export default function Assistant() {
         <div ref={log} className="flex-1 space-y-5 py-5" aria-live="polite">
           {messages.length === 0 && !pending && (
             <div className="pt-6">
-              <div className="flex items-center gap-4">
+              <div className="foxy-greeting flex items-center gap-4">
                 <Foxy size={56} />
                 <h1 className="cond keep text-[2rem] font-semibold leading-tight">{name ? tr(`Hi ${name}, I'm ${FOXY.en}. What can I do for you?`, `${name}，你好，我是${FOXY.zh}。今天想办点什么？`) : tr(`I'm ${FOXY.en}. What can I do for you?`, `我是${FOXY.zh}，今天想办点什么？`)}</h1>
               </div>

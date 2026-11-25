@@ -399,7 +399,7 @@ export default function Wechat() {
   }
 
   return (
-    <main tabIndex={-1} className="page-content">
+    <main tabIndex={-1} className="page-content wechat-page">
       <PageHead title={tr('WeChat assistant (simulated)', '微信助手（模拟）')} />
       <Notice icon="chat" title={tr('The chat here simulates the WeChat Mini Program; the real one links under “WeChat Mini Program (real)”', '这里的聊天是模拟演示；真实的微信小程序在“微信小程序（真实）”一栏绑定')}>
         {tr('Ask in WeChat, confirm in the app. In the chat you can ask and start requests; anything that moves money or changes a setting is confirmed only in the bank app.',
@@ -408,7 +408,7 @@ export default function Wechat() {
 
       <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
         <div className="mx-auto w-full max-w-[400px] space-y-6">
-        <section aria-label={tr('Simulated WeChat chat', '模拟的微信聊天')} className="overflow-hidden rounded-[28px] border border-[var(--rule)] bg-[var(--card)] shadow-[0_12px_40px_var(--shadow)]">
+        <section aria-label={tr('Simulated WeChat chat', '模拟的微信聊天')} className="wechat-preview overflow-hidden rounded-[28px] border border-[var(--rule)] bg-[var(--card)] shadow-[0_12px_40px_var(--shadow)]">
           <header className="flex items-center gap-2 border-b border-[var(--rule)] px-4 py-3">
             <Foxy size={24} />
             <p className="flex-1 font-semibold">{tr(`${FOXY.en}, Central Union Bank`, `${FOXY.zh}（中联银行）`)}</p>

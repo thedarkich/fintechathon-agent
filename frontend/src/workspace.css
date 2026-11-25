@@ -1,0 +1,101 @@
+/* Logged-in workspace. The public site and the approval palette use their own tokens. */
+.workspace {
+  --forest: #104736;
+  --forest-light: #286853;
+  --canvas: #f2f6f3;
+  --mist: #e0eee5;
+  --bg: var(--canvas);
+  --hero: linear-gradient(125deg, #0a382d, #286e55 74%, #407e67);
+  --card-shadow: 0 0 0 1px rgb(20 69 49 / 8%), 0 6px 22px -10px rgb(19 63 43 / 20%);
+  background: linear-gradient(155deg, var(--mist), transparent 35rem), var(--canvas);
+}
+:root[data-theme="dark"] .workspace {
+  --canvas: #101c19;
+  --mist: #19352c;
+  --card: #192824;
+  --field: #22352e;
+  --card-shadow: 0 0 0 1px rgb(179 220 198 / 14%), 0 8px 22px rgb(0 0 0 / 16%);
+}
+.site-header.is-workspace {
+  background: linear-gradient(100deg, #103e32, var(--forest-light));
+  border-color: rgb(255 255 255 / 14%);
+}
+.is-workspace .site-brand { --action: white; color: white; }
+.is-workspace .site-mainnav a { color: #e6f2ea; }
+.is-workspace .site-mainnav a:is(:hover, .is-active) { color: white; }
+.is-workspace .site-mainnav a.is-active::after { background: #cbe6ac; }
+.is-workspace .site-actions > button,
+.is-workspace .demo-dock-button,
+.is-workspace .account-menu > summary { color: #f0f7f3; background-color: rgb(255 255 255 / 7%); }
+.is-workspace .demo-dock-button { border-color: #8bb29e; }
+.is-workspace .site-actions > button:hover,
+.is-workspace .account-menu > summary:hover { background-color: rgb(255 255 255 / 18%); }
+.is-workspace :is(button, a, summary):focus-visible { outline-color: #d6e8a8; }
+.is-workspace .site-error { color: #ffe1dc; }
+
+/* Architectural photograph by Sean Pollock, Unsplash (PhYq704ffdA), bundled locally. */
+.home-page {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  padding-inline: max(24px, calc((100% - 1200px) / 2));
+}
+.home-page::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 14rem;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #104736 10%, #1b5646 44%, rgb(20 78 60 / 48%) 78%, rgb(20 78 60 / 24%)),
+    url('./assets/building.jpg') right 43% / max(60%, 32rem) auto no-repeat, #18513e;
+}
+.home-page > h1 { color: white; margin-block: .4rem 1.6rem; max-width: 75%; overflow-wrap: anywhere; }
+.home-card { border-top: 1px solid rgb(255 255 255 / 30%); }
+.workspace .home-balance { font-size: clamp(2rem, 4vw, 3rem); }
+.home-figures > div { border-inline-start: 1px solid var(--rule-strong); padding-inline-start: 1rem; }
+.service-icon { box-shadow: inset 0 1px 1px rgb(255 255 255 / 25%), 0 3px 9px var(--shadow); }
+.home-ask { border-inline-start: 4px solid var(--action); }
+
+/* The page head keeps filters, status badges and other controls on their native surfaces. */
+.workspace .page-heading {
+  padding: clamp(1rem, 2.4vw, 1.8rem);
+  border-radius: var(--radius);
+  background: linear-gradient(105deg, var(--card) 20%, var(--mist));
+  box-shadow: var(--card-shadow);
+  border-inline-start: 5px solid var(--action);
+}
+.workspace .section-title { letter-spacing: .01em; }
+.scope-send form.card { border-block-start: 3px solid var(--action); }
+.workspace :is(.stat-grid, .metric-grid) > .card,
+.workspace .metric-card { background-image: linear-gradient(145deg, transparent 65%, var(--mist)); }
+.scope-wealth { --scope: var(--jade); --scope-wash: var(--accent-wash); }
+.foxy-greeting {
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: var(--radius);
+  background: var(--hero);
+  color: white;
+}
+.wechat-preview > header { background: var(--mist); }
+.wechat-preview [aria-live="polite"] { background: var(--field); }
+.ledger-page thead tr { background: var(--mist); }
+
+@media (max-width: 767px) {
+  .home-page { padding-inline: 16px; }
+  .home-page::before { height: 11rem; background-size: auto, 78% auto; }
+  .home-page > h1 { max-width: 90%; margin-block: 0 1rem; }
+  .home-figures { flex-wrap: wrap; gap: 1rem; }
+  .home-figures > div:first-child { padding: 0; border: 0; }
+}
+
+.payment-card-face {
+  isolation: isolate;
+}
+.payment-card-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(112deg, transparent 0 7px, rgb(255 255 255 / 10%) 7px 8px);
+  mask-image: linear-gradient(90deg, transparent, black);
+}
