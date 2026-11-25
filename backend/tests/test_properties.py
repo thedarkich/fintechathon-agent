@@ -141,9 +141,9 @@ def test_changing_any_audit_entry_is_found(client, data):
     bank = customer(client)
     plan = bank.chat("给妈妈转200")["plan"]
     bank.approve(plan)
+    me = bank.get("/api/me").json()["user"]["id"]  # the customer signed in, never 'the newest' (two can share a timestamp)
     with Session(bank.runtime.engine) as session:
-        user = session.exec(select(UserAccount).order_by(UserAccount.created_at.desc())).first()
-        entries = session.exec(select(AuditEntry).where(AuditEntry.user_id == user.id).order_by(AuditEntry.seq)).all()
+        entries = session.exec(select(AuditEntry).where(AuditEntry.user_id == me).order_by(AuditEntry.seq)).all()
         entry = entries[data.draw(st.integers(0, len(entries) - 1))]
         entry.data = {**entry.data, "edited": True}
         session.add(entry)

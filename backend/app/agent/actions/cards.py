@@ -46,6 +46,21 @@ class CardArgs(Args):
 class ApplyArgs(Args):
     kind: Literal["virtual", "debit"] = "virtual"
     purpose: str | None = Field(default=None, max_length=30)
+    daily_limit_yuan: float | None = Field(default=None, gt=0)  # a lower limit than the card's default, from the start
+
+
+APPLY_LIMIT_FEN = {"virtual": 200_000, "debit": 2_000_000}
+
+
+def apply_resolve(ctx: Ctx, a: ApplyArgs) -> dict:
+    limit = APPLY_LIMIT_FEN[a.kind]
+    if a.daily_limit_yuan is not None:
+        asked = to_fen(a.daily_limit_yuan)
+        if asked > limit:
+            raise Refuse("OVER_CARD_LIMIT", f"新卡的日限额最高 {yuan(limit)}，开通后可以再申请调高。",
+                         f"A new card's daily limit is at most {yuan(limit)}; you can ask to raise it later.")
+        limit = asked
+    return {"kind": a.kind, "purpose": a.purpose, "daily_limit_fen": limit}
 
 
 def apply_run(ctx: Ctx, r: dict) -> dict:
@@ -57,7 +72,7 @@ def apply_run(ctx: Ctx, r: dict) -> dict:
                 name="虚拟卡" + (f"·{r['purpose']}" if r["purpose"] else "") if r["kind"] == "virtual" else "借记卡",
                 name_en="Virtual card" + (f" ({r['purpose']})" if r["purpose"] else "") if r["kind"] == "virtual" else "Debit card",
                 status="active" if r["kind"] == "virtual" else "pending",
-                daily_limit_fen=200_000 if r["kind"] == "virtual" else 2_000_000,
+                daily_limit_fen=r.get("daily_limit_fen") or APPLY_LIMIT_FEN[r["kind"]],
                 atm_enabled=r["kind"] != "virtual", contactless_enabled=r["kind"] != "virtual",
                 expires=f"{ctx.today.month:02d}/{year:02d}", created_at=clock.iso(ctx.now))
     ctx.session.add(card)
@@ -74,10 +89,12 @@ def apply_compensate(ctx: Ctx, r: dict, res: dict) -> dict:
 
 
 register(Action(
-    name="card_apply", args=ApplyArgs, help="Apply for a card. kind virtual (instant, online only) | debit (physical, mailed); purpose.",
-    resolve=lambda ctx, a: {"kind": a.kind, "purpose": a.purpose}, run=apply_run,
-    describe=lambda ctx, r: ctx.t("申请一张虚拟卡（立即可用，仅限网上支付，日限额 ¥2,000.00）" if r["kind"] == "virtual" else "申请一张实体借记卡（约 5 个工作日寄到）",
-                                  "Apply for a virtual card (ready now, online only, ¥2,000.00 daily limit)" if r["kind"] == "virtual" else "Apply for a physical debit card (mailed in about 5 working days)"),
+    name="card_apply", args=ApplyArgs,
+    help="Apply for a new card. kind virtual (instant, online only) | debit (physical, mailed); purpose; daily_limit_yuan "
+         "if the customer names a limit for the new card ('申请一张虚拟卡，额度500'). Not card_limit: that changes a card they have.",
+    resolve=apply_resolve, run=apply_run,
+    describe=lambda ctx, r: ctx.t(f"申请一张虚拟卡（立即可用，仅限网上支付，日限额 {yuan(r.get('daily_limit_fen') or 200_000)}）" if r["kind"] == "virtual" else "申请一张实体借记卡（约 5 个工作日寄到）",
+                                  f"Apply for a virtual card (ready now, online only, {yuan(r.get('daily_limit_fen') or 200_000)} daily limit)" if r["kind"] == "virtual" else "Apply for a physical debit card (mailed in about 5 working days)"),
     reply=lambda ctx, r, res: ctx.t(f"新虚拟卡 ****{res['last4']} 已开通，日限额 {yuan(res['daily_limit_fen'])}。" if r["kind"] == "virtual" else f"实体卡申请已提交，卡号尾号 {res['last4']}，寄到后需激活。",
                                     f"Your new virtual card ****{res['last4']} is ready, daily limit {yuan(res['daily_limit_fen'])}." if r["kind"] == "virtual" else f"Debit card ****{res['last4']} has been requested; activate it when it arrives."),
     rule="Y_CARD_APPLY", compensate=apply_compensate,

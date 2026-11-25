@@ -55,7 +55,7 @@ PIPL = Source("《中华人民共和国个人信息保护法》第六条（2021�
               "Personal Information Protection Law of the PRC, Article 6 (in force since 1 November 2021)",
               "https://paper.people.com.cn/rmrbwap/html/2021-08/23/nw.D110000renmrb_20210823_1-14.htm")
 
-SCAM_LINES = [WARNINGS[k] for k in ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION")]
+SCAM_LINES = [WARNINGS[k] for k in ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION", "SCAM_HEALTH", "SCAM_INVEST")]
 
 ENTRIES: tuple[Entry, ...] = (
     Entry(

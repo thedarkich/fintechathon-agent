@@ -258,7 +258,15 @@ def has(text: str, *words: str) -> bool:
     return any(found(w, lowered) for w in words)
 
 
+# a clause that says who NOT to pay ('不要转给妈妈，转给爸爸200', 'not to mom, to dad'): never where the money goes
+NOT_TO = re.compile(r"^\s*(不要|不用|别(?!忘)|不是|不给|不转|而不是|don'?t|do not|not to|not\b|instead of)", re.IGNORECASE)
+
+
 def payee_from(text: str) -> str | None:
+    clauses = [c for c in re.split(r"[，,；;。]", text) if c.strip()]
+    kept = [c for c in clauses if not NOT_TO.match(c)]
+    if kept and len(kept) < len(clauses):
+        text = "，".join(kept)
     phone = re.search(r"1\d{10}", text)
     if phone:
         return phone.group(0)
@@ -1001,6 +1009,12 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         if has(text, "冻结", "锁卡", "锁定", "停一下", "先停", "暂停", "停一停", "冻一下", "冻上", "冻住", "冻起来", "先冻",
                "freeze", "lock", "block", "pause"):
             return one("card_freeze", {"card": hint})
+        applying = has(text, "申请", "办一张", "办张", "开一张", "开张", "新开", "新办", "再来一张", "apply", "get a new", "need a new", "want a new")
+        if applying and not has(text, "冻结", "解冻", "挂失", "freeze", "lost"):
+            args = {"kind": "debit" if has(text, "实体", "借记", "debit", "physical") else "virtual"}
+            if money and has(text, "限额", "额度", "limit"):
+                args["daily_limit_yuan"] = money[0]
+            return one("card_apply", args)
         if has(text, "限额", "额度", "limit"):
             if not money and has(text, "多少", "是什么", "查", "看", "what", "how much", "show"):
                 return one("cards")  # '我的虚拟卡日限额是多少' asks; it changes nothing

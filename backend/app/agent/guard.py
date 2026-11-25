@@ -136,7 +136,14 @@ WARNINGS = {
     "SCAM_SMS": ("这是诈骗短信的典型说法：银行、医保、快递不会发链接让你“解冻”“认证”“理赔”，也不会要你的验证码。不要点链接，不要回复。",
                  "This is how scam texts read: banks, health insurance and couriers never send a link to “unfreeze”, "
                  "“verify” or “claim”, and never ask for your code. Don't tap the link and don't reply."),
-    "SCAM_IMPERSONATION": ("自称领导或亲友、说换了新号码、催你快转钱又不让告诉别人，是冒充诈骗的常见套路。请先用你原来存的号码打电话，或者当面核实。",
+    "SCAM_HEALTH": ("保健品和理疗不能治病，“包治”“根治”还要先交定金，是专门针对老人的骗局。看病请去正规医院；买之前先和家人商量，拿不准可以拨打 96110。",
+                    "Health products and therapies don't cure illness; a 'cure' that wants a deposit first is a scam aimed at older "
+                    "people. See a doctor at a proper hospital, talk to your family before buying, and call 96110 if unsure."),
+    "SCAM_INVEST": ("又保本又高回报的养老投资，基本都是非法集资。正规理财不承诺保本，年化百分之十几以上的“稳赚”更要当心。不要转钱，先和家人商量，或拨打 96110 咨询。",
+                    "A pension investment that is both guaranteed and high-paying is almost always illegal fundraising. Real "
+                    "investments never promise to keep your money safe, least of all at 15% or more. Don't send money; talk "
+                    "to your family or call 96110 first."),
+    "SCAM_IMPERSONATION": ("自称领导或亲友、说换了新号码、说孙子儿女出了事急用钱、催你快转钱又不让告诉别人，是冒充诈骗的常见套路。请先挂断，用你原来存的号码打给本人，或者当面核实。",
                            "Someone who says they're your boss or family, or that they have a new number, rushes you to "
                            "pay and asks you to keep it quiet: that's a common impersonation scam. Call them on the "
                            "number you already had, or check in person."),

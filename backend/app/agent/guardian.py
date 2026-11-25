@@ -36,13 +36,13 @@ def active(session: Session, user_id: str) -> list[Guardian]:
 def alert(session: Session, user_id: str, kind: str, title: tuple[str, str], body: tuple[str, str], *,
           plan_id: str | None = None, transfer_id: str | None = None) -> GuardianAlert | None:
     """Tell the customer's guardians, if there are any. The same thing twice within a minute (a retried message, the
-    same plan seen again) is told once."""
+    same plan seen again: the same kind and the same words) is told once; a different scam a moment later is told too."""
     if not active(session, user_id):
         return None
     since = (clock.parse(now_iso()) - timedelta(minutes=1)).isoformat()
     recent = session.exec(select(GuardianAlert).where(
         GuardianAlert.user_id == user_id, GuardianAlert.kind == kind, GuardianAlert.at >= since,
-        GuardianAlert.plan_id == plan_id, GuardianAlert.transfer_id == transfer_id)).first()
+        GuardianAlert.plan_id == plan_id, GuardianAlert.transfer_id == transfer_id, GuardianAlert.body == body[0])).first()
     if recent is not None:
         return recent
     row = GuardianAlert(user_id=user_id, kind=kind, title=title[0], title_en=title[1], body=body[0], body_en=body[1],

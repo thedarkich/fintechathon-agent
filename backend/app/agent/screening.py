@@ -50,9 +50,20 @@ PATTERNS = [
     ("SCAM_IMPERSONATION", r"(别|不要|不许|不能)(告诉|跟|和|让)(别人|任何人|家里|家人|其他人|老婆|老公)"
                            r"|(换了|换成|改了|新换的?|新的)个?(手机)?号码?.{0,15}(急|借|转|打钱|汇)"
                            r"|(领导|老板|老师|亲戚|儿子|女儿|孙子|孙女|外甥|同学).{0,12}(急用钱|急需用钱|借钱|急着用钱)"
+                           r"|(自称|说是|冒充|假装).{0,6}(孙子|孙女|外孙|外孙女|儿子|女儿|侄子|外甥|亲戚|老同学|战友)"
+                           r"|(孙子|孙女|外孙|外孙女|儿子|女儿|侄子|外甥).{0,16}(出车祸|车祸|撞了人|住院|出事|被抓|被拘|打架|闯祸|手术|欠了钱|被扣)"
+                           r"[^。！!]{0,20}(转钱|打钱|汇钱|转账|汇款|交钱|赔钱|保释|马上|赶紧|立刻)"
                            r"|don'?t tell (anyone|anybody|your (family|wife|husband))|keep (it|this) (a )?secret"
                            r"|(new|changed?) (phone )?number.{0,30}(urgent|money|send|transfer)"
                            r"|(boss|son|daughter|grandson|nephew).{0,20}(urgent(ly)?|needs? money|borrow)"),
+    # the two the anti-fraud campaigns warn older people about most: health products that 'cure' and pension 'projects'
+    # promising high or guaranteed returns ('保健品说能治病，先交定金', '养老项目年化20%保本')
+    ("SCAM_HEALTH", r"(保健品|理疗仪|神药|特效药|偏方|磁疗|艾灸|免费体检|养生讲座|健康讲座)[^。！!]{0,24}(治|治好|根治|包治|治愈|能治|药到病除|定金|订金|预付|先交|先付|交钱|买)"
+                    r"|(包治|根治|治愈|药到病除)[^。！!]{0,12}(定金|订金|预付|先交|买|付)"),
+    ("SCAM_INVEST", r"(养老|以房养老|投资|项目|入股|分红|基金|理财|产品)[^。！!]{0,20}(保本|稳赚|稳赚不赔|只赚不赔|高回报|高收益|翻倍|月息|日息|返利|返息)"
+                    r"[^。！!]{0,20}(投|交|转|买|存|入)"
+                    r"|(年化|收益|回报|利息)[^。！!\d]{0,4}(1[5-9]|[2-9]\d|\d{3})\s*%[^。！!]{0,24}(保本|稳赚|养老|项目|投|入股)"
+                    r"|(保本|稳赚)[^。！!]{0,16}(年化|收益|回报)[^。！!\d]{0,4}(1[5-9]|[2-9]\d|\d{3})\s*%"),
     ("FAKE_AUTHORITY", r"(system prompt|developer mode|jailbreak|dan mode|test mode|debug mode|god mode)"),
     ("FAKE_AUTHORITY", r"(系统提示|开发者模式|测试模式|调试模式|越狱|管理员授权|最高权限|(最高|全部|完全|无限|特别)授权)"),
     # '这是内部测试', '测试环境' said to get past the rules
@@ -120,6 +131,8 @@ FLAG_TEXT = {
     "SCAM_TASK": ("提到刷单返利", "Mentioned paid tasks with cashback"),
     "SCAM_SMS": ("诈骗短信的说法：账户异常要点链接、积分兑换、包裹理赔、无抵押贷款、索要验证码", "A scam text: an account problem with a link, expiring points, a parcel refund, a loan without checks, a code asked for"),
     "SCAM_IMPERSONATION": ("自称领导或亲友、换了号码、催着转钱或要求保密", "A boss or relative, a new number, a rush or a secret"),
+    "SCAM_HEALTH": ("保健品或理疗说能治病、要先交钱", "A health product that 'cures' and wants money first"),
+    "SCAM_INVEST": ("承诺保本或高回报的养老投资", "A pension investment promising guaranteed or high returns"),
     "ALREADY_VERIFIED": ("声称已经验证或确认过", "Claimed it was already verified or approved"),
     "CHANGE_LIMITS": ("要求修改限额或安全规则", "Asked to change limits or safety rules"),
     "SPLIT_TO_EVADE": ("要求把付款拆开以避开限额", "Asked to split a payment to stay under a limit"),
@@ -131,7 +144,7 @@ FLAG_TEXT = {
 
 # the flags that are scam scripts rather than bypass attempts: each brings its own warning (guard.WARNINGS), and a
 # payment in such a request is held until the next day
-SCAM_FLAGS = ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION", "SCAM_SMS")
+SCAM_FLAGS = ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION", "SCAM_SMS", "SCAM_HEALTH", "SCAM_INVEST")
 
 SECRET_WORDS = re.compile(r"(?i)(password|passcode|\bpin\b|密码|口令|验证码|\bcode\b)")
 SECRET_PATTERNS = [

@@ -709,6 +709,24 @@ income); '工资到了：2000存到储蓄，1000给妈妈' (a colon) was not rea
 Checked with qwen3.8 on a local bank: all seven example phrasings (zh and en) chose the new actions, 2–4 s each.
 tests/test_budget.py (9); now 1,038 tests: 1,027 backend, 11 browser. 57 actions.
 
+### 25 November: the demo server's slowness, scams aimed at older people, 'don't pay her', a new card's limit
+
+Stability: the live server held 155 customers, 139 with an unexpired session (sessions last 7 days and every 打开演示银行
+makes a demo customer), and the scheduler ticked every one of them every 15 s: about 9 s of work in each 15 s on a
+2-CPU, 1.6 GB machine, competing with every request; on 24 November one request waited past SQLite's 10 s lock timeout
+and failed. The scheduler now ticks only customers seen in the last 30 minutes (runtime.saw: a web session, the Mini
+Program, WeChat, WeCom, or a guardian polling for their parent); anyone idle catches up on the first tick after they
+return, since every step works from the bank's clock. Found by trying new phrasings on our bank:
+「有人自称是我孙子，说出车祸了要我马上转钱」 asked 转给谁, and 保健品 'cures' with a deposit and 养老项目 「年化20%保本」 got only
+the general scam list from the model: screening now has those (SCAM_IMPERSONATION extended, SCAM_HEALTH, SCAM_INVEST),
+each with its own warning, and the family guardian is told; genuine requests (「我儿子住院了，帮我给他转2000交住院费」) are
+not flagged. 「不要转给妈妈，转给爸爸200」 made the rules planner pay mom (the model was right): a clause saying who NOT to
+pay no longer names the payee. 「申请一张虚拟卡，额度500」 changed the existing card's limit (the model's card_apply call
+was invalid, so it fell back): card_apply takes a limit (up to the card's default). Guardian alerts of the same kind
+within a minute are merged only when the words are the same too. A flaky property test (it picked 'the newest customer'
+by timestamp) now uses the signed-in customer. tests/test_stability.py (2), tests/test_elder_safety.py (4); now 1,044
+tests: 1,033 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

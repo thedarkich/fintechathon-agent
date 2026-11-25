@@ -108,6 +108,7 @@ def guardian_link(request: Request, session: Session) -> Guardian:
     if row is None:
         raise problem(401, "Not linked as a family guardian. Ask your family member for a code from their bank app.",
                       "还没有成为家人守护。请家人在银行 App 里生成守护码。", "NOT_GUARDIAN")
+    request.app.state.runtime.saw(row.user_id)  # a delayed transfer they might stop must keep settling on time
     return row
 
 

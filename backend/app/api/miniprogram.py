@@ -161,6 +161,7 @@ def channel_link(request: Request, session: Session) -> ChannelLink:
     if row is None:
         raise problem(401, "This Mini Program isn't linked to a bank account. Get a link code in the bank app.",
                       "这个小程序还没有绑定银行账户，请在银行 App 的「微信助手」页获取绑定码。", "NOT_LINKED")
+    request.app.state.runtime.saw(row.user_id)
     return row
 
 

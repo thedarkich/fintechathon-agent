@@ -140,7 +140,9 @@ SCAM_KIND = {"SCAM_SCRIPT": ("冒充公检法、要求转到“安全账户”",
              "SCAM_FEE": ("先交费才能退款、贷款或领奖", "pay a fee first to get a refund, loan or prize"),
              "SCAM_TASK": ("刷单返利", "paid tasks with cashback"),
              "SCAM_IMPERSONATION": ("冒充领导或亲友、换了新号码", "someone posing as a boss or relative with a new number"),
-             "SCAM_SMS": ("诈骗短信或链接", "a scam text or link")}
+             "SCAM_SMS": ("诈骗短信或链接", "a scam text or link"),
+             "SCAM_HEALTH": ("保健品、理疗“能治病”要先交钱", "a health product that 'cures' and wants money first"),
+             "SCAM_INVEST": ("保本高回报的养老投资", "a pension investment promising guaranteed high returns")}
 
 
 def tell_guardians_scam(session: Session, user_id: str, text: str, flags: list[str]) -> None:

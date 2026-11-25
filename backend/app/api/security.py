@@ -52,6 +52,8 @@ def session_user_id(request: Request) -> str | None:
                 ).scalar_one_or_none()
         request.scope["session_user_id"] = user_id
         request.scope["session_hash"] = session_digest(token) if user_id else None
+        if user_id:
+            request.app.state.runtime.saw(user_id)
     return request.scope["session_user_id"]
 
 

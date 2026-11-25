@@ -314,6 +314,7 @@ class WecomBot:
             if not current:
                 return welcome(lang, False)
             link = current[0]
+            self.runtime.saw(link.user_id)
             if UNBIND.match(text):
                 revoke(session, current)
                 session.commit()

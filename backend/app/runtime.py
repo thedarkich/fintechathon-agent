@@ -12,7 +12,7 @@ except ImportError:  # Windows
     fcntl = None
     import msvcrt
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.agent import executor, scheduler
 from app.agent.planner import Planner
@@ -20,16 +20,22 @@ from app.channels.wecom import WecomBot
 from app.db import make_engine
 from app.llm import ModelGateway
 from app.model_budget import ModelCallBudget
-from app.models import UserAccount, UserSession
+from app.models import UserAccount
 from app.places import Places
 
 log = logging.getLogger(__name__)
+
+
+ACTIVE_SECONDS = 30 * 60  # a customer idle this long is left alone until they come back
 
 
 class Runtime:
     def __init__(self, settings, *, gateway: ModelGateway | None = None, background: bool = True):
         self.settings = settings
         self.engine = make_engine(settings.data_dir / "bank.db")
+        # when each customer last did something (web, Mini Program, WeChat, WeCom, or a guardian watching them): the
+        # scheduler ticks only these, so a server holding a hundred idle demo customers doesn't spend its time on them
+        self.seen: dict[str, float] = {}
         # Rate-limit identities are hashed with this when no salt is configured (development only).
         self.fallback_salt = secrets.token_hex(16)
         if gateway is None:
@@ -75,9 +81,17 @@ class Runtime:
             self.lease.close()
         await self.places.close()
 
+    def saw(self, user_id: str) -> None:
+        """A request for this customer: keep their bank moving (scheduled transfers, settlements, reminders)."""
+        self.seen[user_id] = time.time()
+
     def active_users(self, session: Session) -> list[UserAccount]:
-        ids = set(session.exec(select(UserSession.user_id).where(UserSession.expires_at > int(time.time()))).all())
-        return [u for u in (session.get(UserAccount, i) for i in ids) if u]
+        """Customers seen in the last ACTIVE_SECONDS. Anyone else catches up on the first tick after they come back:
+        every scheduler step works from the bank's clock, not from how often it ran."""
+        cutoff = time.time() - ACTIVE_SECONDS
+        for user_id in [u for u, at in self.seen.items() if at < cutoff]:
+            self.seen.pop(user_id, None)
+        return [u for u in (session.get(UserAccount, i) for i in list(self.seen)) if u]
 
     async def scheduler_loop(self):
         while True:

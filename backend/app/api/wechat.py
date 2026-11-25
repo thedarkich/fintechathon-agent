@@ -104,6 +104,7 @@ def channel_link(request: Request, session: Session) -> ChannelLink:
     if link is None:
         raise problem(401, "This chat account isn't linked to a bank account. Link it in the bank app first.",
                       "这个微信还没有绑定银行账户，请先在银行 App 里绑定。", "NOT_LINKED")
+    request.app.state.runtime.saw(link.user_id)
     return link
 
 
