@@ -111,3 +111,16 @@ def test_successful_sign_ins_do_not_use_up_the_address_limit(tmp_path):
         assert client.post("/api/login", json={"email": CUSTOMER["email"], "password": "wrong password!"}).status_code == 401
         with Session(runtime.engine) as session:
             assert [b.count for b in session.exec(select(RateBucket)).all() if b.key.startswith("login-ip:")] == [1]
+
+
+def test_the_app_page_is_checked_again_after_a_deploy(tmp_path):
+    """The page naming the build's scripts is revalidated on each visit (a browser kept an old one after a deploy and
+    showed the old design); the hashed scripts and styles may stay cached."""
+    static = tmp_path / "bank" / "static"  # where the test settings put the built app
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<!doctype html><title>bank</title>", encoding="utf-8")
+    (static / "assets" / "index-abc123.css").write_text("body{}", encoding="utf-8")
+    with app_client(tmp_path / "bank") as client:
+        assert client.get("/").headers.get("cache-control") == "no-cache"
+        assert client.get("/index.html").headers.get("cache-control") == "no-cache"
+        assert "cache-control" not in client.get("/assets/index-abc123.css").headers

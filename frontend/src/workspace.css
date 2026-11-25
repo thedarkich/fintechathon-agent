@@ -99,3 +99,38 @@
   background: repeating-linear-gradient(112deg, transparent 0 7px, rgb(255 255 255 / 10%) 7px 8px);
   mask-image: linear-gradient(90deg, transparent, black);
 }
+
+/* Design D on the public pages too, so the bank looks the same from the landing page to the app: the forest-green
+   header with the white mark, the mist-green page, and the landing's phone standing on the green over the building. */
+.public-site {
+  --canvas: #f2f6f3;
+  --mist: #e0eee5;
+  background: linear-gradient(155deg, var(--mist), transparent 40rem), var(--canvas);
+}
+:root[data-theme="dark"] .public-site {
+  --canvas: #101c19;
+  --mist: #19352c;
+  --card: #192824;
+  --field: #22352e;
+}
+.site-header.is-public {
+  background: linear-gradient(100deg, #103e32, #286853);
+  border-color: rgb(255 255 255 / 14%);
+}
+.is-public .site-brand { --action: white; color: white; }
+.is-public .site-mainnav a { color: #e6f2ea; }
+.is-public .site-mainnav a:is(:hover, .is-active) { color: white; }
+.is-public .site-mainnav a.is-active::after { background: #cbe6ac; }
+.is-public .site-actions > button { color: #f0f7f3; background-color: rgb(255 255 255 / 7%); }
+.is-public .site-actions > button:hover { background-color: rgb(255 255 255 / 18%); }
+.is-public .site-pill { background: white; color: #104736; }
+.is-public :is(button, a):focus-visible { outline-color: #d6e8a8; }
+.lp-hero-visual {
+  background:
+    linear-gradient(160deg, rgb(16 71 54 / 94%), rgb(27 86 70 / 78%) 55%, rgb(40 104 83 / 52%)),
+    url('./assets/building.jpg') center / cover no-repeat,
+    #18513e;
+  box-shadow: 0 0 0 1px rgb(20 69 49 / 8%), 0 18px 48px -18px rgb(19 63 43 / 40%);
+}
+.lp-hero-copy h1 { color: #104736; }
+:root[data-theme="dark"] .lp-hero-copy h1 { color: inherit; }

@@ -152,6 +152,10 @@ class RequestBoundary:
                     # security best practice: browser features the bank never uses are off; the microphone (voice input)
                     # and passkeys stay available to this site only
                     message["headers"].append((b"permissions-policy", PERMISSIONS))
+                    if scope["path"] == "/" or scope["path"].endswith(".html"):
+                        # the page that names this build's scripts: asked again each visit, so a deploy shows at once
+                        # (the scripts and styles themselves carry their content's hash in the name and may be kept)
+                        message["headers"].append((b"cache-control", b"no-cache"))
             await send(message)
 
         async def reject(status, en, zh):

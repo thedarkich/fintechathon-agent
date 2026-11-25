@@ -5,7 +5,7 @@
 }
 
 /* our own title bar: the fox and the title on the left; 新对话 and 历史 at the top right, just left of WeChat's capsule */
-.nav { background: linear-gradient(135deg, #1f8a57 0%, var(--green) 55%, var(--green-deep) 100%); color: #ffffff; flex-shrink: 0; }
+.nav { background: linear-gradient(100deg, var(--forest) 0%, var(--forest-light) 100%); color: #ffffff; flex-shrink: 0; border-bottom: 4rpx solid #cbe6ac; }
 .nav-row { display: flex; align-items: center; gap: 18rpx; padding-left: 28rpx; box-sizing: border-box; }
 .nav-fox { width: 52rpx; height: 52rpx; border-radius: 50%; background: #ffffff; flex-shrink: 0; }
 .nav-title { flex: 1; min-width: 0; font-size: 32rpx; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -828,6 +828,12 @@ Pollock, Unsplash) with the white account card across its edge, mist-green pages
 band, card faces in emerald and slate. Styling only (`frontend/src/workspace.css` and class names): data, amounts,
 plans, verification and every flow are as they were; the public pages keep their own look. Checked at 1440 px and
 390 px, light and dark: no page scrolls sideways; the 11 browser tests pass.
+Then the same look everywhere: the public pages (landing, sign-in, 安全原理) have the forest-green header and the
+mist-green page, and the landing's phone stands on the green over the building; the Mini Program's bars are the same
+forest green (#104736, the chat's own bar with the light-green line) on mist-green pages with green-tinted card
+shadows. The app's page is now asked again on every visit (`Cache-Control: no-cache` on `/` and `.html`; the hashed
+scripts and styles can stay cached): a browser had kept the page from before a rebuild and showed the old design.
+tests/test_security.py (+1); now 1,103 tests: 1,092 backend, 11 browser.
 
 ## Still to do
 

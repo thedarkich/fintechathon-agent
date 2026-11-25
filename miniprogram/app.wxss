@@ -8,9 +8,12 @@ page {
   --ink-2: #5f6672;
   --ink-3: #a3a9b2;
   --rule: #eceef2;
-  --paper: #f5f6f8;
+  --paper: #f2f6f3;
+  --forest: #104736;
+  --forest-light: #286853;
+  --mist: #e0eee5;
   --card: #ffffff;
-  --shadow: 0 2rpx 4rpx rgba(16, 24, 40, 0.04), 0 8rpx 36rpx rgba(16, 24, 40, 0.07);
+  --shadow: 0 0 0 1rpx rgba(20, 69, 49, 0.08), 0 12rpx 44rpx -20rpx rgba(19, 63, 43, 0.22);
   --amber: #8a5a00;
   --amber-line: #e3a008;
   --amber-wash: #fff6e5;
