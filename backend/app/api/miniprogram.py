@@ -306,6 +306,7 @@ async def conversation_hide(request: Request, conversation_id: str):
     """Takes a chat off the list on both sides. Nothing is deleted: plans and the audit log still point at it."""
     with Session(request.app.state.runtime.engine) as session:
         row = channel_link(request, session)
+        throttle(request, [("mp-history", row.id, 60, 60)])
         conversation = own_chat(session, row.user_id, conversation_id)
         conversation.hidden = True
         session.add(conversation)

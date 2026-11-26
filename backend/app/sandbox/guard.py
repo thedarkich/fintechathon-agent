@@ -43,6 +43,8 @@ def check(code: str) -> None:
         tree = ast.parse(code, mode="exec")
     except SyntaxError:
         raise CodeRejected("CODE_SYNTAX") from None
+    except (RecursionError, MemoryError):  # nested too deep for the parser ('- - - … 1'): refused, not a server error
+        raise CodeRejected("CODE_TOO_DEEP") from None
     defines_answer = False
     for node in ast.walk(tree):
         if not isinstance(node, ALLOWED_NODES):

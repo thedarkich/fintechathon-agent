@@ -214,3 +214,17 @@ def test_a_phone_number_that_describes_the_payee_is_not_the_payee():
     assert step.args["payee"] == "妈妈"
     [alone] = offline.plan("给13812345678转200", date(2026, 11, 26)).steps
     assert alone.args["payee"] == "13812345678"  # a number on its own is still where the money goes
+
+
+def test_code_nested_too_deep_for_the_parser_is_refused_not_a_server_error():
+    """'value': - - - … 1 (3,900 deep) made the code check raise RecursionError in the web process."""
+    from app.sandbox.guard import CodeRejected, check
+
+    with pytest.raises(CodeRejected, match="CODE_TOO_DEEP"):
+        check("def answer(txns):\n    return {'title': 't', 'value': " + "-" * 3900 + "1}")
+
+
+def test_new_chat_in_a_loop_stops_at_the_limit(bank):
+    """POST /api/conversation/new had no limit: each call is a new row, so a script could fill the disk."""
+    codes = [bank.client.post("/api/conversation/new", headers=ORIGIN).status_code for _ in range(21)]
+    assert codes[:20] == [200] * 20 and codes[20] == 429

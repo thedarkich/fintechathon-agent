@@ -70,6 +70,21 @@ from the inbox and the database for good, and the inbox can be read at most 60 t
 the chat was already hidden before it is stored or reaches the model. Kept by design for the demo: the demo PIN shown
 on screen, the simulated SMS inbox in the app, sign-up saying an email is taken.
 
+**Our own probing after the red team (26 November).** Looking where the red team didn't: analysis code nested
+too deep for the parser ('- - - … 1', 3,900 deep) made the code check itself fail with RecursionError in the web
+process; it is now refused (CODE_TOO_DEEP). Routes that add a row on every call had no limit: a new chat is now 20 a
+minute and 300 an hour per customer, and any change to a waiting card (yes, cancel, edit, answer, purpose, remove a
+step) 60 a minute. One-click demo accounts, about 1.2 MB of seeded bank each, were never removed, so a script pressing
+the demo button could fill the disk: a demo session now lasts 48 hours (`DEMO_KEEP_HOURS`), after which nobody can
+reach the account (its password is random), and an hourly job removes demo accounts past that with no valid session
+and no linked phone or family guardian. Registered accounts are never touched, and the audit chain is per customer,
+so every other chain stays whole. Also fixed: the rules planner read '2,000' as ¥2, and took a phone number that
+described the payee ('她手机号138…') as the payee; a chat read again in the background that came back after a send
+wiped the new messages until the next read. Held: the sandbox (no way found from the allowed modules to os, frames or
+format strings), the guardian and Mini Program tokens (the customer's own data only, each limited), client addresses
+behind the proxy (the entry the proxy adds), huge numbers and dates in queries (422 or an empty page, never 500), and
+invisible or direction characters in a message (they never reach a card or a payee).
+
 **The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 
 **Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. An allowed module is handed over without the modules it imports for itself, those names are refused before the code runs, and the code can start no other process (a security audit on 25 November found that `statistics.sys.modules["os"]` passed the check, and that the AI copied such code when asked to use it verbatim; fixed the same day). Every run is audited with its code, hash, limits and outcome, and so is code the check refused.

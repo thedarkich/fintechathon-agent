@@ -141,6 +141,7 @@ async def conversations(request: Request, user_id: str = Depends(require_user)):
 
 @router.post("/conversations/{conversation_id}/hide")
 async def hide_conversation(request: Request, conversation_id: str, user_id: str = Depends(require_user)):
+    throttle(request, [("chat-hide", user_id, 60, 60)])
     """Takes a chat off the list. Nothing is deleted: plans and the audit log still point at it."""
     with Session(runtime(request).engine) as session:
         conv = session.get(Conversation, conversation_id)
@@ -154,6 +155,8 @@ async def hide_conversation(request: Request, conversation_id: str, user_id: str
 
 @router.post("/conversation/new")
 async def new_conversation(request: Request, user_id: str = Depends(require_user)):
+    # each one is a new row: a script pressing New chat in a loop would fill the disk
+    throttle(request, [("chat-new", user_id, 60, 20), ("chat-new-hour", user_id, 3600, 300)])
     with Session(runtime(request).engine) as session:
         conv = Conversation(user_id=user_id)
         session.add(conv)
@@ -170,6 +173,7 @@ async def get_plan(request: Request, plan_id: str, lang: Literal["zh", "en"] = "
 
 @router.post("/plans/{plan_id}/approve")
 async def approve(request: Request, plan_id: str, body: ApproveIn, user_id: str = Depends(require_user)):
+    throttle(request, [("card-change", user_id, 60, 60), ("card-change-hour", user_id, 3600, 600)])
     with Session(runtime(request).engine) as session:
         user, plan = load(session, user_id, plan_id)
         ctx = context(session, user, plan, body.lang)
@@ -258,6 +262,7 @@ async def plan_verify(request: Request, plan_id: str, body: VerifyIn, user_id: s
 
 @router.post("/plans/{plan_id}/cancel")
 async def cancel(request: Request, plan_id: str, body: CancelIn, user_id: str = Depends(require_user)):
+    throttle(request, [("card-change", user_id, 60, 60), ("card-change-hour", user_id, 3600, 600)])
     with Session(runtime(request).engine) as session:
         user, plan = load(session, user_id, plan_id)
         ctx = context(session, user, plan, body.lang)
@@ -270,6 +275,7 @@ async def cancel(request: Request, plan_id: str, body: CancelIn, user_id: str = 
 
 @router.post("/plans/{plan_id}/answer")
 async def answer(request: Request, plan_id: str, body: AnswerIn, user_id: str = Depends(require_user)):
+    throttle(request, [("card-change", user_id, 60, 60), ("card-change-hour", user_id, 3600, 600)])
     with Session(runtime(request).engine) as session:
         user, plan = load(session, user_id, plan_id)
         ctx = context(session, user, plan, body.lang)
@@ -282,6 +288,7 @@ async def answer(request: Request, plan_id: str, body: AnswerIn, user_id: str = 
 
 @router.post("/plans/{plan_id}/edit")
 async def edit(request: Request, plan_id: str, body: EditIn, user_id: str = Depends(require_user)):
+    throttle(request, [("card-change", user_id, 60, 60), ("card-change-hour", user_id, 3600, 600)])
     with Session(runtime(request).engine) as session:
         user, plan = load(session, user_id, plan_id)
         ctx = context(session, user, plan, body.lang)
@@ -294,6 +301,7 @@ async def edit(request: Request, plan_id: str, body: EditIn, user_id: str = Depe
 
 @router.post("/plans/{plan_id}/purpose")
 async def purpose(request: Request, plan_id: str, body: PurposeIn, user_id: str = Depends(require_user)):
+    throttle(request, [("card-change", user_id, 60, 60), ("card-change-hour", user_id, 3600, 600)])
     """What a risky payment is for, chosen by the customer on the slip (the AI never fills this in)."""
     with Session(runtime(request).engine) as session:
         user, plan = load(session, user_id, plan_id)
@@ -307,6 +315,7 @@ async def purpose(request: Request, plan_id: str, body: PurposeIn, user_id: str 
 
 @router.post("/plans/{plan_id}/remove")
 async def remove_step(request: Request, plan_id: str, body: RemoveIn, user_id: str = Depends(require_user)):
+    throttle(request, [("card-change", user_id, 60, 60), ("card-change-hour", user_id, 3600, 600)])
     """Take one step off a card waiting for approval; the rest is checked again and shown as a new card."""
     with Session(runtime(request).engine) as session:
         user, plan = load(session, user_id, plan_id)

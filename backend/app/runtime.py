@@ -16,6 +16,7 @@ from sqlmodel import Session
 
 from app.agent import executor, scheduler
 from app.agent.planner import Planner
+from app.bank import demo_prune
 from app.channels.wecom import WecomBot
 from app.db import make_engine
 from app.llm import ModelGateway
@@ -94,12 +95,19 @@ class Runtime:
         return [u for u in (session.get(UserAccount, i) for i in list(self.seen)) if u]
 
     async def scheduler_loop(self):
+        pruned = 0.0
         while True:
             await asyncio.sleep(self.settings.scheduler_interval_seconds)
             try:
                 await asyncio.to_thread(self.tick_all)
             except Exception:
                 log.exception("scheduler tick failed")
+            if time.time() - pruned >= 3600:  # once an hour: demo accounts nobody can reach any more
+                pruned = time.time()
+                try:
+                    await asyncio.to_thread(demo_prune.prune, self.engine, self.settings.demo_keep_hours, self.settings.data_dir)
+                except Exception:
+                    log.exception("demo account cleanup failed")
 
     def tick_all(self):
         with Session(self.engine) as session:

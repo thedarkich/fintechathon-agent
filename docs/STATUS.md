@@ -848,6 +848,19 @@ the inbox and the database. The shared test account is a demo account now (the s
 a report test no longer depends on today's date. Everyone signed in on the live site is signed out once by the new
 cookie name. tests/test_redteam.py (16); now 1,120 tests: 1,109 backend, 11 browser.
 
+### 26 November: our own probing after the red team
+
+Looked where the red team didn't (docs/SECURITY.md, "Our own probing"). Fixed: '2,000' planned as ¥2 and a phone
+number describing the payee taken as the payee (rules planner); a background read of the chat that came back after a
+send wiped the new messages, on the website and in the Mini Program (now dropped when anything changed meanwhile; a
+browser test holds a read for 5 s and sends during it); code nested too deep for the parser raised RecursionError in
+the web process; new chats and changes to a waiting card had no limit; one-click demo accounts were never removed
+(about 1.2 MB each): a demo session lasts 48 hours (`DEMO_KEEP_HOURS`) and an hourly job removes the ones nobody can
+reach (on the live server today, 11 of 261; registered accounts and demo accounts with a linked phone or guardian
+stay). Checked and held: the sandbox, the guardian and Mini Program tokens, the live settings (admin token long and
+random, `runtime.env` readable by root only, API docs off), proxy addresses, huge numbers, invisible characters.
+tests/test_redteam.py (23), tests/test_demo_prune.py (4); now 1,132 tests: 1,120 backend, 12 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

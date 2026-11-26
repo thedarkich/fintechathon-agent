@@ -189,11 +189,11 @@ def end_session(request: Request):
             session.commit()
 
 
-def start_session(request: Request, response: Response, user_id: str):
+def start_session(request: Request, response: Response, user_id: str, *, hours: int | None = None):
     settings = request.app.state.runtime.settings
     end_session(request)  # never keep a session identifier chosen before sign-in
     token = secrets.token_urlsafe(32)
-    ttl = settings.session_ttl_hours * 3600
+    ttl = min(settings.session_ttl_hours, hours or settings.session_ttl_hours) * 3600
     now = int(time.time())
     with Session(request.app.state.runtime.engine) as session:
         session.execute(delete(UserSession).where(UserSession.expires_at <= now))
@@ -249,7 +249,7 @@ async def demo_start(request: Request, response: Response, body: DemoStart):
         remind_now(session, user, clock.now(session, user.id))
         session.commit()
         result = view(user)
-    start_session(request, response, result.id)
+    start_session(request, response, result.id, hours=settings.demo_keep_hours)
     return {"user": result}
 
 

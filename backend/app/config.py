@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # 打开演示银行: a fresh throwaway account per click. Off, visitors sign in (for instance to an account a team shares)
     # or sign up; the demo tools above stay as they are.
     demo_accounts_enabled: bool = True
+    # a one-click demo account's session lasts this long; after it, nobody can reach the account and it is removed
+    demo_keep_hours: int = Field(default=48, ge=1, le=720)
     # Set when the app runs behind the Caddy proxy (deploy/docker-compose.yml): the visitor's address is then the last
     # X-Forwarded-For entry, which the proxy itself appends. Never set it when the app can be reached directly.
     behind_proxy: bool = False
