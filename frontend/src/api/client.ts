@@ -1,4 +1,4 @@
-import type { ChartSpec, MarketRow, StockHolding,
+import type { Candles, ChartSpec, MarketRow, StockHolding,
   AuditEntry,
   AuditLabels,
   ChatResult,
@@ -215,6 +215,7 @@ export const api = {
   wealth: (lang: Lang) => request<Wealth>(`/api/bank/wealth?lang=${lang}`),
   marketWatchlist: (lang: Lang) => request<{ items: MarketRow[]; live: boolean }>(`/api/market/watchlist?lang=${lang}`),
   marketChart: (symbol: string, period: string, lang: Lang) => request<{ chart: ChartSpec | null }>(`/api/market/chart/${encodeURIComponent(symbol)}?period=${period}&lang=${lang}`),
+  marketCandles: (symbol: string, lang: Lang) => request<Candles>(`/api/market/candles/${encodeURIComponent(symbol)}?lang=${lang}`),
   marketPositions: (lang: Lang) => request<{ items: StockHolding[]; value_fen: number; gain_fen: number; chart: ChartSpec | null }>(`/api/market/positions?lang=${lang}`),
   scheduled: () => request<Scheduled>('/api/bank/scheduled'),
   transfers: (lang: Lang) => request<{ items: Transfer[] }>(`/api/bank/transfers?lang=${lang}`),

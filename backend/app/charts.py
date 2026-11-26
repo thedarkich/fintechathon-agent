@@ -448,19 +448,25 @@ def market_chart(card: dict, lang: str) -> dict | None:
     q = items[0]
     name = q["name"] if lang == "zh" else q["name_en"]
     show = lambda v: market.price_text(v, q["currency"], q["kind"])  # noqa: E731
+    # prices follow the market's own colours: in Chinese a rise is red and a fall green (涨红跌绿), so the tone names
+    # the colour here, not good or bad news
+    rise, fall = ("bad", "good") if lang == "zh" else ("good", "bad")
+    rise_hex, fall_hex = (RED, GREEN) if lang == "zh" else (GREEN, RED)
     cap = market.cap_text(q.get("market_cap"), q["currency"], lang)
     state = t(lang, "交易中" if q["open"] else "休市 · 最近收盘价", "open" if q["open"] else "closed · last close")
     big = {"label": name if q["kind"] == "index" else f"{name} {q['symbol']}", "value": show(q["price"]),
-           "change": f"{q['change_pct']:+.2f}%", "tone": "good" if q["change_pct"] > 0 else "bad" if q["change_pct"] < 0 else None,
+           "change": f"{q['change_pct']:+.2f}%", "tone": rise if q["change_pct"] > 0 else fall if q["change_pct"] < 0 else None,
            "sub": " · ".join(x for x in (t(lang, f"市值约 {cap}", f"market cap about {cap}") if cap else None, state) if x)}
     period = PERIOD_WORDS.get(card.get("period") or "1m", PERIOD_WORDS["1m"])
     drawn = line(t(lang, f"{period[0]}收盘价", f"{period[1]}, closing prices"), (card.get("series") or {}).get("points") or [],
                  lang, show=show)
+    if drawn:
+        drawn["color"] = "red" if (drawn["up"] == (lang == "zh")) else "green"
     others = bars(t(lang, "日涨跌", "On the day"), [
         {"label": (o["name"] if lang == "zh" else o["name_en"]), "value": abs(o["change_pct"]) or 0.01,
          "show": market.price_text(o["price"], o["currency"], o["kind"]), "delta": f"{o['change_pct']:+.2f}%",
-         "tone": "good" if o["change_pct"] > 0 else "bad" if o["change_pct"] < 0 else None,
-         "color": GREEN if o["change_pct"] >= 0 else RED} for o in items]) if len(items) > 1 else None
+         "tone": rise if o["change_pct"] > 0 else fall if o["change_pct"] < 0 else None,
+         "color": rise_hex if o["change_pct"] >= 0 else fall_hex} for o in items]) if len(items) > 1 else None
     checked = all(o.get("checked") for o in items)
     source = t(lang, "腾讯证券" + (" · 已与雅虎财经核对" if checked else " · 第二数据源未核对"),
                "Tencent Securities" + (" · checked with Yahoo Finance" if checked else " · not yet confirmed by a second source"))

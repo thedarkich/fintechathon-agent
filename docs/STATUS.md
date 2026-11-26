@@ -861,6 +861,35 @@ stay). Checked and held: the sandbox, the guardian and Mini Program tokens, the 
 random, `runtime.env` readable by root only, API docs off), proxy addresses, huge numbers, invisible characters.
 tests/test_redteam.py (23), tests/test_demo_prune.py (4); now 1,132 tests: 1,120 backend, 12 browser.
 
+### 26 November: real share prices through a partner broker, and one-year products
+
+Real prices for 27 shares, funds and indices (Nvidia, AMD, Apple, Microsoft, Tesla, Broadcom, TSMC, Amazon, Alphabet,
+Meta, SPY, QQQ, the S&P 500, Nasdaq and Dow; Tencent, Alibaba, Xiaomi, Meituan, the Hang Seng; Moutai, CATL, BYD, the
+Nasdaq-100 and CSI 300 ETFs, the Shanghai Composite and CSI 300) and the USD and HKD rates, read every 30 seconds by
+the server from Tencent Securities and each checked against Yahoo Finance (app/market.py; on the first day every price
+agreed within 0.02%, closed markets to the cent). In the chat: '英伟达股价多少', 'AMD和英伟达今天怎么样', '美股今天怎么样', '标普500最近一年走势' answer
+with the price, the day's move, the market cap and a line chart, saying when the market is closed; '买5股SPY' is one
+red card that moves the money by bank-broker transfer to the partner broker (simulated) and buys at the checked price;
+'我的股票', '卖掉SPY'. A single share is R4, so the demo customer (C3) is told why '买10股英伟达' can't go ahead and is
+pointed at index funds; Hong Kong shares need Stock Connect. The Mini Program draws the price chart.
+
+The 行情 page is a full trading screen of our own (frontend/src/components/PriceChart.tsx, plain SVG, no chart
+library): daily candles or a line over 1 month to 1 year, MA5/10/20/60 or Bollinger bands, volume with its 5-day
+average, MACD, RSI or KDJ underneath, a crosshair that reads out each day, the latest close marked on the axis, rises
+red and falls green in Chinese (green and red in English); an index board on top, the key figures (open, previous
+close, day and 52-week range, volume, 20-day average volume, 1-year change, market cap) and what each indicator shows
+now as a plain fact, never a buy or sell signal. Every bar and every indicator is worked out by the bank's code
+(app/indicators.py, /api/market/candles); a price answer in the chat links to it.
+
+Found on the way: the first background refresh flushed a write and then waited on the network inside the same
+transaction, so SQLite's one writer was held and every customer's request failed with 503 while it ran. Now nothing is
+held during a network call (a test holds the source and sends a payment meanwhile; it failed before the fix).
+
+Also a one-year fixed deposit (1.00%, deposit insurance; early withdrawal without interest) and a one-year
+closed-end product (benchmark 3.00%, not a promise; locked until maturity). Promising 16% was considered and dropped:
+our own scam rule flags exactly that. tests/test_stocks.py (29), tests/test_indicators.py (7); now 1,168 tests: 1,156
+backend, 12 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

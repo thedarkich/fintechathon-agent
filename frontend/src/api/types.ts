@@ -102,7 +102,7 @@ export type ChartPart =
   | { type: 'bars'; title?: string | null; note?: string | null; rows: { label: string; show: string; w: number; hint?: string | null; color: string; delta?: string | null; tone?: string | null }[] }
   | { type: 'split'; title?: string | null; note?: string | null; parts: { label: string; show: string; w: number; hint: string; color: string }[] }
   | { type: 'progress'; title?: string | null; note?: string | null; w: number; left: string; right: string }
-  | { type: 'line'; title?: string | null; note?: string | null; points: { y: number }[]; up: boolean; from: string; to: string; low: string; high: string }
+  | { type: 'line'; title?: string | null; note?: string | null; points: { y: number }[]; up: boolean; color?: 'red' | 'green'; from: string; to: string; low: string; high: string }
 export interface ChartSpec {
   title?: string | null
   big?: { label: string; value: string; change?: string | null; tone?: string | null; sub?: string | null } | null
@@ -358,6 +358,17 @@ export interface Holding { code: string; name: string; principal_fen: number; va
 export interface MarketRow {
   symbol: string; name: string; kind: 'stock' | 'etf' | 'index'; market: 'us' | 'hk' | 'cn'; price: string; change_pct: number
   cap: string | null; open: boolean; checked: boolean; at: string; tradable: boolean; risk: number; spark: number[]
+}
+/** one instrument for the full chart (backend app/api/markets.py): daily bars and every indicator, lined up */
+export interface Candles {
+  symbol: string; name: string; kind: 'stock' | 'etf' | 'index'; market: 'us' | 'hk' | 'cn'; exchange: string
+  currency: string; sign: string; digits: number; tradable: boolean; risk: number; lot: number
+  quote: { price: number; change: number; change_pct: number; open: boolean; checked: boolean; at: string }
+  bars: { t: string; o: number; h: number; l: number; c: number; v: number }[]
+  ind: Record<string, (number | null)[]>
+  stats: { open: number | null; high: number | null; low: number | null; prev_close: number; volume: number | null; avg_volume: number | null
+    high_52w: number | null; low_52w: number | null; change_1y: number | null; market_cap: string | null }
+  notes: { name: string; value: number | null; note: string }[]
 }
 export interface StockHolding { symbol: string; name: string; shares: number; cost_fen: number; value_fen: number | null; gain_fen: number | null }
 

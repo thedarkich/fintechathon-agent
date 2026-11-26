@@ -253,3 +253,33 @@ def test_the_mini_program_gets_the_price_as_a_chart_with_its_source_and_time(ban
     assert chart["big"]["value"] == "$149.30" and chart["parts"][0]["type"] == "line"
     assert "已与雅虎财经核对" in chart["note"] and "美东时间" in chart["note"]
     assert not [o for o in out if o["kind"] == "text"]  # the chart says it all, its source and time included
+
+
+def test_a_slow_source_never_holds_the_database(bank):
+    """The first version flushed a write and then waited on the network inside the same transaction: SQLite's one
+    writer was held, and every customer's request waited for it, then failed with 503."""
+    import threading
+    import time
+
+    fake = FakeMarket()
+    histories = []
+    entered, gate = threading.Event(), threading.Event()
+
+    def slow(url):
+        if "fqkline" in url:
+            histories.append(url)
+            if len(histories) == 2:  # the first history is already stored: a write would be pending now
+                entered.set()
+                gate.wait(10)
+        return fake(url)
+
+    worker = threading.Thread(target=market.refresh, args=(bank.runtime.engine, slow), kwargs={"checks": 3, "series": 4})
+    worker.start()
+    try:
+        assert entered.wait(10)
+        started = time.monotonic()
+        body = bank.chat("给妈妈转200")  # writes a conversation, messages, a plan, the audit log and rate counters
+        assert body["plan"] and time.monotonic() - started < 3
+    finally:
+        gate.set()
+        worker.join(15)

@@ -90,8 +90,8 @@ function Part({ part }: { part: ChartPart }) {
         <>
           <p className="num mb-1 flex justify-between text-xs text-ink2"><span>{part.high}</span></p>
           <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="h-32 w-full" aria-hidden>
-            <polygon points={`0,100 ${line(part.points)} 300,100`} fill={part.up ? 'var(--accent-wash, #e6f2ec)' : 'var(--cinnabar-wash, #fbe9e9)'} opacity="0.8" />
-            <polyline points={line(part.points)} fill="none" stroke={part.up ? 'var(--jade, #1a7f4f)' : 'var(--cinnabar, #c62828)'} strokeWidth="2"
+            <polygon points={`0,100 ${line(part.points)} 300,100`} fill={(part.color ?? (part.up ? 'green' : 'red')) === 'green' ? 'var(--accent-wash, #e6f2ec)' : 'var(--cinnabar-wash, #fbe9e9)'} opacity="0.8" />
+            <polyline points={line(part.points)} fill="none" stroke={(part.color ?? (part.up ? 'green' : 'red')) === 'green' ? 'var(--jade, #1a7f4f)' : 'var(--cinnabar, #c62828)'} strokeWidth="2"
               vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           </svg>
           <p className="num mt-1 flex justify-between gap-3 text-xs text-ink2"><span>{part.from}</span><span>{part.low}</span><span>{part.to}</span></p>

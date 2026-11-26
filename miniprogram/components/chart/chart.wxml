@@ -58,7 +58,7 @@
     <!-- a price over time: each column's top is the day's close, between the period's low and high -->
     <block wx:elif="{{p.type === 'line'}}">
       <view class="line-high">{{p.high}}</view>
-      <view class="spark {{p.up ? 'up' : 'down'}}" aria-hidden="true">
+      <view class="spark {{p.color ? (p.color === 'red' ? 'down' : 'up') : (p.up ? 'up' : 'down')}}" aria-hidden="true">
         <view wx:for="{{p.points}}" wx:for-item="d" wx:for-index="di" wx:key="di" class="spark-slot">
           <view class="spark-bar" style="height: {{d.y < 3 ? 3 : d.y}}%"></view>
         </view>

@@ -85,6 +85,21 @@ format strings), the guardian and Mini Program tokens (the customer's own data o
 behind the proxy (the entry the proxy adds), huge numbers and dates in queries (422 or an empty page, never 500), and
 invisible or direction characters in a message (they never reach a card or a payee).
 
+**Real share prices (26 November).** The partner broker is simulated; the prices are real; the money is the demo
+bank's. Prices come from public, unofficial sources (Tencent Securities, checked against Yahoo Finance): fine for a
+labelled demo; a real bank would plug a licensed feed into app/market.py. They are read in the background and a request
+only reads the database, so a slow or blocked source never holds up the bank; no database transaction stays open while
+a source is being read. Technical indicators are facts about past prices, never a buy or sell signal. A price counts as checked only when the
+two sources agree within 1%, and an order goes ahead only on a checked price read in the last 15 minutes; otherwise it
+is refused (PRICE_UNCHECKED). Every figure carries the source's own time, and a closed market says it shows the last
+close. The model only names what was asked about: code writes every price, and the model's short answer still may not
+pick an investment or promise a return. Buying is red (PIN and SMS code), at or below the customer's risk level (a
+single share R4, an index fund R3), with the same compliance checks as a fund and the stock market's own warning;
+selling at a loss is red too. Hong Kong shares are shown, not traded (Stock Connect has its own conditions), and the
+reply says that for real, mainland residents reach US shares through approved channels such as QDII funds. The
+one-year products say what they are: the deposit's 1.00% is a contract covered by deposit insurance; the closed-end
+product's 3.00% is a benchmark, not a promise, and it can't be redeemed before maturity.
+
 **The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 
 **Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. An allowed module is handed over without the modules it imports for itself, those names are refused before the code runs, and the code can start no other process (a security audit on 25 November found that `statistics.sys.modules["os"]` passed the check, and that the AI copied such code when asked to use it verbatim; fixed the same day). Every run is audited with its code, hash, limits and outcome, and so is code the check refused.

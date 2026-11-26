@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ChartSpec } from './ChartSpec'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronDown } from 'lucide-react'
 import { api, errorText } from '../api/client'
@@ -444,7 +444,15 @@ export function Result({ card }: { card: Card }) {
     // a share price or the shares held (backend app/charts.py): the price, its line over the period, the source and time
     case 'market':
     case 'stock_positions':
-      return card.chart ? <div className="card p-4"><ChartSpec spec={card.chart} /></div> : null
+      return card.chart ? (
+        <div className="card p-4">
+          <ChartSpec spec={card.chart} />
+          {card.type === 'market' && card.items?.[0] && (
+            <Link to={`/markets?s=${encodeURIComponent(card.items[0].symbol)}`} className="mt-3 inline-flex min-h-10 items-center text-sm font-semibold text-[var(--action)]">
+              {tr('Candles and indicators →', 'K线与技术指标 →')}</Link>
+          )}
+        </div>
+      ) : null
     case 'holdings':
       if (card.chart) return <div className="card p-4"><ChartSpec spec={card.chart} /></div>
       return (

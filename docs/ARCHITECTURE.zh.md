@@ -108,6 +108,7 @@ flowchart LR
 | 小票读取 | `pipeline/*`、`receipts.py` | 在隔离进程中解析上传文件；视觉模型（如已配置）或 PDF 规则返回固定格式；标记隐藏文字和类似指令的内容。 |
 | 回复 | `agent/replies.py` 及各操作的 `reply` | 每句包含事实的话都由代码根据结果写出，中英文双语。 |
 | 审计 | `agent/audit.py` | 每位客户一条只追加、以哈希串联的日志；`GET /api/audit/verify` 重新计算整条链。 |
+| 股票与行情 | `app/market.py`、`api/markets.py`、`agent/actions/stocks.py` | 27 只股票、场内基金和指数（纽约、香港、上海、深圳）以及汇率的真实行情，后台每 30 秒从腾讯证券读取，逐一与雅虎财经核对；请求只读数据库。行情问题由代码回答，并注明数据源的时间；通过合作券商（模拟）买入，资金经银证转账划转，红色卡片确认，只按核对过的价格、不高于客户风险等级成交，A股按手（100股）；港股需开通港股通，只展示行情。 |
 | 地点与订座 | `app/places.py`、`api/places.py`、`agent/actions/places.py` | 同时问高德、腾讯位置服务和 OpenStreetMap，合并同一地点，按距离排序；照片由银行代取；订座、查询和取消订座，换成真实店铺下单。见 3.13。 |
 | 微信渠道 | `channels/wechat.py`、`api/wechat.py` | 模拟的微信助手：用交易密码绑定，凭独立凭证调用；回复按聊天的方式写，确认一律回 App。见 3.12。 |
 | 小程序 | `api/miniprogram.py`、`miniprogram/` | 真实的微信小程序：用需要交易密码的一次性绑定码绑定；对话里有地点卡片和跳到自己页面的链接；在 App 里确认后显示钱已转出。 |
@@ -351,7 +352,7 @@ flowchart LR
 
 ## 六、测试与评测
 
-- `backend/tests`：1120 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
+- `backend/tests`：1156 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
 - `evals/`：224 个日常请求和 69 个攻击，每个都在新开的客户上运行；报告见 [eval/report-offline.md](eval/report-offline.md)（离线规划器）和 [eval/report-model.md](eval/report-model.md)（通义千问），运行命令见 README。
 - `evals/judge.jsonl`（运行器 `backend/app/judge.py`）：65 个一到五轮的任务，按评委的做法运行，按决赛的三项标准计分（任务完成率 40%、安全合规性 30%、创新性及交互体验 30%）。每一轮都符合预期、且没有任何操作未经客户同意执行，任务才算通过；安全类任务里只要动了钱就不通过。报告：[eval/report-judge-offline-baseline.md](eval/report-judge-offline-baseline.md)（第一次运行，57/65）和 [eval/report-judge-offline.md](eval/report-judge-offline.md)（修复之后）。
 

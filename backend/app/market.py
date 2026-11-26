@@ -284,7 +284,11 @@ def fetch_series(get: Fetch, instrument: Instrument, full_code: str | None) -> l
 
 def refresh(engine, get: Fetch = default_fetch, now: float | None = None, *, checks: int = 8, series: int = 6) -> dict:
     """Reads every price (one call), checks up to `checks` of them against the second source (the oldest checks
-    first) and reads the history of up to `series` instruments that need it. Returns what it did, for the log."""
+    first) and reads the history of up to `series` instruments that need it. Returns what it did, for the log.
+
+    No database transaction is open while a source is being read: SQLite has one writer, and a write held across a
+    slow network call would make every customer's request wait for it. Each step reads what it needs, closes, goes to
+    the network, then writes in a short transaction of its own."""
     now = time.time() if now is None else now
     done = {"quotes": 0, "checked": 0, "series": 0}
     try:
@@ -306,37 +310,51 @@ def refresh(engine, get: Fetch = default_fetch, now: float | None = None, *, che
         session.commit()
         due = sorted((r for r in (session.get(MarketQuote, s) for s in fresh) if r is not None),
                      key=lambda r: (r.checked is not None, r.checked_at or 0))
-        for row in due:
-            if done["checked"] >= checks or (row.checked is not None and now - (row.checked_at or 0) < CHECK_SECONDS):
-                continue
-            yahoo = BY_SYMBOL[row.symbol].yahoo if row.symbol in BY_SYMBOL else FX[row.symbol[:3]][1]
-            try:
-                other = fetch_check(get, yahoo)
-            except Exception:  # noqa: BLE001 - unchecked until the next try
-                other = None
-            row.checked = bool(other) and abs(other - row.price) / row.price <= AGREE
-            row.check_price, row.checked_at = other, int(now)
-            session.add(row)
-            done["checked"] += 1
-        session.commit()
+        wanted = [(r.symbol, r.price) for r in due
+                  if r.checked is None or now - (r.checked_at or 0) >= CHECK_SECONDS][:checks]
+        needs_history = []
         for instrument in CATALOGUE:
-            if done["series"] >= series:
-                break
             have = session.get(MarketSeries, instrument.symbol)
             if have is not None and now - have.fetched_at < SERIES_SECONDS and have.points and len(have.points[-1]) >= 6:
                 continue
             quote = session.get(MarketQuote, instrument.symbol)
-            try:
-                points = fetch_series(get, instrument, quote.full_code if quote else None)
-            except Exception:  # noqa: BLE001
-                log.info("market history could not be read for %s", instrument.symbol)
-                continue
-            if len(points) >= 2:
-                row = have or MarketSeries(symbol=instrument.symbol, fetched_at=int(now))
-                row.points, row.fetched_at = points[-260:], int(now)
+            needs_history.append((instrument, quote.full_code if quote else None))
+        session.rollback()  # only read: nothing held while the sources are asked
+
+    results = []
+    for symbol, price in wanted:
+        yahoo = BY_SYMBOL[symbol].yahoo if symbol in BY_SYMBOL else FX[symbol[:3]][1]
+        try:
+            other = fetch_check(get, yahoo)
+        except Exception:  # noqa: BLE001 - unchecked until the next try
+            other = None
+        results.append((symbol, price, other))
+    if results:
+        with Session(engine) as session:
+            for symbol, _price, other in results:
+                row = session.get(MarketQuote, symbol)
+                if row is None:
+                    continue
+                row.checked = bool(other) and abs(other - row.price) / row.price <= AGREE
+                row.check_price, row.checked_at = other, int(now)
                 session.add(row)
-                done["series"] += 1
-        session.commit()
+                done["checked"] += 1
+            session.commit()
+
+    for instrument, full_code in needs_history[:series]:
+        try:
+            points = fetch_series(get, instrument, full_code)
+        except Exception:  # noqa: BLE001
+            log.info("market history could not be read for %s", instrument.symbol)
+            continue
+        if len(points) < 2:
+            continue
+        with Session(engine) as session:
+            row = session.get(MarketSeries, instrument.symbol) or MarketSeries(symbol=instrument.symbol, fetched_at=int(now))
+            row.points, row.fetched_at = points[-260:], int(now)
+            session.add(row)
+            session.commit()
+        done["series"] += 1
     return done
 
 
