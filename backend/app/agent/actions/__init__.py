@@ -12,6 +12,7 @@ from app.agent.actions import (  # noqa: F401
     queries,
     recommend,
     security,
+    stocks,
     subscriptions,
     wealth,
 )

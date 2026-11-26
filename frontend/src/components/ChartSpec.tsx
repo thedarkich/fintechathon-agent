@@ -86,7 +86,23 @@ function Part({ part }: { part: ChartPart }) {
           <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[var(--field)]"><div className="h-full rounded-full bg-[var(--action)]" style={{ width: `${part.w}%` }} /></div>
         </>
       )}
+      {part.type === 'line' && (
+        <>
+          <p className="num mb-1 flex justify-between text-xs text-ink2"><span>{part.high}</span></p>
+          <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="h-32 w-full" aria-hidden>
+            <polygon points={`0,100 ${line(part.points)} 300,100`} fill={part.up ? 'var(--accent-wash, #e6f2ec)' : 'var(--cinnabar-wash, #fbe9e9)'} opacity="0.8" />
+            <polyline points={line(part.points)} fill="none" stroke={part.up ? 'var(--jade, #1a7f4f)' : 'var(--cinnabar, #c62828)'} strokeWidth="2"
+              vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </svg>
+          <p className="num mt-1 flex justify-between gap-3 text-xs text-ink2"><span>{part.from}</span><span>{part.low}</span><span>{part.to}</span></p>
+        </>
+      )}
       {part.note && <p className="mt-2 text-xs text-ink2">{part.note}</p>}
     </div>
   )
+}
+
+/** A line's points (each 0–100 between the period's low and high) as SVG coordinates in a 300×100 box. */
+function line(points: { y: number }[]) {
+  return points.map((p, i) => `${(i / Math.max(points.length - 1, 1)) * 300},${96 - p.y * 0.92}`).join(' ')
 }

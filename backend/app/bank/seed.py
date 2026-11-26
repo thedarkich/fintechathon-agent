@@ -66,6 +66,20 @@ PRODUCTS = [
          redeem_days=7, fee_bp=150,
          description="投资海外市场，含汇率风险，赎回 T+7。",
          description_en="Overseas markets, with currency risk. Redemption takes T+7."),
+    # a fixed term: the money stays in for a year. The deposit's rate is a contract (and deposit insurance covers it);
+    # the closed-end product only has a benchmark, which is not a promise (资管新规: no guaranteed returns)
+    dict(code="DP0012", name="一年期定期存款", name_en="One-Year Fixed Deposit", kind="deposit",
+         risk_level=1, annual_yield_bp=100, return_1y_bp=100, max_drawdown_bp=0, min_fen=5_000,
+         redeem_days=0, fee_bp=0, lock_days=365,
+         description="年利率 1.00%，到期一次付息；属于存款，受存款保险保障（同一家银行每人最高 50 万元）。可以提前支取，但只按活期利率计息。",
+         description_en="1.00% a year, paid at maturity. A deposit, covered by deposit insurance (up to ¥500,000 per person per "
+                        "bank). It can come out early, but then earns only the demand rate."),
+    dict(code="WX0612", name="稳利一年封闭", name_en="Steady One-Year Closed-End", kind="closed",
+         risk_level=2, annual_yield_bp=300, return_1y_bp=0, max_drawdown_bp=40, min_fen=1_000_000,
+         redeem_days=1, fee_bp=0, lock_days=365,
+         description="封闭期一年，到期前不能赎回。业绩比较基准年化 3.00%，不代表实际收益，到期按实际净值兑付。",
+         description_en="Locked for one year: it can't be redeemed before maturity. Benchmark 3.00% a year, which is not a "
+                        "promise: it pays out at its actual value at maturity."),
 ]
 
 PAYEES = [

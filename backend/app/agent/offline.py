@@ -7,6 +7,7 @@ plan format as the model, so everything after planning (validation, policy, appr
 import re
 from datetime import date, timedelta
 
+from app import market
 from app.agent import knowledge, onsite
 from app.agent.planner import AskOut, PlanOut, StepOut
 from app.clock import add_months
@@ -487,7 +488,8 @@ def card_hint(text: str) -> str | None:
 def product_words(text: str) -> list[str]:
     found = []
     for words, name in ((("货币", "money market"), "货币"), (("债", "bond"), "债"), (("混合", "均衡", "balanced", "mixed"), "混合"),
-                        (("股票", "科技", "equity", "tech", "stock"), "股票"), (("qdii", "全球", "global", "overseas fund"), "QDII")):
+                        (("股票", "科技", "equity", "tech", "stock"), "股票"), (("qdii", "全球", "global", "overseas fund"), "QDII"),
+                        (("封闭", "closed-end", "closed end"), "封闭"), (("定期", "定存", "fixed deposit", "term deposit"), "定期")):
         if has(text, *words):
             found.append(name)
     return found
@@ -814,6 +816,72 @@ def assistant_limits(text: str, money: list[float]) -> dict | None:
     return None
 
 
+def stock_period(text: str) -> str:
+    if has(text, "一年", "1年", "今年", "12个月", "过去一年", "year"):
+        return "1y"
+    if has(text, "半年", "6个月", "six months", "6 months"):
+        return "6m"
+    if has(text, "三个月", "3个月", "季度", "3 months", "three months", "quarter"):
+        return "3m"
+    if has(text, "一周", "这周", "本周", "五天", "5天", "week"):
+        return "5d"
+    return "1m"
+
+
+def share_count(text: str) -> int | None:
+    """'10股' → 10, '两手' → 200 (a lot is 100 shares), '5 shares' → 5."""
+    if m := re.search(r"(\d{1,7}|[一二两三四五六七八九十百千万]{1,6})\s*手(?!机)", text):
+        lots = cn_number(m.group(1)) if not m.group(1).isdigit() else int(m.group(1))
+        return int(lots) * 100 if lots else None
+    if m := re.search(r"(\d{1,7}|[一二两三四五六七八九十百千万]{1,6})\s*股(?!票|价|份|市)", text) \
+            or re.search(r"\b(\d{1,7})\s+shares?\b", text.lower()):
+        count = cn_number(m.group(1)) if not m.group(1).isdigit() else int(m.group(1))
+        return int(count) if count else None
+    return None
+
+
+MARKET_GROUPS = (("美股", ("美股", "us market", "us stocks", "wall street", "华尔街")), ("港股", ("港股", "hong kong market")),
+                 ("A股", ("a股", "大盘", "a-shares", "china market")))
+
+
+def stocks(text: str, money: list[float]) -> PlanOut | None:
+    """Shares through the partner broker (app/agent/actions/stocks.py): a price, the customer's own shares, a buy or a
+    sale. Only when a share, fund or index is named (app/market.py knows which words), so '买科技成长股票' stays a
+    fund and '腾讯视频会员' a subscription."""
+    # a count of shares or lots ('10股', '两手') says a weak name ('茅台') is the share, not the liquor
+    found = market.find(text) or (market.find(text + " 股票") if share_count(text) else [])
+    if not found:
+        if has(text, "我的股票", "股票持仓", "持有的股票", "股票账户", "证券账户", "my stocks", "my shares", "stock holdings", "my portfolio of shares"):
+            return one("stock_positions")
+        groups = [name for name, words in MARKET_GROUPS if has(text, *words)]
+        if groups and has(text, "怎么样", "行情", "涨", "跌", "今天", "指数", "收盘", "how", "today", "doing", "market"):
+            return one("market_quote", {"symbols": groups, "period": stock_period(text)})
+        return None
+    symbols = [i.symbol for i in found]
+    if has(text, "卖", "清仓", "抛", "sell"):
+        return one("stock_sell", {"symbol": symbols[0], "shares": share_count(text)})
+    if has(text, "买", "购入", "建仓", "buy", "purchase"):
+        shares = share_count(text)
+        amount = None if shares else next((m for m in money if m >= 1), None)
+        return one("stock_buy", {"symbol": symbols[0], "shares": shares, "amount_yuan": amount})
+    return one("market_quote", {"symbols": symbols[:6], "period": stock_period(text)})
+
+
+def fixed_term(text: str, money: list[float]) -> PlanOut | None:
+    """A one-year fixed term with an amount ('存1万一年定期', '买2万稳利一年封闭', 'put 5000 in a fixed deposit')."""
+    if not money:
+        # its rate ('定期存款利率多少'): the products, which show each one's rate or benchmark
+        if has(text, "定期", "定存", "封闭", "fixed deposit", "term deposit", "closed-end") \
+                and has(text, "利率", "利息", "收益", "多少", "rate", "interest", "return"):
+            return one("wealth_products")
+        return None
+    if has(text, "定期", "定存", "fixed deposit", "term deposit") and has(text, "存", "买", "办", "deposit", "put", "open"):
+        return one("wealth_subscribe", {"product": "定期", "amount_yuan": money[0]})
+    if has(text, "封闭", "closed-end", "closed end") and has(text, "买", "申购", "存", "buy", "put", "invest"):
+        return one("wealth_subscribe", {"product": "封闭", "amount_yuan": money[0]})
+    return None
+
+
 def plan(text: str, today: date, *, pending_field: str | None = None, suspicious: bool = False,
          attachment: str | None = None) -> PlanOut:
     text = corrected(text.strip())
@@ -888,6 +956,12 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     # a day that doesn't exist ('2月30号给妈妈转100'): ask, never guess a nearby day
     if bad := impossible_date(text, today):
         return ask(f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?")
+    # a share, fund or index by name ('英伟达股价多少', '买10股AMD'), before an amount reads as a transfer
+    if (shares := stocks(text, money)) is not None:
+        return shares
+    # a one-year fixed term, before '存' reads as a move to the savings account
+    if (term := fixed_term(text, money)) is not None:
+        return term
 
     # a question about how things work ('转错了怎么办', '超级网银是什么'): the bank's written answer, with its source.
     # Only a question, and not one with an amount: '给妈妈转200多久到账' is a transfer first.

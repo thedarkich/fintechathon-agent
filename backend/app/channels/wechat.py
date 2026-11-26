@@ -18,7 +18,8 @@ MAX_LINES = 12
 PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "anomalies": "/bills", "analysis": "/bills",
          "balances": "/home", "notifications": "/home", "cards": "/controls", "subscriptions": "/subscriptions",
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
-         "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home"}
+         "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home",
+         "market": "/markets", "stock_positions": "/markets"}
 # the Mini Program's own pages for the same answers (miniprogram/pages): opened there instead of a link to copy
 MINI_PROGRAM_PAGES = {"balances": "/pages/accounts/accounts", "safe_to_spend": "/pages/accounts/accounts",
                       "spending": "/pages/spending/spending", "report": "/pages/spending/spending",

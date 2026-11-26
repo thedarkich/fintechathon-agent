@@ -7,7 +7,8 @@ no chart library): a headline figure (`big`) and up to three parts of four shape
 - columns: money over time (a bar per day or month), the highest one marked;
 - bars: one row per category, merchant or product, its share and its change against the period before;
 - split: the parts of a whole (where the salary goes, what the accounts hold), widths adding up to 100;
-- progress: how far towards a target (a savings goal, a split bill being paid back).
+- progress: how far towards a target (a savings goal, a split bill being paid back);
+- line: a price over time (a share's daily closes), scaled between the period's low and high.
 
 `aria` says the same in one sentence, for a screen reader and for 长辈模式's read-aloud.
 """
@@ -33,10 +34,10 @@ MAX_ROWS = 6
 
 # answers whose chart says everything the text said (its headline figure, the rows it listed): the chat shows the
 # chart in place of the text
-SHORT = {"report", "spending", "analysis", "balances", "safe_to_spend"}
+SHORT = {"report", "spending", "analysis", "balances", "safe_to_spend", "market"}
 # the answers 'show it as a chart' can draw again: reads only, never a step that needs a yes
 REDRAW = {"report", "spending", "transactions", "analyze", "balance", "safe_to_spend", "upcoming", "collections",
-          "wealth_holdings", "wealth_products", "wealth_compare", "wealth_recommend"}
+          "wealth_holdings", "wealth_products", "wealth_compare", "wealth_recommend", "market_quote", "stock_positions"}
 
 
 def t(lang: str, zh: str, en: str) -> str:
@@ -125,6 +126,27 @@ def columns(title: str | None, points: list[tuple[str, int]], lang: str, *, shor
             "points": [{"h": width(v, top), "on": i == peak} for i, (_, v) in enumerate(points)],
             "from": short(points[0][0]), "to": short(points[-1][0]),
             "peak": t(lang, f"最高 {short(points[peak][0])} {money(top)}", f"Peak {short(points[peak][0])} {money(top)}")}
+
+
+def line(title: str | None, points: list[list], lang: str, *, show=str, note: str | None = None) -> dict | None:
+    """points: [day, close] oldest first. Each point's height is its place between the period's low (0) and high (100),
+    so a share that moved 3% still fills the box; at most 60 points (a phone is narrow), the last one always kept."""
+    closes = [(p[0], p[1]) for p in points if p[1] is not None]
+    if len(closes) < 2:
+        return None
+    step = max(1, -(-len(closes) // 60))
+    sample = closes[::step]
+    if sample[-1] != closes[-1]:
+        sample.append(closes[-1])
+    values = [c for _, c in closes]
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+    long = closes[0][0][:4] != closes[-1][0][:4] and len(closes) > 130
+    return {"type": "line", "title": title, "note": note, "up": values[-1] >= values[0],
+            "points": [{"y": round((c - low) / span * 100, 1)} for _, c in sample],
+            # over half a year the axis needs the year: '2025-11' to '2026-11', not '11-24' to '11-25'
+            "from": closes[0][0][:7] if long else day_label(closes[0][0]), "to": closes[-1][0][:7] if long else day_label(closes[-1][0]),
+            "low": t(lang, f"最低 {show(low)}", f"Low {show(low)}"), "high": t(lang, f"最高 {show(high)}", f"High {show(high)}")}
 
 
 def progress(title: str | None, done: int, target: int, lang: str, *, note: str | None = None) -> dict | None:
@@ -412,10 +434,66 @@ def transactions(card: dict, lang: str) -> dict | None:
                  aria=t(lang, "按商户的支出", "Spending by merchant"))
 
 
+PERIOD_WORDS = {"5d": ("近一周", "Past week"), "1m": ("近一个月", "Past month"), "3m": ("近三个月", "Past 3 months"),
+                "6m": ("近半年", "Past 6 months"), "1y": ("近一年", "Past year")}
+
+
+def market_chart(card: dict, lang: str) -> dict | None:
+    """A price answer: the first instrument's price and day's move, its closes over the period, and the others' moves."""
+    from app import market
+
+    items = card.get("items") or []
+    if not items:
+        return None
+    q = items[0]
+    name = q["name"] if lang == "zh" else q["name_en"]
+    show = lambda v: market.price_text(v, q["currency"], q["kind"])  # noqa: E731
+    cap = market.cap_text(q.get("market_cap"), q["currency"], lang)
+    state = t(lang, "交易中" if q["open"] else "休市 · 最近收盘价", "open" if q["open"] else "closed · last close")
+    big = {"label": name if q["kind"] == "index" else f"{name} {q['symbol']}", "value": show(q["price"]),
+           "change": f"{q['change_pct']:+.2f}%", "tone": "good" if q["change_pct"] > 0 else "bad" if q["change_pct"] < 0 else None,
+           "sub": " · ".join(x for x in (t(lang, f"市值约 {cap}", f"market cap about {cap}") if cap else None, state) if x)}
+    period = PERIOD_WORDS.get(card.get("period") or "1m", PERIOD_WORDS["1m"])
+    drawn = line(t(lang, f"{period[0]}收盘价", f"{period[1]}, closing prices"), (card.get("series") or {}).get("points") or [],
+                 lang, show=show)
+    others = bars(t(lang, "日涨跌", "On the day"), [
+        {"label": (o["name"] if lang == "zh" else o["name_en"]), "value": abs(o["change_pct"]) or 0.01,
+         "show": market.price_text(o["price"], o["currency"], o["kind"]), "delta": f"{o['change_pct']:+.2f}%",
+         "tone": "good" if o["change_pct"] > 0 else "bad" if o["change_pct"] < 0 else None,
+         "color": GREEN if o["change_pct"] >= 0 else RED} for o in items]) if len(items) > 1 else None
+    checked = all(o.get("checked") for o in items)
+    source = t(lang, "腾讯证券" + (" · 已与雅虎财经核对" if checked else " · 第二数据源未核对"),
+               "Tencent Securities" + (" · checked with Yahoo Finance" if checked else " · not yet confirmed by a second source"))
+    when = market.time_text(q.get("at"), q["market"], lang)
+    return chart(None, [drawn, others], big=big, note=f"{source} · {when}" if when else source,
+                 aria=t(lang, f"{name}{show(q['price'])}，日涨跌{q['change_pct']:+.2f}%", f"{name} {show(q['price'])}, {q['change_pct']:+.2f}% on the day"))
+
+
+def stock_positions_chart(card: dict, lang: str) -> dict | None:
+    items = [i for i in card.get("items") or [] if i.get("value_fen") is not None]
+    if not items:
+        return None
+    moved = card["gain_fen"]
+    big = {"label": t(lang, "股票持仓市值", "Shares now worth"), "value": money(card["value_fen"]),
+           "change": t(lang, f"盈亏 {signed(moved)}", f"{signed(moved)} gain or loss") if moved else None,
+           "tone": "good" if moved > 0 else "bad" if moved < 0 else None,
+           "sub": t(lang, f"成本 {money(card['cost_fen'])} · 合作券商（演示）", f"cost {money(card['cost_fen'])} · partner broker (demo)")}
+    name = lambda i: i["name"] if lang == "zh" else i["name_en"]  # noqa: E731
+    parts = [{"label": name(i), "value": i["value_fen"], "show": money(i["value_fen"]), "color": SERIES[n % len(SERIES)]}
+             for n, i in enumerate(items)]
+    gains = bars(t(lang, "每只的盈亏", "Gain or loss on each"), [
+        {"label": name(i), "value": i["gain_fen"], "show": signed(i["gain_fen"]) if i["gain_fen"] else money(0),
+         "hint": f"{i['gain_fen'] / i['cost_fen'] * 100:+.2f}%" if i["cost_fen"] else None,
+         "color": GREEN if i["gain_fen"] >= 0 else RED} for i in items])
+    return chart(None, [split(t(lang, "持仓分布", "What you hold"), parts), gains], big=big,
+                 aria=t(lang, f"股票持仓市值{money(card['value_fen'])}", f"Shares worth {money(card['value_fen'])}"))
+
+
 BUILDERS = {"report": report, "spending": spending, "analysis": analysis, "balances": balances,
             "safe_to_spend": safe_to_spend, "month_budget": month_budget, "savings_goal": savings_goal,
             "holdings": holdings, "compare": compare, "products": products, "subscriptions": subscriptions,
-            "upcoming": upcoming, "collections": collections, "transactions": transactions}
+            "upcoming": upcoming, "collections": collections, "transactions": transactions,
+            "market": market_chart, "stock_positions": stock_positions_chart}
 
 
 def for_card(card: dict | None, lang: str) -> dict | None:

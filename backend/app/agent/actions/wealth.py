@@ -17,7 +17,8 @@ from app.money import bp, to_fen, yuan
 LEVEL = {1: ("保守型 C1", "Conservative (C1)"), 2: ("稳健型 C2", "Cautious (C2)"), 3: ("平衡型 C3", "Balanced (C3)"),
          4: ("成长型 C4", "Growth (C4)"), 5: ("进取型 C5", "Aggressive (C5)")}
 KIND = {"money_market": ("货币基金", "money-market fund"), "bond": ("债券基金", "bond fund"),
-        "mixed": ("混合基金", "mixed fund"), "equity": ("股票基金", "equity fund"), "qdii": ("QDII 基金", "QDII fund")}
+        "mixed": ("混合基金", "mixed fund"), "equity": ("股票基金", "equity fund"), "qdii": ("QDII 基金", "QDII fund"),
+        "closed": ("封闭式理财", "closed-end product"), "deposit": ("定期存款", "fixed deposit")}
 # the risk warning banks print next to wealth products (agent/compliance.py checks every answer carries it)
 DISCLAIMER = (WARNING[0] + "以上为模拟产品，仅用于演示，不构成投资建议。", WARNING[1] + " These are simulated demo products, not investment advice.")
 
@@ -37,7 +38,7 @@ def profile(ctx: Ctx) -> RiskProfile | None:
 def product_view(p: WealthProduct, ctx: Ctx, level: int | None) -> dict:
     return {"code": p.code, "name": p.name if ctx.lang == "zh" else p.name_en, "kind": p.kind, "risk_level": p.risk_level,
             "yield_bp": p.annual_yield_bp, "return_1y_bp": p.return_1y_bp, "max_drawdown_bp": p.max_drawdown_bp,
-            "min_fen": p.min_fen, "redeem_days": p.redeem_days, "fee_bp": p.fee_bp,
+            "min_fen": p.min_fen, "redeem_days": p.redeem_days, "fee_bp": p.fee_bp, "lock_days": p.lock_days,
             "description": p.description if ctx.lang == "zh" else p.description_en,
             "suitable": level is not None and p.risk_level <= level}
 
@@ -53,7 +54,7 @@ def holdings_run(ctx: Ctx, r: dict) -> dict:
         items.append({"code": h.product_code, "name": p.name if ctx.lang == "zh" else p.name_en, "principal_fen": h.principal_fen,
                       "value_fen": h.value_fen, "gain_fen": h.value_fen - h.principal_fen,
                       "return_pct": round((h.value_fen - h.principal_fen) / h.principal_fen * 100, 2) if h.principal_fen else 0,
-                      "since": h.since[:10], "risk_level": p.risk_level})
+                      "since": h.since[:10], "risk_level": p.risk_level, "kind": p.kind, "matures_on": h.matures_on})
     p = profile(ctx)
     return {"items": items, "value_fen": sum(i["value_fen"] for i in items), "gain_fen": sum(i["gain_fen"] for i in items),
             "profile_level": p.level if p else None, "assessed_on": p.assessed_at[:10] if p else None}
@@ -67,8 +68,10 @@ def holdings_reply(ctx: Ctx, r: dict, res: dict) -> str:
         return ctx.t("您目前没有理财持仓。", "You hold no investments.") + "\n" + risk
     lines = [ctx.t(f"理财总市值 {yuan(res['value_fen'])}，累计收益 {yuan(res['gain_fen'])}：",
                    f"Investments worth {yuan(res['value_fen'])}, total gain {yuan(res['gain_fen'])}:")]
-    lines += [ctx.t(f"· {i['name']}：本金 {yuan(i['principal_fen'])}，市值 {yuan(i['value_fen'])}，收益 {yuan(i['gain_fen'])}（{i['return_pct']:+.2f}%），{i['since']} 起",
-                    f"· {i['name']}: invested {yuan(i['principal_fen'])}, now {yuan(i['value_fen'])}, gain {yuan(i['gain_fen'])} ({i['return_pct']:+.2f}%) since {i['since']}")
+    lines += [ctx.t(f"· {i['name']}：本金 {yuan(i['principal_fen'])}，市值 {yuan(i['value_fen'])}，收益 {yuan(i['gain_fen'])}（{i['return_pct']:+.2f}%），{i['since']} 起"
+                    + (f"，{i['matures_on']} 到期" if i.get("matures_on") else ""),
+                    f"· {i['name']}: invested {yuan(i['principal_fen'])}, now {yuan(i['value_fen'])}, gain {yuan(i['gain_fen'])} ({i['return_pct']:+.2f}%) since {i['since']}"
+                    + (f", matures {i['matures_on']}" if i.get("matures_on") else ""))
               for i in res["items"]]
     return "\n".join([*lines, risk])
 
@@ -98,7 +101,11 @@ def products_run(ctx: Ctx, r: dict) -> dict:
 
 
 def product_line(ctx: Ctx, p: dict) -> str:
-    ret = ctx.t(f"七日年化 {bp(p['yield_bp'])}", f"7-day annualised {bp(p['yield_bp'])}") if p["yield_bp"] else \
+    ret = ctx.t(f"年利率 {bp(p['yield_bp'])}，存一年，受存款保险保障", f"{bp(p['yield_bp'])} a year for one year, covered by deposit insurance") \
+        if p["kind"] == "deposit" else \
+        ctx.t(f"业绩比较基准 {bp(p['yield_bp'])}（不代表实际收益），封闭一年", f"benchmark {bp(p['yield_bp'])} (not a promise), locked for a year") \
+        if p["kind"] == "closed" else \
+        ctx.t(f"七日年化 {bp(p['yield_bp'])}", f"7-day annualised {bp(p['yield_bp'])}") if p["yield_bp"] else \
         ctx.t(f"近一年 {bp(p['return_1y_bp'])}，最大回撤 {bp(p['max_drawdown_bp'])}", f"1-year {bp(p['return_1y_bp'])}, max drawdown {bp(p['max_drawdown_bp'])}")
     fit = "" if p["suitable"] else ctx.t("（超出您的风险等级）", " (above your risk level)")
     return f"· {p['name']} R{p['risk_level']} {KIND[p['kind']][0 if ctx.lang == 'zh' else 1]}，{ret}{fit}" if ctx.lang == "zh" \
@@ -274,8 +281,20 @@ def subscribe_resolve(ctx: Ctx, args: SubscribeArgs) -> dict:
         raise Refuse("BELOW_MINIMUM", f"起购金额为 {yuan(product.min_fen)}。", f"The minimum is {yuan(product.min_fen)}.")
     if ledger.checking(ctx.session, ctx.user.id).balance_fen < fen:
         raise Refuse("INSUFFICIENT_FUNDS", "活期余额不足。", "Not enough in the current account.")
+    term = {"kind": product.kind, "lock_days": product.lock_days,
+            "matures_on": (ctx.today + timedelta(days=product.lock_days)).isoformat()} if product.lock_days else {"kind": product.kind}
     return {"code": product.code, "product": product.name, "product_en": product.name_en, "risk_level": product.risk_level,
-            "fen": fen, "fee_bp": product.fee_bp, "level": p.level}
+            "fen": fen, "fee_bp": product.fee_bp, "level": p.level, **term}
+
+
+def term_words(ctx: Ctx, r: dict) -> str:
+    if not r.get("lock_days"):
+        return ""
+    if r.get("kind") == "deposit":
+        return ctx.t(f"；存一年，{r['matures_on']} 到期付息，提前支取只按活期利率计息",
+                     f"; for one year, interest paid on {r['matures_on']}; taken out early it earns only the demand rate")
+    return ctx.t(f"；封闭一年，{r['matures_on']} 前不能赎回，业绩比较基准不代表实际收益",
+                 f"; locked until {r['matures_on']}, and the benchmark is not a promise")
 
 
 def subscribe_run(ctx: Ctx, r: dict) -> dict:
@@ -290,6 +309,8 @@ def subscribe_run(ctx: Ctx, r: dict) -> dict:
     holding.principal_fen += r["fen"]
     holding.value_fen += invested
     holding.updated_at = clock.iso(ctx.now)
+    if r.get("matures_on"):  # one holding per product: the whole of it stays in until the latest purchase's term ends
+        holding.matures_on = max(holding.matures_on or "", r["matures_on"])
     ctx.session.add(holding)
     return {"txn_id": txn.id, "fen": r["fen"], "invested_fen": invested}
 
@@ -312,7 +333,8 @@ register(Action(
     name="wealth_subscribe", args=SubscribeArgs, help="Buy an investment product (suitability checked). product, amount_yuan.",
     resolve=subscribe_resolve, run=subscribe_run,
     describe=lambda ctx, r: ctx.t(f"从活期申购 {r['product']}（R{r['risk_level']}）{yuan(r['fen'])}，费率 {bp(r['fee_bp'])}",
-                                  f"Buy {yuan(r['fen'])} of {r['product_en']} (R{r['risk_level']}) from the current account, fee {bp(r['fee_bp'])}"),
+                                  f"Buy {yuan(r['fen'])} of {r['product_en']} (R{r['risk_level']}) from the current account, fee {bp(r['fee_bp'])}")
+    + term_words(ctx, r),
     reply=lambda ctx, r, res: ctx.t(f"已申购 {r['product']} {yuan(res['fen'])}（扣除费用后计入 {yuan(res['invested_fen'])}）。模拟产品，不构成投资建议。",
                                     f"Bought {yuan(res['fen'])} of {r['product_en']} ({yuan(res['invested_fen'])} after fees). Simulated product, not advice."),
     rule="R_INVESTMENT", compensate=subscribe_compensate,
@@ -334,19 +356,33 @@ def redeem_resolve(ctx: Ctx, args: RedeemArgs) -> dict:
         raise Refuse("NO_HOLDING", "没有找到对应的持仓。", "No matching holding.")
     holding = found.value
     product = ctx.session.get(WealthProduct, holding.product_code)
-    fen = holding.value_fen if args.amount_yuan is None else to_fen(args.amount_yuan)
-    if fen > holding.value_fen:
-        raise Refuse("OVER_HOLDING", f"持仓市值只有 {yuan(holding.value_fen)}。", f"The holding is only worth {yuan(holding.value_fen)}.")
+    matured = None
+    if product.lock_days and holding.matures_on:
+        if ctx.today.isoformat() < holding.matures_on:
+            if product.kind != "deposit":
+                raise Refuse("LOCKED", f"{product.name}封闭到 {holding.matures_on}，到期前不能赎回。",
+                             f"{product.name_en} is locked until {holding.matures_on} and can't be redeemed before then.")
+        elif holding.value_fen <= holding.principal_fen:
+            matured = holding.principal_fen + holding.principal_fen * product.annual_yield_bp * product.lock_days // 365 // 10_000
+    if product.lock_days:
+        args = RedeemArgs(product=args.product)  # a fixed term comes out whole
+    value = matured or holding.value_fen
+    fen = value if args.amount_yuan is None else to_fen(args.amount_yuan)
+    if fen > value:
+        raise Refuse("OVER_HOLDING", f"持仓市值只有 {yuan(value)}。", f"The holding is only worth {yuan(value)}.")
     arrives = ctx.today + timedelta(days=product.redeem_days)
     # the part of the principal this sale takes out, against what it brings back: selling below cost makes a loss real
-    loss = round(holding.principal_fen * fen / holding.value_fen) - fen if holding.value_fen else 0
+    loss = round(holding.principal_fen * fen / value) - fen if value else 0
+    early = bool(product.lock_days and holding.matures_on and ctx.today.isoformat() < holding.matures_on)
     return {"code": product.code, "product": product.name, "product_en": product.name_en, "fen": fen,
-            "all": fen == holding.value_fen, "redeem_days": product.redeem_days, "arrives_on": arrives.isoformat(),
-            "loss_fen": max(loss, 0)}
+            "all": fen == value, "redeem_days": product.redeem_days, "arrives_on": arrives.isoformat(),
+            "loss_fen": max(loss, 0), "matured_fen": matured, "early": early}
 
 
 def redeem_run(ctx: Ctx, r: dict) -> dict:
     holding = ctx.session.exec(select(Holding).where(Holding.user_id == ctx.user.id, Holding.product_code == r["code"])).first()
+    if r.get("matured_fen"):  # a fixed term that has ended: its year's interest (or benchmark return) is added first
+        holding.value_fen = r["matured_fen"]
     share = r["fen"] / holding.value_fen
     holding.principal_fen -= round(holding.principal_fen * share)
     holding.value_fen -= r["fen"]
@@ -364,8 +400,13 @@ register(Action(
     name="wealth_redeem", args=RedeemArgs, help="Sell (redeem) an investment back to the current account. product, amount_yuan (omit = all).",
     resolve=redeem_resolve, run=redeem_run,
     describe=lambda ctx, r: ctx.t(f"赎回 {r['product']} {yuan(r['fen'])} 到活期（真实产品 T+{r['redeem_days']} 到账，演示中立即到账）"
+                                  + ("。提前支取，只按活期利率计息（演示不计利息）" if r.get("early") else "")
+                                  + ("。已到期，含一年利息（封闭式产品演示按业绩比较基准计算，实际以到期净值为准）" if r.get("matured_fen") else "")
                                   + (f"。按现在的市值卖出会亏 {yuan(r['loss_fen'])}" if r.get("loss_fen") else ""),
                                   f"Redeem {yuan(r['fen'])} of {r['product_en']} to the current account (a real fund settles T+{r['redeem_days']}; the demo credits now)"
+                                  + (". Taken out early, it earns only the demand rate (no interest in the demo)" if r.get("early") else "")
+                                  + (". It has matured, with a year's interest (the closed-end product at its benchmark in the demo; "
+                                     "for real, at its value at maturity)" if r.get("matured_fen") else "")
                                   + (f". Selling at today's value loses {yuan(r['loss_fen'])}" if r.get("loss_fen") else "")),
     reply=lambda ctx, r, res: ctx.t(f"已赎回 {yuan(res['fen'])}，已存入活期账户。", f"Redeemed {yuan(res['fen'])} into your current account."),
     # selling below cost turns a paper loss into a real one, and urging a victim to cash out investments is a common

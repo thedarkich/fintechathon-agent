@@ -102,6 +102,7 @@ export type ChartPart =
   | { type: 'bars'; title?: string | null; note?: string | null; rows: { label: string; show: string; w: number; hint?: string | null; color: string; delta?: string | null; tone?: string | null }[] }
   | { type: 'split'; title?: string | null; note?: string | null; parts: { label: string; show: string; w: number; hint: string; color: string }[] }
   | { type: 'progress'; title?: string | null; note?: string | null; w: number; left: string; right: string }
+  | { type: 'line'; title?: string | null; note?: string | null; points: { y: number }[]; up: boolean; from: string; to: string; low: string; high: string }
 export interface ChartSpec {
   title?: string | null
   big?: { label: string; value: string; change?: string | null; tone?: string | null; sub?: string | null } | null
@@ -348,9 +349,17 @@ export interface Product {
   fee_bp: number
   description: string
   suitable: boolean
+  lock_days?: number | null
 }
 
-export interface Holding { code: string; name: string; principal_fen: number; value_fen: number; gain_fen: number; return_pct: number; since: string; risk_level: number }
+export interface Holding { code: string; name: string; principal_fen: number; value_fen: number; gain_fen: number; return_pct: number; since: string; risk_level: number; kind?: string; matures_on?: string | null }
+
+/** one row of the 行情 page: real prices, worked out and worded by the bank (app/api/markets.py) */
+export interface MarketRow {
+  symbol: string; name: string; kind: 'stock' | 'etf' | 'index'; market: 'us' | 'hk' | 'cn'; price: string; change_pct: number
+  cap: string | null; open: boolean; checked: boolean; at: string; tradable: boolean; risk: number; spark: number[]
+}
+export interface StockHolding { symbol: string; name: string; shares: number; cost_fen: number; value_fen: number | null; gain_fen: number | null }
 
 export interface Wealth {
   holdings: { items: Holding[]; value_fen: number; gain_fen: number }

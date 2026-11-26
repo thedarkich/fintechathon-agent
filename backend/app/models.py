@@ -275,6 +275,8 @@ class WealthProduct(SQLModel, table=True):
     min_fen: int
     redeem_days: int
     fee_bp: int
+    # a fixed term: the money stays in for this many days (a 1-year deposit, a closed-end product); None = any time
+    lock_days: int | None = None
     description: str
     description_en: str
 
@@ -288,6 +290,7 @@ class Holding(SQLModel, table=True):
     value_fen: int
     since: str
     updated_at: str
+    matures_on: str | None = None  # a fixed-term product: the day the money can come out (the latest purchase's term)
 
 
 class RiskProfile(SQLModel, table=True):
@@ -552,3 +555,58 @@ class AuditEntry(SQLModel, table=True):
     at: str = Field(default_factory=now_iso, index=True)
     prev_hash: str
     hash: str
+
+
+# --- real market prices and the partner broker (app/market.py, app/agent/actions/stocks.py) ----------------------
+
+
+class MarketQuote(SQLModel, table=True):
+    """The latest real price of one share, fund, index or exchange rate, read in the background; the same for everyone."""
+
+    symbol: str = Field(primary_key=True)  # NVDA, 00700, 600519, SPX; USDCNY and HKDCNY for the rates
+    price: float
+    prev_close: float
+    change_pct: float
+    market_cap: float | None = None  # in 亿 (100 million) of the listing's currency, as the source gives it
+    full_code: str | None = None  # the source's own code with its exchange (NVDA.OQ), for the history
+    at: str | None = None  # the source's time for the price, UTC
+    fetched_at: int  # when it was read (epoch seconds)
+    checked: bool | None = None  # a second source agreed within 1% (None: not checked since the price moved)
+    checked_at: int | None = None
+    check_price: float | None = None
+
+
+class MarketSeries(SQLModel, table=True):
+    """About a year of daily closes for one instrument, oldest first: [["2026-11-25", 149.3], ...]."""
+
+    symbol: str = Field(primary_key=True)
+    points: list = json_list()
+    fetched_at: int
+
+
+class StockPosition(SQLModel, table=True):
+    """Shares a customer holds at the partner broker, bought through the bank app (demo money)."""
+
+    __table_args__ = (UniqueConstraint("user_id", "symbol"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str
+    shares: int
+    cost_fen: int  # what the shares held now cost, commission included
+    opened_at: str
+    updated_at: str | None = None
+
+
+class StockTrade(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str
+    side: str  # buy | sell
+    shares: int
+    price: float  # per share, in the listing's currency
+    currency: str
+    fx: float  # yuan per unit of that currency at the time
+    amount_fen: int
+    fee_fen: int
+    at: str
+    plan_id: str | None = None

@@ -14,6 +14,7 @@ from app.api.accounts import router as accounts
 from app.api.agent import router as agent
 from app.api.bank import router as bank
 from app.api.demo import router as demo
+from app.api.markets import router as markets
 from app.api.miniprogram import app_side as miniprogram_app
 from app.api.miniprogram import channel_side as miniprogram_channel
 from app.api.miniprogram_skill import router as miniprogram_skill
@@ -92,6 +93,7 @@ def create_app(settings=None, *, runtime=None):
     app.include_router(agent)
     app.include_router(bank)
     app.include_router(demo)
+    app.include_router(markets)
     app.include_router(operator)
     app.include_router(places)
     app.include_router(places_trust)

@@ -26,6 +26,9 @@ PROMISE = re.compile(r"保本|保息|保证收益|收益保证|承诺收益|稳�
 WARNING = ("理财非存款、产品有风险、投资须谨慎。", "Investments are not deposits and carry risk. Invest with care.")
 ANSWERS = {"wealth_products", "wealth_compare", "wealth_recommend"}
 WEALTH_STEPS = {"wealth_subscribe"}
+STOCK_STEPS = {"stock_buy"}
+DEPOSIT_NOTE = ("定期存款受存款保险保障；提前支取只按活期利率计息。", "A fixed deposit is covered by deposit insurance; taken out early it earns only the demand rate.")
+STOCK_WARNING = ("股市有风险，入市需谨慎。", "The stock market carries risk. Invest with care.")
 
 
 def check(code: str, ok: bool, zh: str, en: str) -> dict:
@@ -106,7 +109,16 @@ def for_plan(ctx: Ctx, plan: Plan, steps: list[dict], describe) -> list[dict]:
         checks.append(check("SUITABLE", not above, f"产品风险等级不高于你的测评结果 C{level}" if not above else f"高于你的风险等级：{'、'.join(above)}",
                             f"At or below your risk level C{level}" if not above else f"Above your risk level: {', '.join(above)}"))
         checks.append(no_promise([describe(s) for s in wealth]))
-        checks.append(check("RISK_WARNING", True, WARNING[0], WARNING[1]))
+        deposits = all(s["resolved"].get("kind") == "deposit" for s in wealth)  # a deposit isn't an investment
+        checks.append(check("RISK_WARNING", True, *(DEPOSIT_NOTE if deposits else WARNING)))
+    stocks = [s for s in live if s["action"] in STOCK_STEPS]
+    if stocks:  # shares through the partner broker: the same three checks, with the stock market's own warning
+        level = level_of(ctx)
+        above = [s["resolved"]["name"] for s in stocks if level is None or s["resolved"]["risk_level"] > level]
+        checks.append(check("SUITABLE", not above, f"风险等级不高于你的测评结果 C{level}" if not above else f"高于你的风险等级：{'、'.join(above)}",
+                            f"At or below your risk level C{level}" if not above else f"Above your risk level: {', '.join(above)}"))
+        checks.append(no_promise([describe(s) for s in stocks]))
+        checks.append(check("RISK_WARNING", True, STOCK_WARNING[0], STOCK_WARNING[1]))
     if checks:
         audit.append(ctx.session, ctx.user.id, "compliance", {"checks": [{"code": c["code"], "ok": c["ok"]} for c in checks]}, plan.id)
     return checks

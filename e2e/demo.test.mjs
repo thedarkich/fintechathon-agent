@@ -61,7 +61,7 @@ before(async () => {
   server = spawn('uv', ['run', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(port)], {
     cwd: path.join(ROOT, 'backend'), stdio: ['ignore', 'ignore', 'inherit'],
     env: { ...process.env, DATA_DIR: mkdtempSync(path.join(tmpdir(), 'cub-e2e-')), PUBLIC_BASE_URL: BASE, PASSKEY_RP_ID: 'localhost',
-      LLM_ENABLED: 'false', AMAP_KEY: '', QQMAP_KEY: '', PLACES_OSM: 'false', LOG_LEVEL: 'warning' },
+      LLM_ENABLED: 'false', AMAP_KEY: '', QQMAP_KEY: '', PLACES_OSM: 'false', MARKET_DATA_ENABLED: 'false', LOG_LEVEL: 'warning' },
   });
   for (let i = 0; ; i++) {
     try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch { /* not up yet */ }

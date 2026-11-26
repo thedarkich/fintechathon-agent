@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     demo_accounts_enabled: bool = True
     # a one-click demo account's session lasts this long; after it, nobody can reach the account and it is removed
     demo_keep_hours: int = Field(default=48, ge=1, le=720)
+    # real share prices for the partner broker (app/market.py), read in the background; off = no market data at all
+    market_data_enabled: bool = True
     # Set when the app runs behind the Caddy proxy (deploy/docker-compose.yml): the visitor's address is then the last
     # X-Forwarded-For entry, which the proxy itself appends. Never set it when the app can be reached directly.
     behind_proxy: bool = False

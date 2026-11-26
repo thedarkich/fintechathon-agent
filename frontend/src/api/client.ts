@@ -1,4 +1,4 @@
-import type {
+import type { ChartSpec, MarketRow, StockHolding,
   AuditEntry,
   AuditLabels,
   ChatResult,
@@ -213,6 +213,9 @@ export const api = {
   cards: (lang: Lang) => request<{ items: BankCard[] }>(`/api/bank/cards?lang=${lang}`),
   payees: () => request<{ items: Payee[] }>('/api/bank/payees'),
   wealth: (lang: Lang) => request<Wealth>(`/api/bank/wealth?lang=${lang}`),
+  marketWatchlist: (lang: Lang) => request<{ items: MarketRow[]; live: boolean }>(`/api/market/watchlist?lang=${lang}`),
+  marketChart: (symbol: string, period: string, lang: Lang) => request<{ chart: ChartSpec | null }>(`/api/market/chart/${encodeURIComponent(symbol)}?period=${period}&lang=${lang}`),
+  marketPositions: (lang: Lang) => request<{ items: StockHolding[]; value_fen: number; gain_fen: number; chart: ChartSpec | null }>(`/api/market/positions?lang=${lang}`),
   scheduled: () => request<Scheduled>('/api/bank/scheduled'),
   transfers: (lang: Lang) => request<{ items: Transfer[] }>(`/api/bank/transfers?lang=${lang}`),
   payeePhone: () => request<{ items: PayeeSms[] }>('/api/payee-phone'),

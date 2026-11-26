@@ -140,6 +140,8 @@ PRODUCT_WORDS = {
     "mixed": ["混合", "均衡", "balanced", "mixed"],
     "equity": ["股票", "成长", "科技", "equity", "stock", "growth", "tech"],
     "qdii": ["qdii", "全球", "海外", "global", "overseas"],
+    "closed": ["封闭", "锁定一年", "closed-end", "closed end", "locked"],
+    "deposit": ["定期", "定存", "fixed deposit", "term deposit"],
 }
 
 

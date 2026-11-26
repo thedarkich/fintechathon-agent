@@ -10,7 +10,7 @@ from app.models import Message, Plan
 from app.money import capitals, yuan
 
 # answers the website draws from the bank's chart (app/charts.py); report and spending have their own charts there
-WEB_CHARTS = {"balances", "safe_to_spend", "holdings", "compare", "subscriptions", "analysis"}
+WEB_CHARTS = {"balances", "safe_to_spend", "holdings", "compare", "subscriptions", "analysis", "market", "stock_positions"}
 
 
 def with_chart(card: dict, lang: str) -> dict:

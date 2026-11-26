@@ -441,6 +441,10 @@ export function Result({ card }: { card: Card }) {
           value: <span className={`font-sans font-semibold ${c.status === 'active' ? 'text-jade' : 'text-cinnabar'}`}>{({ active: tr('Active', '正常'), frozen: tr('Frozen', '已冻结'), lost: tr('Reported lost', '已挂失') } as Record<string, string>)[c.status] ?? c.status}</span>,
         }))} />
       )
+    // a share price or the shares held (backend app/charts.py): the price, its line over the period, the source and time
+    case 'market':
+    case 'stock_positions':
+      return card.chart ? <div className="card p-4"><ChartSpec spec={card.chart} /></div> : null
     case 'holdings':
       if (card.chart) return <div className="card p-4"><ChartSpec spec={card.chart} /></div>
       return (

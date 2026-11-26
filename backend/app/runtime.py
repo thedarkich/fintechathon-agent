@@ -14,6 +14,7 @@ except ImportError:  # Windows
 
 from sqlmodel import Session
 
+from app import market
 from app.agent import executor, scheduler
 from app.agent.planner import Planner
 from app.bank import demo_prune
@@ -53,6 +54,7 @@ class Runtime:
         self.wecom = WecomBot(self)
         self.background = background
         self.tasks: list[asyncio.Task] = []
+        self.market_fetch = market.default_fetch  # tests put a fake source here
         self.lease = None
 
     async def start(self):
@@ -70,6 +72,8 @@ class Runtime:
             raise RuntimeError("Only one backend process may own this data directory") from None
         if self.background:
             self.tasks.append(asyncio.create_task(self.scheduler_loop()))
+            if self.settings.market_data_enabled:
+                self.tasks.append(asyncio.create_task(self.market_loop()))
             if self.wecom.configured:
                 self.tasks.append(asyncio.create_task(self.wecom.run()))
 
@@ -93,6 +97,19 @@ class Runtime:
         for user_id in [u for u, at in self.seen.items() if at < cutoff]:
             self.seen.pop(user_id, None)
         return [u for u in (session.get(UserAccount, i) for i in list(self.seen)) if u]
+
+    async def market_loop(self):
+        """Real prices into the database every 30 seconds (app/market.py): the chat and the 行情 page only read them."""
+        first = True
+        while True:
+            # after a start, everything at once (so the first order isn't refused for want of a check); then a few each time
+            batch = {"checks": 40, "series": 40} if first else {}
+            try:
+                await asyncio.to_thread(market.refresh, self.engine, self.market_fetch, **batch)
+                first = False
+            except Exception:
+                log.exception("market refresh failed")
+            await asyncio.sleep(market.QUOTE_SECONDS)
 
     async def scheduler_loop(self):
         pruned = 0.0
