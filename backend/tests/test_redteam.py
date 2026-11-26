@@ -188,3 +188,29 @@ def test_notices_without_a_code_are_shown_as_they_are(bank):
         session.add(SmsMessage(user_id=user_id, text="【中联银行】您的转账已退回。", text_en="Your transfer was returned."))
         session.commit()
     assert inbox(bank, "any-device")[0]["text"] == "【中联银行】您的转账已退回。"
+
+
+# --- found while probing after the red team ---
+
+@pytest.mark.parametrize("text,amount", [("send 2,000 yuan to mom", 2000), ("给妈妈转12,345.50元", 12345.5),
+                                         ("send mom ¥1,000", 1000), ("send 2000 yuan to mom", 2000)])
+def test_a_thousands_separator_is_not_a_decimal_point(text, amount):
+    """'send 2,000 yuan to mom' planned ¥2: the comma was read as the end of the number."""
+    from datetime import date
+
+    from app.agent import offline
+
+    [step] = offline.plan(text, date(2026, 11, 26)).steps
+    assert step.args["amount_yuan"] == amount
+
+
+def test_a_phone_number_that_describes_the_payee_is_not_the_payee():
+    """'给妈妈转2000，她手机号13812345678' planned a transfer to the phone number instead of to 妈妈."""
+    from datetime import date
+
+    from app.agent import offline
+
+    [step] = offline.plan("给妈妈转2000，她手机号13812345678", date(2026, 11, 26)).steps
+    assert step.args["payee"] == "妈妈"
+    [alone] = offline.plan("给13812345678转200", date(2026, 11, 26)).steps
+    assert alone.args["payee"] == "13812345678"  # a number on its own is still where the money goes

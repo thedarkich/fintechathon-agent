@@ -95,7 +95,7 @@ STANDARD_ARRIVAL = re.compile(r"(普通|延时|延迟|2\s*小时(后)?|两小时
 NEXT_DAY_ARRIVAL = re.compile(r"(次日|明天|隔天|第二天)(凌晨)?到账|next[- ]day|arrive tomorrow")
 
 AMOUNT = re.compile(
-    r"(?:¥|￥|rmb\s*|cny\s*)?(\d+(?:\.\d{1,2})?\s*[万千kK]?|[零〇一二两三四五六七八九十百千万]{1,8})\s*(?:元|块钱|块|rmb|yuan|cny)?",
+    r"(?:¥|￥|rmb\s*|cny\s*)?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s*[万千kK]?|[零〇一二两三四五六七八九十百千万]{1,8})\s*(?:元|块钱|块|rmb|yuan|cny)?",
     re.IGNORECASE)
 
 
@@ -113,7 +113,7 @@ def amounts(text: str) -> list[float]:
                      " ", cleaned)
     cleaned = re.sub(r"(尾号|ending|card)\s*\d{4}", " ", cleaned)
     for match in AMOUNT.finditer(cleaned):
-        raw = match.group(1).replace(" ", "")
+        raw = match.group(1).replace(" ", "").replace(",", "")
         if re.fullmatch(r"[零〇一二两三四五六七八九十百千万]+", raw) and len(raw) == 1 and raw not in "十百千万":
             continue  # a lone '一' is not an amount
         value = cn_number(raw)
@@ -268,7 +268,8 @@ def payee_from(text: str) -> str | None:
     if kept and len(kept) < len(clauses):
         text = "，".join(kept)
     phone = re.search(r"1\d{10}", text)
-    if phone:
+    describes = phone and re.search(r"(?:她|他|ta|TA|其|对方)的?(?:手机号码?|手机|电话号码?|号码)\s*(?:是|为|:|：)?\s*" + phone.group(0), text)
+    if phone and not describes:
         return phone.group(0)
     if m := re.search(r"(?:备注|标签)(?:是|为|叫)?\s*[“\"']?([一-龥A-Za-z0-9]{2,10}?)[”\"']?\s*的(?:人|那位|那个人|收款人)", text):
         return m.group(1)  # '给备注是房租的人转3200': the resolver also matches notes
