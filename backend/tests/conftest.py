@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.config import Settings
 from app.main import create_app
-from app.models import SmsMessage
+from app.models import SmsMessage, UserAccount
 from app.runtime import Runtime
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -71,4 +71,11 @@ def bank(tmp_path):
     with client:
         response = client.post("/api/register", json=CUSTOMER, headers=ORIGIN)
         assert response.status_code == 201, response.text
+        # the scenario tests move the bank clock and settle held transfers with the demo tools, which only a demo
+        # account may use (test_redteam checks that a registered one is refused)
+        with Session(runtime.engine) as session:
+            user = session.get(UserAccount, response.json()["user"]["id"])
+            user.demo = True
+            session.add(user)
+            session.commit()
         yield Bank(client, runtime)

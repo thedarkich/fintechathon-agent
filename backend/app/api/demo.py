@@ -27,9 +27,16 @@ class AdvanceIn(BaseModel):
 MAX_JUMP_SECONDS = 400 * 86400  # a birthday plan can wait most of a year
 
 
-def enabled(request: Request):
+def enabled(request: Request, user_id: str | None = None):
     if not request.app.state.runtime.settings.demo_tools_enabled:
         raise problem(403, "Demo tools are turned off.", "演示工具已关闭。")
+    if user_id is not None:
+        with Session(request.app.state.runtime.engine) as session:
+            user = session.get(UserAccount, user_id)
+        if user is None or not user.demo:
+            # the 24-hour limits, the held transfers and the safety lock count only if the clock and the bank can't be
+            # moved or reset: on a registered account they can't
+            raise problem(403, "Demo tools are only for demo accounts.", "演示工具只能在演示账户里使用。", "DEMO_ONLY")
 
 
 @router.get("/clock")
@@ -40,7 +47,7 @@ async def demo_clock(request: Request, user_id: str = Depends(require_user)):
 
 @router.post("/advance")
 async def advance(request: Request, body: AdvanceIn, user_id: str = Depends(require_user)):
-    enabled(request)
+    enabled(request, user_id)
     seconds = body.days * 86400 + body.hours * 3600
     with Session(request.app.state.runtime.engine) as session:
         if body.to:
@@ -66,7 +73,7 @@ class TransferStepIn(BaseModel):
 @router.post("/transfers/{transfer_id}")
 async def transfer_step(request: Request, transfer_id: str, body: TransferStepIn, user_id: str = Depends(require_user)):
     """Stage control for a demo: clear a waiting transfer now, or make the payee's bank return it."""
-    enabled(request)
+    enabled(request, user_id)
     with Session(request.app.state.runtime.engine) as session:
         row = session.get(Transfer, transfer_id)
         if row is None or row.user_id != user_id:
@@ -87,7 +94,7 @@ class FaultIn(BaseModel):
 async def fault(request: Request, body: FaultIn, user_id: str = Depends(require_user)):
     """Stage control for a demo of error recovery: the next transfer from the assistant times out, either before the
     bank gets it (lost_request) or after the bank has made it (lost_answer). 'none' disarms it."""
-    enabled(request)
+    enabled(request, user_id)
     with Session(request.app.state.runtime.engine) as session:
         current = session.get(DemoFault, user_id)
         if current is not None:
@@ -109,7 +116,7 @@ async def fault_status(request: Request, user_id: str = Depends(require_user)):
 
 @router.post("/reset")
 async def reset(request: Request, user_id: str = Depends(require_user)):
-    enabled(request)
+    enabled(request, user_id)
     with Session(request.app.state.runtime.engine) as session:
         user = session.get(UserAccount, user_id)
         reset_customer(session, user_id)

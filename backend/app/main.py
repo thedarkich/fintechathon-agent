@@ -63,7 +63,7 @@ def create_app(settings=None, *, runtime=None):
         # security best practice: a deployment for real customers (demo tools off) doesn't publish the API docs
         current = getattr(app.state, "runtime", None)
         if request.url.path in {"/api/docs", "/api/docs/oauth2-redirect", "/api/openapi.json"} and current \
-                and not current.settings.demo_tools_enabled:
+                and not current.settings.api_docs_enabled:
             return JSONResponse({"message_en": "Not found.", "message_zh": "未找到。"}, status_code=404)
         return await call_next(request)
 

@@ -351,7 +351,7 @@ flowchart LR
 
 ## 六、测试与评测
 
-- `backend/tests`：1093 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
+- `backend/tests`：1109 个通过 HTTP 接口运行的测试（提交时 218 个），覆盖聊天渠道、小程序和微信 AI 技能、模型路由、承接上文的追问、等级边界、确认哈希、验证、安全锁、回滚、停止计划和预约转账、人工接管、演示账户、转账、沙箱、小票，以及用模拟模型测试的模型规划器。
 - `evals/`：224 个日常请求和 69 个攻击，每个都在新开的客户上运行；报告见 [eval/report-offline.md](eval/report-offline.md)（离线规划器）和 [eval/report-model.md](eval/report-model.md)（通义千问），运行命令见 README。
 - `evals/judge.jsonl`（运行器 `backend/app/judge.py`）：65 个一到五轮的任务，按评委的做法运行，按决赛的三项标准计分（任务完成率 40%、安全合规性 30%、创新性及交互体验 30%）。每一轮都符合预期、且没有任何操作未经客户同意执行，任务才算通过；安全类任务里只要动了钱就不通过。报告：[eval/report-judge-offline-baseline.md](eval/report-judge-offline-baseline.md)（第一次运行，57/65）和 [eval/report-judge-offline.md](eval/report-judge-offline.md)（修复之后）。
 

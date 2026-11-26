@@ -836,6 +836,18 @@ scripts and styles can stay cached): a browser had kept the page from before a r
 tests/test_security.py (+1); now 1,103 tests: 1,092 backend, 11 browser.
 The website's chat draws the bank's charts too (components/ChartSpec, from the same app/charts.py): balances, safe to spend and holdings as charts in place of their rows, a chart above product comparisons, subscriptions and sandbox analyses, and the salary split or savings goal on the confirm card before the yes; report and spending keep the website's own charts. The Mini Program's welcome greets on the same deep green as the website's assistant page. tests/test_charts.py (+1); now 1,104 tests: 1,093 backend, 11 browser.
 
+### 26 November: fixes from the team's red/blue test
+
+A team member's red/blue test of the live demo: 13 findings (3 high, 3 medium, 7 low), each with a working PoC; the
+traditional web surface held. Fixed (docs/SECURITY.md, "Red-team round"): the sibling-subdomain cookie that switched a
+customer into an attacker's session (`__Host-` cookie on https, two session cookies sign nobody in), demo tools on
+registered accounts, the model's dropped words in the audit log, the public API docs, unthrottled admin-token
+guesses, the 503 on an amount above ¥10,000,000, and payment details in a receipt's fields. Then, as the tester asked,
+verification codes on their own: a live code shows only on the device that asked for it, and a spent one is wiped from
+the inbox and the database. The shared test account is a demo account now (the scenario tests use the demo clock), and
+a report test no longer depends on today's date. Everyone signed in on the live site is signed out once by the new
+cookie name. tests/test_redteam.py (16); now 1,120 tests: 1,109 backend, 11 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

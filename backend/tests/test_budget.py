@@ -101,8 +101,19 @@ def test_why_spending_rose_names_the_categories(bank):
     assert plan_of(body)["steps"][0]["action"] == "report"
     text = body["messages"][-1]["text"]
     assert "比上期同期多" in text and "增加最多：购物 +¥" in text  # the seeded month: shopping rose
-    fell = bank.chat("上个月的账单报告")["messages"][-1]["text"]
-    assert "比上期少" in fell and "增加最多" not in fell  # nothing to explain when it went down
+    # nothing to explain when spending went down (which seeded month fell depends on today's date, so the wording is
+    # checked on a month that fell)
+    from types import SimpleNamespace
+
+    from app.agent.actions.queries import report_reply
+
+    ctx = SimpleNamespace(lang="zh", t=lambda zh, en: zh)
+    fell = report_reply(ctx, {"period": "month"}, {
+        "start": "2026-09-01", "complete": True, "spend_fen": 900_000, "previous_spend_fen": 1_000_000,
+        "income_fen": 1_600_000, "net_fen": 700_000, "largest": [],
+        "categories": [{"category": "shopping", "fen": 300_000, "share": 0.33}],
+        "changes": [{"category": "shopping", "fen": 300_000, "previous_fen": 200_000}]})
+    assert "比上期少" in fell and "增加最多" not in fell
 
 
 def test_the_card_can_be_changed_by_saying_so(bank):

@@ -30,12 +30,12 @@ def test_public_account_routes_refuse_another_site(tmp_path):
         assert client.post("/api/login", json={"email": CUSTOMER["email"], "password": CUSTOMER["password"]}).status_code == 200
 
 
-def test_api_docs_follow_the_demo_tools_switch(tmp_path):
-    # SBP-4: a deployment for real customers (demo tools off) doesn't publish the API docs
-    with app_client(tmp_path / "off", demo_tools_enabled=False) as client:
+def test_api_docs_are_off_unless_asked_for(tmp_path):
+    # SBP-4, and the 26 November red team: the API docs mapped every route for an attacker; off by default, demo or not
+    with app_client(tmp_path / "off") as client:
         for path in ("/api/docs", "/api/openapi.json", "/api/docs/oauth2-redirect", "/docs/oauth2-redirect"):
             assert client.get(path).status_code == 404, path
-    with app_client(tmp_path / "on") as client:
+    with app_client(tmp_path / "on", api_docs_enabled=True) as client:
         assert client.get("/api/openapi.json").status_code == 200
 
 

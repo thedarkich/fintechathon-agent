@@ -167,6 +167,15 @@ def prepare(ctx: Ctx, plan: Plan) -> Plan:
             plan.status = "failed"
             save(plan, steps)
             return plan
+        except ValueError as exc:
+            if "amount out of range" not in str(exc):
+                raise
+            # above ¥10,000,000 (money.MAX_FEN): no account here can move it, so the step is refused, not a crash
+            fail_step(ctx, plan, step, "AMOUNT_OUT_OF_RANGE", "金额超出范围，请核对后重新输入。",
+                      "That amount is out of range. Check it and try again.")
+            plan.status = "failed"
+            save(plan, steps)
+            return plan
         if step.get("purpose"):  # the customer's own answer on the slip, never a planner argument
             resolved["purpose"] = step["purpose"]
         step["resolved"] = resolved

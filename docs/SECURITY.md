@@ -55,6 +55,21 @@ How it is enforced:
 | 5 rejected plans in 10 minutes | The assistant stops planning | As above |
 | 3 payments to payees added in the last 24 hours within an hour | No transfers or orders | As above |
 
+**Red-team round (26 November).** A team member's red/blue test of the live demo confirmed 13 findings (3 high, 3
+medium, 7 low); the traditional web surface (path traversal, SSRF, IDOR, injection, XSS, uploads, races, sign-in)
+held. Fixed: a session cookie planted from a sibling `*.sslip.io` site could switch a signed-in customer into the
+attacker's session (the session cookie is now `__Host-bank_session` on https, which only this host can set, and a
+request carrying two session cookies signs nobody in); the demo tools (clock, reset, held transfers, faults) work
+only on demo accounts, so a registered account's 24-hour limits and safety lock can't be reset; the audit log no
+longer keeps the model's dropped short answer; the API docs are off unless `API_DOCS_ENABLED`; wrong admin tokens
+stop after 10 per address in 10 minutes; an amount above ¥10,000,000 is refused instead of failing with 503; a
+receipt field carrying a card or account number or payment wording is flagged and its number masked. Verification
+codes, the credential most worth stealing here, are guarded on their own: the simulated phone shows a live code in full
+only on the device that asked for it (its X-Device-Id, kept hashed), a used, expired or out-of-attempts code is wiped
+from the inbox and the database for good, and the inbox can be read at most 60 times a minute; a code or PIN typed in
+the chat was already hidden before it is stored or reaches the model. Kept by design for the demo: the demo PIN shown
+on screen, the simulated SMS inbox in the app, sign-up saying an email is taken.
+
 **The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 
 **Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. An allowed module is handed over without the modules it imports for itself, those names are refused before the code runs, and the code can start no other process (a security audit on 25 November found that `statistics.sys.modules["os"]` passed the check, and that the AI copied such code when asked to use it verbatim; fixed the same day). Every run is audited with its code, hash, limits and outcome, and so is code the check refused.

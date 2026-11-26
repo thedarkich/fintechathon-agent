@@ -7,6 +7,7 @@ logged. Failures count towards the safety lock.
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from urllib.parse import urlparse
@@ -54,14 +55,30 @@ def check_pin(session: Session, user: UserAccount, pin: str | None, plan_id: str
         raise VerifyError(401, "BAD_PIN", "The PIN is incorrect.", "交易密码不正确。")
 
 
+CODE_IN_TEXT = re.compile(r"(验证码 ?|Code )\d{6}")
+WIPED = "••••••"
+
+
+def spend_code(session: Session, challenge_id: str) -> None:
+    """A code that can no longer be used (used, expired, out of attempts) leaves the simulated phone for good: the
+    message keeps what it was for, the six digits are gone, from the inbox and from the database."""
+    for row in session.exec(select(SmsMessage).where(SmsMessage.challenge_id == challenge_id)):
+        row.text, row.text_en = CODE_IN_TEXT.sub(rf"\g<1>{WIPED}", row.text), CODE_IN_TEXT.sub(rf"\g<1>{WIPED}", row.text_en)
+        session.add(row)
+
+
+def code_spent(challenge: Challenge | None) -> bool:
+    return challenge is None or challenge.used or challenge.expires_at < time.time() or challenge.attempts >= MAX_ATTEMPTS
+
+
 def send_sms(session: Session, user: UserAccount, *, plan_id: str | None, purpose: str, summary_zh: str,
-             summary_en: str) -> Challenge:
+             summary_en: str, device: str | None = None) -> Challenge:
     code = f"{secrets.randbelow(10**6):06d}"
     challenge = Challenge(user_id=user.id, plan_id=plan_id, purpose=purpose, kind="sms", code_hash=digest(code),
                           expires_at=int(time.time()) + CODE_SECONDS)
     session.add(challenge)
     session.add(SmsMessage(
-        user_id=user.id,
+        user_id=user.id, challenge_id=challenge.id, device=device,
         text=f"【中联银行】验证码 {code}，用于：{summary_zh}。5 分钟内有效。请勿告诉任何人，银行工作人员不会向您索要验证码。",
         text_en=f"[Central Union Bank] Code {code} for: {summary_en}. Valid for 5 minutes. Never share it; bank staff will never ask for it.",
     ))
@@ -82,10 +99,13 @@ def check_sms(session: Session, user: UserAccount, challenge_id: str | None, cod
     challenge.attempts += 1
     session.add(challenge)
     if not code or not hmac.compare_digest(digest(code.strip()), challenge.code_hash or ""):
+        if challenge.attempts >= MAX_ATTEMPTS:
+            spend_code(session, challenge.id)  # out of attempts: the code is of no use to anyone any more
         failed(session, user.id, "sms", plan_id)
         raise VerifyError(401, "BAD_CODE", "The code is incorrect.", "验证码不正确。")
     challenge.used = True
     session.add(challenge)
+    spend_code(session, challenge.id)
 
 
 # --- passkeys (WebAuthn) ---

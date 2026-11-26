@@ -22,11 +22,12 @@ from sqlmodel import Session
 from app import clock
 from app.agent import audit
 from app.api.security import (
-    SESSION_COOKIE,
+    cookie_name,
     hash_private,
     problem,
     refuse_other_sites,
     session_digest,
+    session_token,
     session_user_id,
 )
 from app.bank.seed import remind_now, seed_customer
@@ -166,13 +167,22 @@ def ip_limits(request: Request, scope: str, seconds: int, limit: int):
     return [(scope, ip, seconds, limit)] if ip else []
 
 
+def device_key(request: Request) -> str | None:
+    """This browser's device id (X-Device-Id, a random id the app keeps), hashed: who asked for a verification code."""
+    device = request.headers.get("x-device-id", "")
+    if not 0 < len(device) <= 64:
+        return None
+    runtime = request.app.state.runtime
+    return hash_private(device, runtime.settings.ip_hash_salt.get_secret_value() or runtime.fallback_salt)
+
+
 def device_limits(request: Request, scope: str, seconds: int, limit: int):
     device = request.headers.get("x-device-id", "")
     return [(scope, device, seconds, limit)] if 0 < len(device) <= 64 else []
 
 
 def end_session(request: Request):
-    token = request.cookies.get(SESSION_COOKIE, "")
+    token = session_token(request)
     if token:
         with Session(request.app.state.runtime.engine) as session:
             session.execute(delete(UserSession).where(UserSession.token_hash == session_digest(token)))
@@ -189,7 +199,7 @@ def start_session(request: Request, response: Response, user_id: str):
         session.execute(delete(UserSession).where(UserSession.expires_at <= now))
         session.add(UserSession(token_hash=session_digest(token), user_id=user_id, expires_at=now + ttl))
         session.commit()
-    response.set_cookie(SESSION_COOKIE, token, max_age=ttl, path="/", httponly=True, samesite="strict",
+    response.set_cookie(cookie_name(settings), token, max_age=ttl, path="/", httponly=True, samesite="strict",
                         secure=settings.public_base_url.startswith("https://"))
 
 
@@ -266,7 +276,7 @@ async def login(request: Request, response: Response, body: Credentials):
 async def logout(request: Request, response: Response):
     end_session(request)
     settings = request.app.state.runtime.settings
-    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict",
+    response.delete_cookie(cookie_name(settings), path="/", httponly=True, samesite="strict",
                            secure=settings.public_base_url.startswith("https://"))
     return {"ok": True}
 

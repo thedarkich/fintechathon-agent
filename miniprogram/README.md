@@ -140,7 +140,7 @@ node scripts/check-skill.js           # WeChat's limits, mcp.json against the co
 node scripts/check-skill.js --write   # after changing mcp.json: regenerate apis/schemas.js
 ```
 
-In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,093 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
+In the main repository this also checks the bank's routes (78 checks here, 85 there) and runs in `scripts/check.sh` with the bank's 1,109 backend tests; `backend/tests/test_miniprogram.py` covers linking, the token's limits, masking, chats and the skill routes.
 
 ## Project structure
 

@@ -15,6 +15,24 @@ from starlette.responses import JSONResponse
 from app.models import UserAccount, UserSession
 
 SESSION_COOKIE = "bank_agent_session"
+# On https the session cookie is a __Host- cookie: the browser only takes it from this exact host, Secure, for path /
+# and with no Domain, so another site under the same parent domain (any other *.sslip.io) can't plant one here. The
+# plain name is for http (the one-click start, the tests), where browsers refuse __Host- cookies.
+HOST_COOKIE = "__Host-bank_session"
+
+
+def cookie_name(settings) -> str:
+    return HOST_COOKIE if settings.public_base_url.startswith("https://") else SESSION_COOKIE
+
+
+def session_token(request: Request) -> str:
+    """This request's session token, or "" when it carries none or more than one. Two cookies of the same name are
+    what a cookie planted for a parent domain (Domain=sslip.io) looks like next to ours, and the browser decides
+    their order, so neither is trusted: the visitor is simply signed out."""
+    name = cookie_name(request.app.state.runtime.settings)
+    values = [part.split("=", 1)[1].strip() for part in request.headers.get("cookie", "").split(";")
+              if "=" in part and part.split("=", 1)[0].strip() == name]
+    return values[0] if len(values) == 1 else ""
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 MAX_BODY = 6 * 1024 * 1024
 # this site alone may ask for the microphone (voice input) and the location (places nearby); the browser still asks
@@ -42,7 +60,7 @@ def session_digest(token: str):
 def session_user_id(request: Request) -> str | None:
     """The signed-in customer for this request's session cookie, or None. Looked up once per request."""
     if "session_user_id" not in request.scope:
-        token = request.cookies.get(SESSION_COOKIE, "")
+        token = session_token(request)
         user_id = None
         if 20 <= len(token) <= 128:
             with Session(request.app.state.runtime.engine) as session:
@@ -103,9 +121,17 @@ def require_user(request: Request) -> str:
 
 
 def require_operator(request: Request) -> str:
-    """Bank operators: the admin token, or an account marked as operator."""
-    if has_admin_token(request):
-        return "admin-token"
+    """Bank operators: the admin token, or an account marked as operator. Wrong tokens are counted: a guesser is
+    stopped after 10 in 10 minutes from one address, and everyone after 200."""
+    scheme, _, supplied = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and supplied:
+        from app.api.accounts import ip_limits, throttle
+
+        limits = [("admin-token-all", "all", 600, 200), *ip_limits(request, "admin-token-ip", 600, 10)]
+        throttle(request, limits, count=False)
+        if has_admin_token(request):
+            return "admin-token"
+        throttle(request, limits)
     user_id = require_user(request)
     with Session(request.app.state.runtime.engine) as session:
         user = session.get(UserAccount, user_id)

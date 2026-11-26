@@ -16,7 +16,7 @@ from app.agent.actions.subscriptions import subscriptions_run
 from app.agent.actions.wealth import holdings_run, products_run
 from app.agent.core import Ctx
 from app.agent.verify import VerifyError
-from app.api.accounts import throttle
+from app.api.accounts import device_key, throttle
 from app.api.security import problem, require_user
 from app.bank import analysis, transfers
 from app.models import (
@@ -24,6 +24,7 @@ from app.models import (
     AuditEntry,
     BankAccount,
     Card,
+    Challenge,
     Collection,
     Conversation,
     Notification,
@@ -218,13 +219,30 @@ async def notifications_read(request: Request, user_id: str = Depends(require_us
 
 @router.get("/phone")
 async def phone(request: Request, user_id: str = Depends(require_user)):
-    """The simulated phone's SMS inbox (demo only: a real bank sends these to the customer's phone)."""
+    """The simulated phone's SMS inbox (demo only: a real bank sends these to the customer's phone). A verification
+    code is the credential most worth stealing, so it shows in full only on the device that asked for it, while it can
+    still be used; a used, expired or locked-out code is wiped from the message for good. Read at most 60 times a
+    minute (the verify window reads it every 2.5 s)."""
+    throttle(request, [("phone-read", user_id, 60, 60)])
+    here = device_key(request)
     with Session(request.app.state.runtime.engine) as session:
         user = session.get(UserAccount, user_id)
         rows = session.exec(select(SmsMessage).where(SmsMessage.user_id == user_id)
                             .order_by(SmsMessage.at.desc()).limit(20)).all()
-        return {"number": user.phone[:3] + "****" + user.phone[-4:],
-                "items": [{"id": m.id, "at": m.at, "text": m.text, "text_en": m.text_en} for m in rows]}
+        items = []
+        for m in rows:
+            text, text_en, hidden = m.text, m.text_en, None
+            if m.challenge_id:
+                if verify.code_spent(session.get(Challenge, m.challenge_id)):
+                    verify.spend_code(session, m.challenge_id)
+                    text, text_en, hidden = m.text, m.text_en, "spent"
+                elif m.device and m.device != here:
+                    text = verify.CODE_IN_TEXT.sub(rf"\g<1>{verify.WIPED}", text)
+                    text_en = verify.CODE_IN_TEXT.sub(rf"\g<1>{verify.WIPED}", text_en)
+                    hidden = "other_device"
+            items.append({"id": m.id, "at": m.at, "text": text, "text_en": text_en, "hidden": hidden})
+        session.commit()
+        return {"number": user.phone[:3] + "****" + user.phone[-4:], "items": items}
 
 
 # What the codes in the audit log mean, [zh, en] by kind of code. The entries keep their codes (they are hashed as
@@ -343,7 +361,7 @@ async def unlock_sms(request: Request, user_id: str = Depends(require_user)):
     with Session(request.app.state.runtime.engine) as session:
         user = session.get(UserAccount, user_id)
         challenge = verify.send_sms(session, user, plan_id=None, purpose="unlock", summary_zh="解除安全锁",
-                                    summary_en="lifting a safety lock")
+                                    summary_en="lifting a safety lock", device=device_key(request))
         session.commit()
         return {"challenge_id": challenge.id, "phone": user.phone[:3] + "****" + user.phone[-4:]}
 

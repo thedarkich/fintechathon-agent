@@ -13,7 +13,7 @@ from app.agent.actions import REGISTRY
 from app.agent.core import Ctx
 from app.agent.executor import PlanError
 from app.agent.verify import VerifyError
-from app.api.accounts import throttle
+from app.api.accounts import device_key, throttle
 from app.api.security import problem, require_user
 from app.api.views import message_view, plan_view
 from app.models import Conversation, Message, Plan, UserAccount
@@ -208,7 +208,8 @@ async def plan_sms(request: Request, plan_id: str, user_id: str = Depends(requir
         if lock:
             raise problem(423, locks.describe(lock, "en"), locks.describe(lock, "zh"), "LOCKED")
         zh, en = summary(context(session, user, plan, "zh"), plan)
-        challenge = verify.send_sms(session, user, plan_id=plan.id, purpose="plan", summary_zh=zh, summary_en=en)
+        challenge = verify.send_sms(session, user, plan_id=plan.id, purpose="plan", summary_zh=zh, summary_en=en,
+                                    device=device_key(request))
         session.commit()
         return {"challenge_id": challenge.id, "phone": user.phone[:3] + "****" + user.phone[-4:], "expires_in": verify.CODE_SECONDS}
 

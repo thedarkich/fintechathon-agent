@@ -498,6 +498,10 @@ class SmsMessage(SQLModel, table=True):
     at: str = Field(default_factory=now_iso)
     text: str
     text_en: str
+    # a verification code's message: its challenge (to wipe the code once it is spent) and the device that asked for it
+    # (a hash of its X-Device-Id), the only one that sees the code in full
+    challenge_id: str | None = None
+    device: str | None = None
 
 
 class Notification(SQLModel, table=True):

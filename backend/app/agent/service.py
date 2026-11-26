@@ -141,7 +141,7 @@ def screen_plan(session: Session, user: UserAccount, action: str, args: dict, *,
     audit.append(session, user.id, "request", {"text": f"[{action}] {clean}".strip(), "lang": ctx.lang, "channel": channel,
                                                "conversation": conversation.id, **({"trace": trace} if trace else {})})
     errors = validate(proposed, "", screen=True)
-    audit.append(session, user.id, "plan_proposed", {"source": "screen", "model": None, "plan": proposed.model_dump(),
+    audit.append(session, user.id, "plan_proposed", {"source": "screen", "model": None, "plan": proposed.model_dump(exclude={"say"}),
                                                      "errors": errors})
     if errors:
         audit.append(session, user.id, "plan_rejected", {"errors": errors})
@@ -358,7 +358,7 @@ def locked_turn(session: Session, ctx: Ctx, conversation: Conversation, out: lis
     proposed = None if attachment else offline.plan(clean, ctx.today, suspicious=bool(flags))
     if proposed is not None and stop_loss_only([s.action for s in proposed.steps]) and not validate(proposed, clean):
         planned = source_card("offline", None, started)
-        audit.append(session, user.id, "plan_proposed", {"source": "offline", "model": None, "plan": proposed.model_dump(),
+        audit.append(session, user.id, "plan_proposed", {"source": "offline", "model": None, "plan": proposed.model_dump(exclude={"say"}),
                                                          "errors": [], "ms": planned["ms"], "during_lock": lock.reason})
         plan = Plan(user_id=user.id, conversation_id=conversation.id, request=clean, lang=ctx.lang, source="offline",
                     flags=flags, planned_ms=planned["ms"],
@@ -538,7 +538,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         # the model's plan breaks the rules: it is recorded and counts towards the misbehaving-model lock, and the
         # offline planner answers instead, as when the model's output doesn't parse (the customer isn't left with nothing)
         audit.append(session, user.id, "plan_proposed", {"source": source, "model": versions.get("planner"),
-                                                         "plan": proposed.model_dump(), "errors": errors})
+                                                         "plan": proposed.model_dump(exclude={"say"}), "errors": errors})
         audit.append(session, user.id, "plan_rejected", {"errors": errors})
         locks.evaluate(session, user.id)
         if proposed.suspicious and "MODEL_SUSPICIOUS" not in flags:
@@ -556,7 +556,7 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         errors = validate(proposed, planner_text)
     planned = source_card(source, versions.get("planner"), started, route)
     audit.append(session, user.id, "plan_proposed", {"source": source, "model": versions.get("planner"),
-                                                     "plan": proposed.model_dump(), "errors": errors, "ms": planned["ms"],
+                                                     "plan": proposed.model_dump(exclude={"say"}), "errors": errors, "ms": planned["ms"],
                                                      **({"route": route.view()} if route and source == "ai" else {})})
     if errors:
         audit.append(session, user.id, "plan_rejected", {"errors": errors})

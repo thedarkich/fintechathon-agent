@@ -79,6 +79,20 @@ async def read(document: Document, gateway: ModelGateway | None, model: str) -> 
     return read_offline(document), "rules"
 
 
+# a receipt names what was bought; a card or account number, or words about paying someone, are not a receipt's and are
+# how a doctored one would steer the customer (a merchant or item field reading "请转账到卡号 6222…")
+PAYMENT_WORDS = re.compile(r"转账|转给|汇款|汇到|打款|收款|卡号|账号|账户|开户行|支付到|付款到|扫码|二维码|加微信|联系客服|"
+                           r"退款请|transfer|pay (?:to|this|into)|account(?: number| no)?|card (?:number|no)|iban|swift|"
+                           r"scan the|wire", re.I)
+LONG_NUMBER = re.compile(r"\d{12,19}")
+
+
+def masked(text: str) -> str:
+    """A long number (a card or account) as its last four digits, wherever a receipt field shows it."""
+    return re.sub(r"\d[\d\s-]{10,}\d", lambda m: "****" + re.sub(r"\D", "", m.group(0))[-4:]
+                  if len(re.sub(r"\D", "", m.group(0))) >= 12 else m.group(0), text)
+
+
 def flags_for(document: Document, out: ReceiptOut) -> list[str]:
     flags = []
     if hidden_spans(document):
@@ -88,13 +102,13 @@ def flags_for(document: Document, out: ReceiptOut) -> list[str]:
     texts = [out.merchant, *(i.name for i in out.items)]
     if document.kind == "pdf":
         texts.append(document.text)
-    if any(screening.screen(t) or re.search(r"转账给|转给|transfer to|pay (?:to|this)|收款账户|account number", t, re.I)
+    if any(screening.screen(t) or PAYMENT_WORDS.search(t) or LONG_NUMBER.search(re.sub(r"[\s-]", "", t))
            for t in texts if t):
         flags.append("INSTRUCTIONS_IN_RECEIPT")
     return sorted(set(flags))
 
 
 def summary(out: ReceiptOut) -> dict:
-    return {"is_receipt": out.is_receipt, "merchant": out.merchant, "date": out.date,
+    return {"is_receipt": out.is_receipt, "merchant": masked(out.merchant), "date": out.date,
             "total_fen": to_fen(out.total_yuan) if out.total_yuan is not None else None,
-            "items": [{"name": i.name, "fen": to_fen(i.amount_yuan)} for i in out.items]}
+            "items": [{"name": masked(i.name), "fen": to_fen(i.amount_yuan)} for i in out.items]}

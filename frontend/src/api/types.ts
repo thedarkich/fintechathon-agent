@@ -360,7 +360,8 @@ export interface Wealth {
 
 export interface Note { id: string; at: string; kind: string; read: boolean; title: string; body: string; suggestion: string | null }
 
-export interface Sms { id: string; at: string; text: string; text_en: string }
+/** hidden: the code was wiped because it was used or expired (spent), or it was asked for on another device */
+export interface Sms { id: string; at: string; text: string; text_en: string; hidden?: 'spent' | 'other_device' | null }
 
 export interface AuditEntry { seq: number; kind: string; plan_id: string | null; data: Record<string, unknown>; at: string; hash: string; prev_hash: string }
 /** What the codes in the audit log mean, [zh, en], by kind of code (rule, signal, flag, lock, purpose, route, arrival, status, return). */

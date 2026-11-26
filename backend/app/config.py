@@ -47,6 +47,9 @@ class Settings(BaseSettings):
 
     # The demo panel can move a customer's clock and reset their bank.
     demo_tools_enabled: bool = True
+    # The interactive API docs (/api/docs, /api/openapi.json): off unless asked for; a map of every route helps an
+    # attacker more than a judge.
+    api_docs_enabled: bool = False
     # 打开演示银行: a fresh throwaway account per click. Off, visitors sign in (for instance to an account a team shares)
     # or sign up; the demo tools above stay as they are.
     demo_accounts_enabled: bool = True

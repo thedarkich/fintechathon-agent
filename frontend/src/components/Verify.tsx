@@ -125,6 +125,8 @@ export function VerifyDialog({ plan, hasPasskey, onClose }: { plan: Plan; hasPas
                   <div className="mt-3 rounded-box bg-[var(--field)] px-3 py-2 text-cap">
                     <p className="text-xs font-semibold text-ink2">{tr('Simulated phone (demo only)', '模拟手机短信（仅演示）')}</p>
                     <p className="mt-1">{lang === 'zh' ? latest.text : latest.text_en}</p>
+                    {latest.hidden === 'other_device' && <p className="mt-1 text-xs text-ink2">{tr('The code shows only on the device that asked for it.', '验证码只显示在发起这次操作的设备上。')}</p>}
+                    {latest.hidden === 'spent' && <p className="mt-1 text-xs text-ink2">{tr('This code was used or has expired, so it is no longer shown.', '这个验证码已使用或已过期，不再显示。')}</p>}
                   </div>
                 )}
               </div>

@@ -5,6 +5,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { FlaskConical, X } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import { useLang } from '../i18n'
+import { useAuth } from '../lib/auth'
 import { useChat } from '../lib/chat'
 import { stamp } from '../lib/format'
 import { useHealth } from '../lib/server'
@@ -19,6 +20,7 @@ export function DemoDock() {
   const qc = useQueryClient()
   const { reload, newConversation } = useChat()
   const health = useHealth()
+  const { user } = useAuth()
   const [open, setOpen] = useState(false)
   const clock = useQuery({ queryKey: ['clock'], queryFn: api.clock, enabled: open })
   const fault = useQuery({ queryKey: ['demo-fault'], queryFn: api.demoFaultStatus, enabled: open })
@@ -36,7 +38,7 @@ export function DemoDock() {
     return () => document.removeEventListener('keydown', escape)
   }, [open])
 
-  if (!health.data?.demo_tools) return null
+  if (!health.data?.demo_tools || !user?.demo) return null  // the bank only runs them for demo accounts
 
   async function run(task: () => Promise<unknown>, done: string) {
     setBusy(true)
