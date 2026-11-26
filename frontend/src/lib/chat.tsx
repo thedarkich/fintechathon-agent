@@ -37,6 +37,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const starting = useRef<Promise<string> | null>(null)  // a new chat the server is still opening
   const chosenEmpty = useRef(false)  // the customer pressed New chat: an empty chat they asked for stays put
   const shown = useRef(0)  // how many messages are on screen, for the timer below
+  // bumped by every change made on this page (a send, a card's result, another chat opened): a look at the bank that
+  // began before one is out of date when it comes back, and is dropped instead of wiping the new messages
+  const changes = useRef(0)
+  const onScreen = useRef<string | null>(null)  // the chat on screen now, for answers that arrive late
+  const sending = useRef(false)  // two quick presses of Send send once
 
   const refreshBank = useCallback(() => {
     for (const key of BANK_QUERIES) void qc.invalidateQueries({ queryKey: [key] })
@@ -63,19 +68,23 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   // the same chat can go on in the WeChat Mini Program: while this page is visible and nothing is being sent, read it
   // again every few seconds and show what was added there (and the chat list, for a chat started on the phone)
   useEffect(() => { shown.current = messages.length }, [messages])
+  useEffect(() => { onScreen.current = conversationId }, [conversationId])
   useEffect(() => {
     if (!conversationId) return
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'visible' || pending || starting.current) return
+      if (document.visibilityState !== 'visible' || pending || sending.current || starting.current) return
+      const seen = changes.current
+      const stale = () => changes.current !== seen || sending.current || onScreen.current !== conversationId
       if (shown.current === 0 && !chosenEmpty.current) {
         // nothing typed here yet and no New chat pressed: a chat that began on the phone since is the one to show
         void api.conversations().then(({ items }) => {
+          if (stale()) return
           if (items[0] && items[0].id !== conversationId && shown.current === 0 && !chosenEmpty.current) void openConversation(items[0].id)
         }).catch(() => undefined)
         return
       }
       void api.conversation(conversationId).then((body) => {
-        if (body.conversation_id !== conversationId) return
+        if (stale() || body.conversation_id !== conversationId) return
         setMessages((current) => {
           const last = (list: Message[]) => list[list.length - 1]?.id
           if (body.messages.length === current.length && last(body.messages) === last(current)) return current
@@ -90,7 +99,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const send = useCallback(async (text: string, attachmentId?: string) => {
     const message = text.trim()
-    if (!message || pending) return
+    if (!message || pending || sending.current) return
+    sending.current = true
+    changes.current += 1
     setPending(message)
     setError('')
     navigate('/assistant')
@@ -108,11 +119,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setError(errorText(err, lang))
     } finally {
+      changes.current += 1
+      sending.current = false
       setPending(null)
     }
   }, [conversationId, lang, pending, navigate, qc, refreshBank, showPlan])
 
   const apply = useCallback((result: PlanResult) => {
+    changes.current += 1
     if (result.plan.source === 'screen') {
       qc.setQueryData(['plan', result.plan.id, lang], result.plan)
       refreshBank()
@@ -124,6 +138,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [lang, qc, refreshBank, showPlan])
 
   const newConversation = useCallback(async () => {
+    changes.current += 1
     chosenEmpty.current = true
     setMessages([])
     setEscalated(false)
@@ -140,8 +155,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   /** A chat from the history list: its messages come back as they were, cards and all. */
   const openConversation = useCallback(async (id: string) => {
+    changes.current += 1
+    const mine = changes.current
     try {
       const body = await api.conversation(id)
+      if (changes.current !== mine) return  // something else was opened or sent meanwhile
       setConversationId(body.conversation_id)
       setMessages(body.messages)
       setEscalated(body.escalated)

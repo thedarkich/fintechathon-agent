@@ -198,3 +198,27 @@ test('orders over the money set aside fail the compliance check until one comes 
   await button('确认', card).click();
   await shown('已安排');
 });
+
+test('the chat read again in the background (for the WeChat Mini Program) never wipes a message sent meanwhile', async () => {
+  // hold the next background read of this chat for 5 s with the chat as it was, and send while it is held
+  const messages = main().locator('[data-msg]');
+  let held = 0;
+  let released;
+  const done = new Promise((resolve) => { released = resolve; });
+  const reads = /\/api\/conversation\?conversation_id=/;
+  await page.route(reads, async (route) => {
+    if (route.request().method() !== 'GET' || held++) return route.continue();
+    const response = await route.fetch();
+    await new Promise((r) => setTimeout(r, 5000));
+    await route.fulfill({ response });
+    released();
+  });
+  await page.waitForRequest(reads, { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 300));
+  await say('给妈妈转100');
+  const sent = await messages.count();
+  await done;
+  await new Promise((r) => setTimeout(r, 800));
+  await page.unroute(reads);
+  assert.equal(await messages.count(), sent);
+});

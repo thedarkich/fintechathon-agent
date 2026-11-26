@@ -145,6 +145,7 @@ Page({
   },
 
   add(item) {
+    this.edits = (this.edits || 0) + 1
     const added = Object.assign({ id: nextId(), ts: Date.now() }, item)
     // 长辈模式: 小狐's words are read aloud as they arrive (with the speech plugin)
     if (this.data.senior && item.from === 'bot' && item.kind !== 'places') this.say(added)
@@ -187,8 +188,9 @@ Page({
     if (!this.server || this.syncing || this.data.busy || !app.globalData.token) return
     this.syncing = true
     const server = this.server
+    const edits = this.edits || 0 // a message added while this read was on its way: the bank's copy is older
     api.conversation(server).then((res) => {
-      if (server !== this.server || this.data.busy) return
+      if (server !== this.server || this.data.busy || (this.edits || 0) !== edits) return
       this.synced = res.count
       this.merge(res.items || [])
     }).catch(() => null).then(() => { this.syncing = false })
@@ -511,6 +513,7 @@ Page({
 
   newChat() {
     if (this.data.busy) return
+    this.edits = (this.edits || 0) + 1
     this.chatId = ''
     this.server = ''
     this.synced = null
