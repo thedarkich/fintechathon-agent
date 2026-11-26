@@ -145,3 +145,59 @@ def fit_lines(f: dict, zh: bool, yuan) -> list[str]:
 
 def ordinal(n: int) -> str:
     return f"{n}{'th' if 11 <= n % 100 <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+# --- both sides: the facts a bull and a bear would each point to, never a verdict ---
+
+def sides(m: dict | None, p: dict | None, zh: bool, show, rsi: float | None = None) -> tuple[list[str], list[str]]:
+    """The same numbers sorted into what is usually read as pointing up and what as pointing down. Each line is a fact
+    with its number; which side wins is not said, because no one knows."""
+    bull: list[str] = []
+    bear: list[str] = []
+
+    def side(up: bool, zh_text: str, en_text: str) -> None:
+        (bull if up else bear).append(zh_text if zh else en_text)
+
+    if p:
+        if p["above_ma20"] and p["above_ma60"]:
+            side(True, "收盘价在 20 日和 60 日均线之上（常被看作上升趋势）", "The close is above its 20- and 60-day averages (often read as an uptrend)")
+        elif not p["above_ma20"] and not p["above_ma60"]:
+            side(False, "收盘价在 20 日和 60 日均线之下（常被看作下降趋势）", "The close is below its 20- and 60-day averages (often read as a downtrend)")
+        if p["ma20_above_ma60"]:
+            side(True, "20 日均线在 60 日均线之上", "The 20-day average is above the 60-day")
+        else:
+            side(False, "20 日均线在 60 日均线之下", "The 20-day average is below the 60-day")
+        if p["from_high_pct"] <= -20:
+            side(True, f"比 52 周最高点 {show(p['high_52w'])} 低 {abs(p['from_high_pct']):.1f}%", f"{abs(p['from_high_pct']):.1f}% below the 52-week high of {show(p['high_52w'])}")
+        if p["from_low_pct"] <= 10:
+            side(False, f"离 52 周最低点 {show(p['low_52w'])} 只高 {p['from_low_pct']:.1f}%", f"Only {p['from_low_pct']:.1f}% above the 52-week low of {show(p['low_52w'])}")
+        if p["change_1y_pct"] >= 0:
+            side(True, f"过去一年上涨 {p['change_1y_pct']:.1f}%", f"Up {p['change_1y_pct']:.1f}% over the past year")
+        else:
+            side(False, f"过去一年下跌 {abs(p['change_1y_pct']):.1f}%", f"Down {abs(p['change_1y_pct']):.1f}% over the past year")
+        if p["volatility_pct"] >= 40:
+            side(False, f"近 60 日年化波动率 {p['volatility_pct']:.0f}%，波动很大", f"Annualised volatility of {p['volatility_pct']:.0f}% over 60 days: large swings")
+        if p["max_drawdown_pct"] <= -20:
+            side(False, f"过去一年从高点最多回落 {abs(p['max_drawdown_pct']):.1f}%", f"It fell as much as {abs(p['max_drawdown_pct']):.1f}% from a peak this year")
+        if p["volume_ratio"] and p["volume_ratio"] >= 1.5:
+            side(not m or not m["falling"], f"上一交易日成交量是 20 日均量的 {p['volume_ratio']:.1f} 倍",
+                 f"Volume in the last session was {p['volume_ratio']:.1f}× its 20-day average")
+    if rsi is not None and rsi < 30:
+        side(True, f"RSI(14) 为 {rsi:.1f}，低于 30（通常称为超卖）", f"RSI(14) is {rsi:.1f}, below 30 (usually called oversold)")
+    if rsi is not None and rsi > 70:
+        side(False, f"RSI(14) 为 {rsi:.1f}，高于 70（通常称为超买）", f"RSI(14) is {rsi:.1f}, above 70 (usually called overbought)")
+    if m:
+        for a in (m["after_20"], m["after_5"]):
+            if a and a["count"] >= 3:
+                higher = a["higher"] / a["count"]
+                side(higher >= 0.5,
+                     f"过去一年相近的{'下跌' if m['falling'] else '上涨'}之后 {a['days']} 个交易日，{a['count']} 次里 {a['higher']} 次更高（中位数 {a['median']:+.2f}%）",
+                     f"After the year's similar {'falls' if m['falling'] else 'rises'}, {a['days']} sessions later {a['higher']} of {a['count']} were higher (median {a['median']:+.2f}%)")
+                break
+        if m["sharp"] and m["falling"]:
+            side(False, f"上一交易日下跌 {abs(m['change_pct']):.2f}%，是一年里第 {m['rank']} 大的单日跌幅",
+                 f"It fell {abs(m['change_pct']):.2f}% in the last session, the {ordinal(m['rank'])} largest daily fall of the year")
+        if m["sharp"] and not m["falling"]:
+            side(True, f"上一交易日上涨 {m['change_pct']:.2f}%，是一年里第 {m['rank']} 大的单日涨幅",
+                 f"It rose {m['change_pct']:.2f}% in the last session, the {ordinal(m['rank'])} largest daily rise of the year")
+    return bull, bear

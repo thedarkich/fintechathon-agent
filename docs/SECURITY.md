@@ -109,7 +109,10 @@ left in the current account (app/market_analysis.py). 'Fits' means the rules all
 reply says the decision is theirs and that past moves don't predict the next one. Giving stock picks takes a
 securities advisory licence, and the model's short answer still may not pick or promise. Sharp moves (3% for a share,
 2% for a fund, 1.5% for an index) in what a customer holds or watches, and prices they set, become one notice each
-(app/market_alerts.py), stating facts and offering the analysis.
+(app/market_alerts.py), stating facts and offering the analysis. The answer also lists both sides, each a fact with
+its number and no verdict, and the steps the bank took (understand, check the price against a second source,
+technicals, history, risk and fit, compliance on the very text shown), each with who did it and how long it took.
+A long answer cut for a chat keeps its last line, where the risk warning sits.
 
 **The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 

@@ -13,12 +13,15 @@ Hong Kong shares are shown but not traded: buying them from the mainland goes th
 has its own conditions. The partner broker is simulated; the prices are real; the money is the demo bank's.
 """
 
+import re
+import time
 from typing import Annotated, Literal
 
 from pydantic import Field
 from sqlmodel import select
 
-from app import clock, market, market_alerts, market_analysis
+from app import clock, indicators, market, market_alerts, market_analysis
+from app.agent import compliance
 from app.agent.actions.wealth import LEVEL, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
@@ -420,11 +423,22 @@ def analysis_resolve(ctx: Ctx, args: AnalysisArgs) -> dict:
 
 def analysis_run(ctx: Ctx, r: dict) -> dict:
     instrument = BY_SYMBOL[r["symbol"]]
+    clock_ms = {}
+    t0 = time.perf_counter()
     q = live_quote(ctx, instrument, trade=False)
     bars = market.series(ctx.session, instrument, 400)
+    t1 = time.perf_counter()
+    profile_now = market_analysis.profile(bars)
+    closes = [b[1] for b in bars]
+    rsi = indicators.rsi(closes)[-1] if len(closes) > 15 else None
+    t2 = time.perf_counter()
+    moved = market_analysis.move(bars, instrument.kind)
+    t3 = time.perf_counter()
+    clock_ms.update(data=round((t1 - t0) * 1000, 1), technicals=round((t2 - t1) * 1000, 1), history=round((t3 - t2) * 1000, 1))
     result = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(ctx.session, instrument, 92)},
-              "move": market_analysis.move(bars, instrument.kind), "profile": market_analysis.profile(bars),
+              "move": moved, "profile": profile_now, "rsi": None if rsi is None else round(rsi, 1), "bars": len(bars), "ms": clock_ms,
               "fit": None, "tradable": instrument.kind != "index" and instrument.market != "hk", "shares": None, "cost_fen": None}
+    t4 = time.perf_counter()
     if result["tradable"] and q["fx"]:
         each = q["price"] * q["fx"] * 100
         shares = r["shares"] or (int(to_fen(r["amount_yuan"]) // (each * instrument.lot)) * instrument.lot if r["amount_yuan"] else 0) \
@@ -435,7 +449,59 @@ def analysis_run(ctx: Ctx, r: dict) -> dict:
         result["fit"] = market_analysis.fit(p.level if p else None, instrument.risk, cost, assets, held.get(instrument.symbol, 0),
                                             ledger.checking(ctx.session, ctx.user.id).balance_fen)
         result["shares"], result["cost_fen"] = shares, cost
+    clock_ms["fit"] = round((time.perf_counter() - t4) * 1000, 1)
     return result
+
+
+ADVICE = re.compile(r"建议(?:你|您)?(?:买入|卖出|加仓|减仓|买|卖)|推荐(?:你|您)?买|会涨|会跌|将上涨|将下跌|目标价|止损价"
+                    r"|you should (?:buy|sell)|will (?:rise|fall)|price target|stop[- ]loss", re.IGNORECASE)
+
+
+def analysis_card(ctx: Ctx, r: dict, res: dict) -> dict:
+    """The answer's card: the price and its chart, both sides of the facts, and the steps the bank took to get there,
+    each with who did it and how long it took. The last step checks the very text shown."""
+    zh = ctx.lang == "zh"
+    q = res["items"][0]
+    show = lambda v: market.price_text(v, q["currency"], q["kind"])  # noqa: E731
+    t0 = time.perf_counter()
+    text = analysis_reply(ctx, r, res)
+    promise = compliance.no_promise([text])
+    advice = ADVICE.search(text)
+    warned = STOCK_WARNING[0 if zh else 1] in text
+    check_ms = round((time.perf_counter() - t0) * 1000, 1)
+    bull, bear = market_analysis.sides(res["move"], res["profile"], zh, show, res.get("rsi"))
+    source = ctx.plan.source if ctx.plan else "offline"
+    model = source == "ai"
+    ms = res.get("ms") or {}
+    other = q.get("check_price")
+    gap = abs(other - q["price"]) / q["price"] * 100 if other else None
+    m, p, fit = res["move"], res["profile"], res["fit"]
+    failed = [c for c in (fit or {}).get("checks", []) if not c["ok"]]
+    names = {"RISK_LEVEL": ("风险等级", "risk level"), "CONCENTRATION": ("集中度", "concentration"), "CASH_BUFFER": ("备用金", "cash buffer")}
+    steps = [
+        (ctx.t("理解问题", "Understand the question"), ctx.t("通义千问（只理解，不碰数字）" if model else "内置规则", "Qwen (reads words, no figures)" if model else "Built-in rules"),
+         ctx.t(f"要分析 {q['name']}", f"Analyse {q['name_en']}"), True, None),
+        (ctx.t("行情核对", "Check the price"), ctx.t("代码", "Code"),
+         ctx.t(f"腾讯证券 {show(q['price'])} · 雅虎财经 {show(other)} · 相差 {gap:.2f}%" if other else f"腾讯证券 {show(q['price'])} · 第二数据源暂未核对",
+               f"Tencent {show(q['price'])} · Yahoo {show(other)} · {gap:.2f}% apart" if other else f"Tencent {show(q['price'])} · not yet confirmed"),
+         bool(q["checked"]), ms.get("data")),
+        (ctx.t("技术面", "Technicals"), ctx.t("代码", "Code"),
+         ctx.t(f"{res.get('bars', 0)} 个交易日：均线、波动率、52 周区间" + (f"、RSI {res['rsi']:.1f}" if res.get("rsi") is not None else ""),
+               f"{res.get('bars', 0)} sessions: averages, volatility, 52-week range" + (f", RSI {res['rsi']:.1f}" if res.get("rsi") is not None else "")),
+         p is not None, ms.get("technicals")),
+        (ctx.t("历史对照", "Against its history"), ctx.t("代码", "Code"),
+         (ctx.t(f"第 {m['rank']} 大的单日{'跌' if m['falling'] else '涨'}幅；相近走势 {m['similar']} 次", f"{market_analysis.ordinal(m['rank'])} largest daily {'fall' if m['falling'] else 'rise'}; {m['similar']} similar moves")
+          if m else ctx.t("历史不足一年", "Under a year of history")), m is not None, ms.get("history")),
+        (ctx.t("风控适合度", "Risk and fit"), ctx.t("代码 · 银行规则", "Code · the bank's rules"),
+         (ctx.t("3 项规则全部通过", "All 3 rules pass") if fit and fit["ok"] else
+          ctx.t("不通过：" + "、".join(names[c["code"]][0] for c in failed), "Fails: " + ", ".join(names[c["code"]][1] for c in failed)) if fit else
+          ctx.t("指数或港股：不能直接买", "An index or Hong Kong share: not bought here")), bool(fit and fit["ok"]), ms.get("fit")),
+        (ctx.t("合规检查", "Compliance"), ctx.t("代码 · 检查回复原文", "Code · on the reply itself"),
+         ctx.t("无承诺收益 · 无买卖指令 · 附风险提示", "No promised return · no buy or sell instruction · risk warning")
+         if promise["ok"] and not advice and warned else ctx.t("未通过", "Failed"), bool(promise["ok"] and not advice and warned), check_ms),
+    ]
+    return {"type": "market_analysis", **res, "sides": {"bull": bull, "bear": bear},
+            "trace": [{"step": a, "who": b, "result": c, "ok": d, "ms": e} for a, b, c, d, e in steps]}
 
 
 def analysis_reply(ctx: Ctx, r: dict, res: dict) -> str:
@@ -476,7 +542,7 @@ register(Action(
          "customer. symbol, and shares or amount_yuan if said. Never say yourself whether to buy.",
     resolve=analysis_resolve, run=analysis_run,
     describe=lambda ctx, r: ctx.t("分析行情和适合度", "Analyse the price and the fit"), reply=analysis_reply,
-    card=lambda ctx, r, res: {"type": "market", **res},
+    card=analysis_card,
     examples=["英伟达现在能买吗", "分析一下AMD", "should I buy Nvidia now"],
 ))
 

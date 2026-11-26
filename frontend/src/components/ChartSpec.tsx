@@ -97,6 +97,17 @@ function Part({ part }: { part: ChartPart }) {
           <p className="num mt-1 flex justify-between gap-3 text-xs text-ink2"><span>{part.from}</span><span>{part.low}</span><span>{part.to}</span></p>
         </>
       )}
+      {part.type === 'facts' && (
+        <ul className="space-y-1.5">
+          {part.rows.map((r, i) => (
+            <li key={i} className="flex items-start gap-2 text-sm leading-snug">
+              <span className="mt-0.5 w-4 shrink-0 text-center text-xs font-bold" style={{ color: r.color ?? undefined }} aria-hidden>{r.mark}</span>
+              <span className="min-w-0 flex-1">{r.text}</span>
+              {r.hint && <span className="num shrink-0 text-[11px] text-ink2">{r.hint}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {part.note && <p className="mt-2 text-xs text-ink2">{part.note}</p>}
     </div>
   )

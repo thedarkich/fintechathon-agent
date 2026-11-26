@@ -8,7 +8,8 @@ no chart library): a headline figure (`big`) and up to three parts of four shape
 - bars: one row per category, merchant or product, its share and its change against the period before;
 - split: the parts of a whole (where the salary goes, what the accounts hold), widths adding up to 100;
 - progress: how far towards a target (a savings goal, a split bill being paid back);
-- line: a price over time (a share's daily closes), scaled between the period's low and high.
+- line: a price over time (a share's daily closes), scaled between the period's low and high;
+- facts: short lines with a mark (▲ ▼ ✓ ✗), for both sides of a question and the steps an answer took.
 
 `aria` says the same in one sentence, for a screen reader and for 长辈模式's read-aloud.
 """
@@ -495,11 +496,36 @@ def stock_positions_chart(card: dict, lang: str) -> dict | None:
                  aria=t(lang, f"股票持仓市值{money(card['value_fen'])}", f"Shares worth {money(card['value_fen'])}"))
 
 
+def facts(title: str | None, rows: list[dict], *, note: str | None = None) -> dict | None:
+    """rows: mark, text, and optionally hint (shown at the right) and color."""
+    rows = [r for r in rows if r.get("text")]
+    if not rows:
+        return None
+    return {"type": "facts", "title": title, "note": note,
+            "rows": [{"mark": r.get("mark", "·"), "text": r["text"], "hint": r.get("hint"), "color": r.get("color")} for r in rows]}
+
+
+def market_analysis_chart(card: dict, lang: str) -> dict | None:
+    """'Should I buy it?': the price chart, then both sides of the facts (no verdict), then each step the bank took."""
+    built = market_chart(card, lang)
+    if built is None:
+        return None
+    rise, fall = (RED, GREEN) if lang == "zh" else (GREEN, RED)
+    sides = card.get("sides") or {}
+    bull = facts(t(lang, "看多的一面（事实）", "The case for (facts)"), [{"mark": "▲", "text": x, "color": rise} for x in sides.get("bull") or []])
+    bear = facts(t(lang, "看空的一面（事实）", "The case against (facts)"), [{"mark": "▼", "text": x, "color": fall} for x in sides.get("bear") or []])
+    trace = facts(t(lang, "分析过程", "How the bank worked it out"), [
+        {"mark": "✓" if s["ok"] else "✗", "text": f"{s['step']} · {s['who']}：{s['result']}" if lang == "zh" else f"{s['step']} · {s['who']}: {s['result']}",
+         "hint": f"{s['ms']:.1f} ms" if s.get("ms") is not None else None, "color": GREEN if s["ok"] else RED} for s in card.get("trace") or []],
+        note=t(lang, "两面都只列事实，不下结论；买不买由你决定。", "Both sides are facts only, with no verdict: the decision is yours."))
+    return {**built, "parts": [p for p in [*built["parts"], bull, bear, trace] if p]}
+
+
 BUILDERS = {"report": report, "spending": spending, "analysis": analysis, "balances": balances,
             "safe_to_spend": safe_to_spend, "month_budget": month_budget, "savings_goal": savings_goal,
             "holdings": holdings, "compare": compare, "products": products, "subscriptions": subscriptions,
             "upcoming": upcoming, "collections": collections, "transactions": transactions,
-            "market": market_chart, "stock_positions": stock_positions_chart}
+            "market": market_chart, "stock_positions": stock_positions_chart, "market_analysis": market_analysis_chart}
 
 
 def for_card(card: dict | None, lang: str) -> dict | None:

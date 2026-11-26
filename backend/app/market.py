@@ -380,7 +380,7 @@ def quote(session: Session, instrument: Instrument, now: float | None = None) ->
             "market": instrument.market, "currency": currency, "price": row.price, "prev_close": row.prev_close,
             "change_pct": row.change_pct, "market_cap": row.market_cap, "at": row.at,
             "open": is_open(instrument.market, datetime.fromtimestamp(now, UTC), at),
-            "fresh": now - row.fetched_at < STALE_SECONDS, "checked": bool(row.checked),
+            "fresh": now - row.fetched_at < STALE_SECONDS, "checked": bool(row.checked), "check_price": row.check_price,
             "fx": rate, "fx_checked": rate_row is None or bool(rate_row.checked), "lot": instrument.lot, "risk": instrument.risk}
 
 

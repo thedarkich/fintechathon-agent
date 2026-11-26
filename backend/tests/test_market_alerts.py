@@ -140,3 +140,45 @@ def test_unwatching_stops_it(bank, prices):
 
     with Session(bank.runtime.engine) as session:
         assert session.exec(select(MarketWatch)).first() is None
+
+
+def test_both_sides_are_facts_with_numbers_and_no_verdict():
+    falling = [100.0 * (0.995 ** i) for i in range(260)]
+    bars = bars_from(falling[:-1] + [falling[-2] * 0.95])
+    m = market_analysis.move(bars)
+    prof = market_analysis.profile(bars)
+    bull, bear = market_analysis.sides(m, prof, True, lambda v: f"{v:.2f}", rsi=22.0)
+    assert any("RSI(14) 为 22.0，低于 30" in x for x in bull)
+    assert any("均线之下" in x for x in bear) and any("过去一年下跌" in x for x in bear)
+    for line in bull + bear:
+        assert any(ch.isdigit() for ch in line) or "均线" in line  # each is a fact, mostly with its number
+        for word in ("建议", "应该买", "会涨", "会跌", "买入", "卖出"):
+            assert word not in line
+
+
+def test_the_analysis_card_shows_both_sides_and_each_step_the_bank_took(bank, prices):
+    body = bank.chat("英伟达现在能买吗")
+    card = next(c for m in body["messages"] for c in m.get("cards") or [] if c.get("type") == "market_analysis")
+    steps = [s["step"] for s in card["trace"]]
+    assert steps == ["理解问题", "行情核对", "技术面", "历史对照", "风控适合度", "合规检查"]
+    by_step = {s["step"]: s for s in card["trace"]}
+    assert by_step["理解问题"]["who"] == "内置规则"  # no model in the tests
+    assert by_step["行情核对"]["ok"] and "雅虎财经 $149.30" in by_step["行情核对"]["result"]
+    assert not by_step["风控适合度"]["ok"] and "风险等级" in by_step["风控适合度"]["result"]  # R4 against C3
+    assert by_step["合规检查"]["ok"] and all(s["ms"] is None or s["ms"] >= 0 for s in card["trace"])
+    parts = {p.get("title"): p for p in card["chart"]["parts"]}
+    assert "看多的一面（事实）" in parts or "看空的一面（事实）" in parts
+    assert [r["mark"] for r in parts["分析过程"]["rows"]].count("✗") == 1
+
+
+def test_the_mini_program_keeps_the_analysis_text_and_draws_both_sides(bank, prices):
+    from app.channels import wechat
+    from app.models import Message
+
+    bank.chat("英伟达现在能买吗")
+    with Session(bank.runtime.engine) as session:
+        reply = session.exec(select(Message).where(Message.role == "assistant").order_by(Message.at.desc())).first()
+        out = wechat.replies([reply], "zh", mini_program=True)
+    assert any(o["kind"] == "text" and "不构成投资建议" in o["text"] for o in out)
+    [chart] = [o for o in out if o["kind"] == "chart"]
+    assert any(p["type"] == "facts" for p in chart["parts"])

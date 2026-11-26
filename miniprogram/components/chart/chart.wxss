@@ -54,6 +54,14 @@
 .spark.down .spark-bar { background: rgba(198, 40, 40, 0.10); border-top-color: #c62828; }
 .senior .spark { height: 260rpx; }
 
+/* facts */
+.fact { display: flex; align-items: flex-start; gap: 10rpx; margin-top: 10rpx; font-size: 25rpx; line-height: 1.45; }
+.fact:first-child { margin-top: 0; }
+.fact-mark { width: 28rpx; flex-shrink: 0; text-align: center; font-weight: 700; font-size: 22rpx; }
+.fact-text { flex: 1; min-width: 0; }
+.fact-hint { flex-shrink: 0; color: #5f6672; font-size: 20rpx; font-variant-numeric: tabular-nums; }
+.senior .fact { font-size: 30rpx; }
+
 /* progress */
 .prog-head { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .prog-right { font-weight: 600; color: #1a7f4f; }

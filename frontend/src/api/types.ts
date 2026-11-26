@@ -103,6 +103,7 @@ export type ChartPart =
   | { type: 'split'; title?: string | null; note?: string | null; parts: { label: string; show: string; w: number; hint: string; color: string }[] }
   | { type: 'progress'; title?: string | null; note?: string | null; w: number; left: string; right: string }
   | { type: 'line'; title?: string | null; note?: string | null; points: { y: number }[]; up: boolean; color?: 'red' | 'green'; from: string; to: string; low: string; high: string }
+  | { type: 'facts'; title?: string | null; note?: string | null; rows: { mark: string; text: string; hint?: string | null; color?: string | null }[] }
 export interface ChartSpec {
   title?: string | null
   big?: { label: string; value: string; change?: string | null; tone?: string | null; sub?: string | null } | null

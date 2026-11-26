@@ -19,7 +19,7 @@ PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "an
          "balances": "/home", "notifications": "/home", "cards": "/controls", "subscriptions": "/subscriptions",
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
          "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home",
-         "market": "/markets", "stock_positions": "/markets"}
+         "market": "/markets", "stock_positions": "/markets", "market_analysis": "/markets"}
 # the Mini Program's own pages for the same answers (miniprogram/pages): opened there instead of a link to copy
 MINI_PROGRAM_PAGES = {"balances": "/pages/accounts/accounts", "safe_to_spend": "/pages/accounts/accounts",
                       "spending": "/pages/spending/spending", "report": "/pages/spending/spending",
@@ -51,11 +51,13 @@ def for_chat(text: str) -> str:
 
 
 def shorten(text: str, lang: str) -> tuple[str, bool]:
+    """A long answer cut for the chat, its last line always kept: that is where the risk warning or the source sits
+    ('不构成投资建议', '理财非存款'), and a cut must never drop it."""
     lines = text.splitlines()
     if len(lines) <= MAX_LINES:
         return text, False
     rest = len(lines) - MAX_LINES
-    return "\n".join(lines[:MAX_LINES] + [f"……还有 {rest} 行" if lang == "zh" else f"… {rest} more lines"]), True
+    return "\n".join(lines[:MAX_LINES - 1] + [f"……还有 {rest} 行" if lang == "zh" else f"… {rest} more lines", lines[-1]]), True
 
 
 def t(lang: str, zh: str, en: str) -> str:

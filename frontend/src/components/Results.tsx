@@ -443,11 +443,12 @@ export function Result({ card }: { card: Card }) {
       )
     // a share price or the shares held (backend app/charts.py): the price, its line over the period, the source and time
     case 'market':
+    case 'market_analysis':
     case 'stock_positions':
       return card.chart ? (
         <div className="card p-4">
           <ChartSpec spec={card.chart} />
-          {card.type === 'market' && card.items?.[0] && (
+          {(card.type === 'market' || card.type === 'market_analysis') && card.items?.[0] && (
             <Link to={`/markets?s=${encodeURIComponent(card.items[0].symbol)}`} className="mt-3 inline-flex min-h-10 items-center text-sm font-semibold text-[var(--action)]">
               {tr('Candles and indicators →', 'K线与技术指标 →')}</Link>
           )}

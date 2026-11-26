@@ -903,6 +903,18 @@ chart: drag to pan through time, the wheel or two fingers to zoom, double-click 
 Shift+drag) picks any stretch of days (its move, high, low, volume) and zooms into it. tests/test_market_alerts.py (16); now
 1,184 tests: 1,172 backend, 12 browser.
 
+### 26 November: both sides of "should I buy it?", and the steps behind the answer
+
+The '英伟达现在能买吗' card now lists the case for and the case against as facts with their numbers (▲ and ▼ in the
+market's colours, no verdict: 'both sides are facts only; the decision is yours'), and how the bank worked it out:
+understand the question (built-in rules, or Qwen reading words only), check the price against the second source
+(Tencent and Yahoo, how far apart), technicals over 260 sessions, history, risk and fit by the bank's rules, and
+compliance run on the very reply text (no promised return, no buy or sell instruction, the risk warning there), each
+step with who did it and how long it took. Web and Mini Program draw it from the same chart spec (a new 'facts'
+part). Found on the way: the Mini Program cut long replies at 12 lines and dropped the last one, the risk warning; a
+cut now always keeps the last line. tests/test_market_alerts.py (+3); now 1,187 tests: 1,175 backend,
+12 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

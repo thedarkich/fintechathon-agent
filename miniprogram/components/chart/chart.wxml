@@ -66,6 +66,15 @@
       <view class="axis"><text>{{p.from}}</text><text>{{p.low}}</text><text>{{p.to}}</text></view>
     </block>
 
+    <!-- short lines with a mark: both sides of a question, the steps an answer took -->
+    <block wx:elif="{{p.type === 'facts'}}">
+      <view wx:for="{{p.rows}}" wx:for-item="f" wx:for-index="fi" wx:key="fi" class="fact">
+        <text class="fact-mark" style="color: {{f.color || '#5f6672'}}">{{f.mark}}</text>
+        <text class="fact-text">{{f.text}}</text>
+        <text wx:if="{{f.hint}}" class="fact-hint">{{f.hint}}</text>
+      </view>
+    </block>
+
     <!-- how far towards a target -->
     <block wx:elif="{{p.type === 'progress'}}">
       <view class="prog-head"><text>{{p.left}}</text><text class="prog-right">{{p.right}}</text></view>
