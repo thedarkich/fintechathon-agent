@@ -610,3 +610,25 @@ class StockTrade(SQLModel, table=True):
     fee_fen: int
     at: str
     plan_id: str | None = None
+
+
+class MarketWatch(SQLModel, table=True):
+    """A share, fund or index the customer asked to watch: sharp moves are told (app/market_alerts.py)."""
+
+    __table_args__ = (UniqueConstraint("user_id", "symbol"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str
+    created_at: str
+
+
+class PriceAlert(SQLModel, table=True):
+    """Tell the customer once when a price falls to or rises to the one they set."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str
+    direction: str  # below | above
+    price: float
+    created_at: str
+    fired_at: str | None = None

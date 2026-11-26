@@ -109,7 +109,8 @@ export default function Markets() {
                     ? <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => buy(c.name, c.market)}>{tr('Buy', '买入')}</button>
                     : <Badge tone="grey">{c.kind === 'index' ? tr('An index: buy a fund that tracks it', '指数：可买跟踪它的基金') : tr('Needs Stock Connect', '需开通港股通')}</Badge>}
                   {mine && <button type="button" className="btn btn-line px-5" disabled={!!pending} onClick={() => ask(tr(`Sell my ${c.name} shares`, `卖掉${c.name}`))}>{tr('Sell', '卖出')}</button>}
-                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`How has ${c.name} done this year`, `${c.name}最近一年走势`))}>{tr('Ask the assistant', '问助手')}</button>
+                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
+                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Watch ${c.symbol}`, `关注${c.name}`))}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</button>
                 </div>
               </div>
               <div className="mt-5">

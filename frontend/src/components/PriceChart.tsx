@@ -76,13 +76,29 @@ export function PriceChart({ data }: { data: Candles }) {
   const [overlay, setOverlay] = useState<Overlay>('ma')
   const [pane, setPane] = useState<Pane>('macd')
   const [hover, setHover] = useState<{ i: number; y: number | null } | null>(null)
+  // a stretch picked by dragging across the chart (indices on screen), and a zoom into one (indices in the year)
+  const [sel, setSel] = useState<[number, number] | null>(null)
+  const [zoom, setZoom] = useState<[number, number] | null>(null)
+  // dragging pans through time and the wheel (or two fingers) zooms, as trading charts do; 'measure' picks a stretch
+  const [tool, setTool] = useState<'pan' | 'measure'>('pan')
+  const drag = useRef<number | null>(null)
+  const pan = useRef<{ x: number; view: [number, number] } | null>(null)
+  const touches = useRef(new Map<number, number>())
+  const pinch = useRef<{ d: number; view: [number, number]; mid: number } | null>(null)
+  const svg = useRef<SVGSVGElement>(null)
   const [box, width] = useWidth()
 
   const total = data.bars.length
-  const n = Math.max(2, Math.min(DAYS[period], total))
-  const start = total - n
-  const bars = data.bars.slice(start)
-  const ind = useMemo(() => Object.fromEntries(Object.entries(data.ind).map(([k, v]) => [k, v.slice(start)])), [data.ind, start])
+  const MIN = Math.min(10, total)
+  const n = zoom ? zoom[1] - zoom[0] + 1 : Math.max(2, Math.min(DAYS[period], total))
+  const start = zoom ? zoom[0] : total - n
+  const span = (from: number, count: number): [number, number] => {
+    const c = Math.max(MIN, Math.min(total, Math.round(count)))
+    const f = Math.max(0, Math.min(total - c, Math.round(from)))
+    return [f, f + c - 1]
+  }
+  const bars = data.bars.slice(start, start + n)
+  const ind = useMemo(() => Object.fromEntries(Object.entries(data.ind).map(([k, v]) => [k, v.slice(start, start + n)])), [data.ind, start, n])
   const d = data.digits
 
   // geometry: a price pane, volume, and one indicator pane, sharing the x axis; labels on the right
@@ -134,15 +150,86 @@ export function PriceChart({ data }: { data: Candles }) {
   const last = bars[n - 1]
   const lastUp = last.c >= (n > 1 ? bars[n - 2].c : last.o)
   const dateEvery = Math.max(1, Math.round(n / (narrow ? 3 : 5)))
-  const dateText = (t: string) => (period === '1Y' || period === '6M' ? t.slice(0, 7) : t.slice(5))
+  const dateText = (t: string) => (n > 100 ? t.slice(0, 7) : t.slice(5))
 
-  const move = (e: ReactPointerEvent<SVGSVGElement>) => {
+  const point = (e: ReactPointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
-    const px = e.clientX - rect.left
     const py = e.clientY - rect.top
-    const i = Math.max(0, Math.min(n - 1, Math.floor((px - left) / bw)))
-    setHover({ i, y: py >= top1 && py <= top1 + H1 ? py : null })
+    return { i: Math.max(0, Math.min(n - 1, Math.floor((e.clientX - rect.left - left) / bw))), py }
   }
+  const move = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const { i, py } = point(e)
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, e.clientX)
+    if (pinch.current && touches.current.size === 2) {  // two fingers: zoom around the point between them
+      const [a, b] = [...touches.current.values()]
+      const scale = pinch.current.d / Math.max(12, Math.abs(a - b))
+      const count = (pinch.current.view[1] - pinch.current.view[0] + 1) * scale
+      setZoom(span(pinch.current.mid - count / 2, count))
+      return
+    }
+    if (pan.current) {  // drag: the bars follow the pointer
+      const shift = Math.round((pan.current.x - e.clientX) / bw)
+      const [f, l] = pan.current.view
+      setZoom(span(f + shift, l - f + 1))
+      setHover(null)
+      return
+    }
+    setHover({ i, y: py >= top1 && py <= top1 + H1 ? py : null })
+    if (drag.current !== null && i !== drag.current) setSel([Math.min(drag.current, i), Math.max(drag.current, i)])
+  }
+  const press = (e: ReactPointerEvent<SVGSVGElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    touches.current.set(e.pointerId, e.clientX)
+    if (touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()]
+      const rect = e.currentTarget.getBoundingClientRect()
+      pinch.current = { d: Math.max(12, Math.abs(a - b)), view: [start, start + n - 1], mid: start + ((a + b) / 2 - rect.left - left) / bw }
+      pan.current = null
+      drag.current = null
+      return
+    }
+    setSel(null)
+    if (tool === 'measure' || e.shiftKey) {
+      drag.current = point(e).i
+      move(e)
+    } else {
+      pan.current = { x: e.clientX, view: [start, start + n - 1] }
+    }
+  }
+  const release = (e: ReactPointerEvent<SVGSVGElement>) => {
+    touches.current.delete(e.pointerId)
+    if (touches.current.size < 2) pinch.current = null
+    pan.current = null
+    drag.current = null
+  }
+  const choosePeriod = (p: Period) => { setPeriod(p); setZoom(null); setSel(null) }
+  // the wheel zooms around the day under the pointer (a native listener: React's wheel handler can't stop the page scrolling)
+  const latest = useRef({ start, n, bw, total })
+  latest.current = { start, n, bw, total }
+  useEffect(() => {
+    const el = svg.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const { start: s0, n: n0, bw: w } = latest.current
+      const rect = el.getBoundingClientRect()
+      const at = Math.max(0, Math.min(n0 - 1, (e.clientX - rect.left - left) / w))
+      const count = n0 * (e.deltaY > 0 ? 1.15 : 1 / 1.15)
+      const c = Math.max(Math.min(10, latest.current.total), Math.min(latest.current.total, Math.round(count)))
+      const from = Math.max(0, Math.min(latest.current.total - c, Math.round(s0 + at - (at / Math.max(1, n0 - 1)) * (c - 1))))
+      setSel(null)
+      setZoom([from, from + c - 1])
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
+  const picked = sel ? (() => {
+    const part = bars.slice(sel[0], sel[1] + 1)
+    const from = part[0]
+    const to = part[part.length - 1]
+    return { from, to, days: part.length, change: to.c - from.c, pct: (to.c / from.c - 1) * 100,
+      high: Math.max(...part.map((b) => b.h)), low: Math.min(...part.map((b) => b.l)), volume: part.reduce((a, b) => a + b.v, 0) }
+  })() : null
 
   const chip = (active: boolean) => `rounded-md px-2.5 py-1 text-xs font-semibold transition ${active ? 'bg-[var(--ink,#111827)] text-white dark:bg-white dark:text-black' : 'text-ink2 hover:bg-[var(--field)]'}`
   const value = (v: number | null | undefined, digits = d) => fmt(v, digits)
@@ -153,7 +240,7 @@ export function PriceChart({ data }: { data: Candles }) {
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
         <div className="flex rounded-lg bg-[var(--field)] p-0.5" role="group" aria-label={tr('Period', '时间范围')}>
           {(['1M', '3M', '6M', '1Y'] as Period[]).map((p) => (
-            <button key={p} type="button" aria-pressed={period === p} className={chip(period === p)} onClick={() => setPeriod(p)}>
+            <button key={p} type="button" aria-pressed={!zoom && period === p} className={chip(!zoom && period === p)} onClick={() => choosePeriod(p)}>
               {zh ? { '1M': '1月', '3M': '3月', '6M': '6月', '1Y': '1年' }[p] : p}</button>
           ))}
         </div>
@@ -172,9 +259,37 @@ export function PriceChart({ data }: { data: Candles }) {
             <button key={p} type="button" aria-pressed={pane === p} className={chip(pane === p)} onClick={() => setPane(p)}>{p.toUpperCase()}</button>
           ))}
         </div>
-        <span className={`num ml-auto font-semibold ${periodMove >= 0 ? '' : ''}`} style={{ color: periodMove >= 0 ? up : down }}>
-          {tr(`${period} `, `区间 `)}{periodMove >= 0 ? '+' : ''}{periodMove.toFixed(2)}%</span>
+        <div className="flex rounded-lg bg-[var(--field)] p-0.5" role="group" aria-label={tr('Tool', '工具')}>
+          <button type="button" aria-pressed={tool === 'pan'} className={chip(tool === 'pan')} onClick={() => setTool('pan')}>{tr('✋ Pan', '✋ 拖动')}</button>
+          <button type="button" aria-pressed={tool === 'measure'} className={chip(tool === 'measure')} onClick={() => setTool('measure')}>{tr('📏 Measure', '📏 测量区间')}</button>
+        </div>
+        <span className="num ml-auto font-semibold" style={{ color: periodMove >= 0 ? up : down }}>
+          {zoom ? tr('Shown ', '当前区间 ') : tr(`${period} `, '区间 ')}{periodMove >= 0 ? '+' : ''}{periodMove.toFixed(2)}%</span>
       </div>
+
+      {/* the stretch picked by dragging: from the first day's close to the last's */}
+      {picked ? (
+        <div className="num mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[var(--rule)] bg-[var(--field)] px-3 py-2 text-xs">
+          <b className="text-ink">{picked.from.t} → {picked.to.t}</b>
+          <span className="text-ink2">{tr(`${picked.days} sessions`, `${picked.days} 个交易日`)}</span>
+          <b style={{ color: picked.change >= 0 ? up : down }}>{picked.change >= 0 ? '+' : ''}{fmt(picked.change, d)} ({picked.pct >= 0 ? '+' : ''}{picked.pct.toFixed(2)}%)</b>
+          <span className="text-ink2">{tr('High', '最高')} <b className="text-ink">{fmt(picked.high, d)}</b></span>
+          <span className="text-ink2">{tr('Low', '最低')} <b className="text-ink">{fmt(picked.low, d)}</b></span>
+          <span className="text-ink2">{tr('Volume', '成交量')} <b className="text-ink">{volumeText(picked.volume, zh)}</b></span>
+          <span className="ml-auto flex gap-1.5">
+            {picked.days >= 5 && <button type="button" className="rounded-md bg-[var(--ink,#111827)] px-2.5 py-1 font-semibold text-white dark:bg-white dark:text-black"
+              onClick={() => { setZoom([start + sel![0], start + sel![1]]); setSel(null) }}>{tr('Zoom in', '放大此区间')}</button>}
+            <button type="button" className="rounded-md px-2.5 py-1 font-semibold text-ink2 hover:bg-[var(--paper2,#eee)]" onClick={() => setSel(null)}>{tr('Clear', '清除')}</button>
+          </span>
+        </div>
+      ) : (
+        <p className="mb-1 text-[11px] text-ink2">
+          {zoom && <button type="button" className="mr-3 font-semibold text-[var(--action)]" onClick={() => setZoom(null)}>{tr('← Back to the latest', '← 回到最新')}</button>}
+          {tool === 'measure' ? tr('Drag across the chart to measure a stretch of days.', '在图上拖动，测量任意一段时间的涨跌。')
+            : tr('Drag to move through time · wheel or two fingers to zoom · double-click to reset · Shift+drag to measure',
+              '拖动平移 · 滚轮或双指缩放 · 双击复位 · Shift+拖动测量区间')}
+        </p>
+      )}
 
       {/* the day under the crosshair (or the latest): open, high, low, close, move, volume */}
       <div className="num mb-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] leading-5 text-ink2">
@@ -196,9 +311,12 @@ export function PriceChart({ data }: { data: Candles }) {
       </div>
 
       <div ref={box} className="w-full">
-        <svg width={width} height={height} className="block touch-none" role="img"
+        <svg ref={svg} width={width} height={height} className="block touch-none" role="img"
+          style={{ cursor: tool === 'measure' ? 'crosshair' : pan.current ? 'grabbing' : 'grab' }}
           aria-label={tr(`${data.name}: daily prices, ${period}`, `${data.name}：日K线，${period}`)}
-          onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
+          onPointerMove={move} onPointerDown={press} onPointerUp={release} onPointerCancel={release}
+          onDoubleClick={() => { setZoom(null); setSel(null) }}
+          onPointerLeave={() => { if (drag.current === null && !pan.current) setHover(null) }}>
           {/* grid and price axis */}
           {ticks(lo, hi, narrow ? 4 : 5).map((v) => (
             <g key={v}>
@@ -207,6 +325,10 @@ export function PriceChart({ data }: { data: Candles }) {
             </g>
           ))}
           {[top2, top3].map((t) => <line key={t} x1={left} x2={left + plotW} y1={t - gap / 2} y2={t - gap / 2} stroke="var(--rule,#e5e7eb)" />)}
+
+          {/* the stretch being picked, across every pane */}
+          {sel && <rect x={x(sel[0]) - bw / 2} y={top1} width={x(sel[1]) - x(sel[0]) + bw} height={top3 + H3 - top1}
+            fill="var(--action,#1a7f4f)" opacity="0.1" stroke="var(--action,#1a7f4f)" strokeOpacity="0.5" />}
 
           {/* Bollinger band behind the price */}
           {overlay === 'boll' && (() => {

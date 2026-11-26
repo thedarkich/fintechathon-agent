@@ -18,12 +18,12 @@ from typing import Annotated, Literal
 from pydantic import Field
 from sqlmodel import select
 
-from app import clock, market
+from app import clock, market, market_alerts, market_analysis
 from app.agent.actions.wealth import LEVEL, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
 from app.market import BY_SYMBOL, CHECKER, GROUPS, MARKET, SOURCE
-from app.models import StockPosition, StockTrade
+from app.models import BankAccount, Holding, MarketWatch, PriceAlert, StockPosition, StockTrade
 from app.money import to_fen, yuan
 
 PERIOD_DAYS = {"5d": 7, "1m": 31, "3m": 92, "6m": 183, "1y": 366}
@@ -393,4 +393,167 @@ register(Action(
     # selling below cost makes a loss real, and urging someone to cash out is a common scam step: that needs PIN and code
     rule=lambda ctx, r: "R_STOCK_SELL_AT_LOSS" if r.get("loss_fen") else "Y_STOCK_SELL",
     examples=["卖掉英伟达", "卖出5股AMD", "sell my Nvidia shares"],
+))
+
+
+# --- what a move means, and whether buying fits this customer ---
+
+
+class AnalysisArgs(Args):
+    symbol: str = Field(min_length=1, max_length=30)
+    shares: int | None = Field(default=None, ge=1, le=1_000_000)
+    amount_yuan: float | None = Field(default=None, gt=0)
+
+
+def money_held(ctx: Ctx) -> tuple[int, dict[str, int]]:
+    """Everything the customer has in the bank (accounts, funds, shares), and each share's value."""
+    accounts = ctx.session.exec(select(BankAccount).where(BankAccount.user_id == ctx.user.id, BankAccount.status == "open"))
+    funds = ctx.session.exec(select(Holding).where(Holding.user_id == ctx.user.id))
+    shares = {p.symbol: v for p in positions(ctx) if (v := position_view(ctx, p)["value_fen"]) is not None}
+    return sum(a.balance_fen for a in accounts) + sum(h.value_fen for h in funds) + sum(shares.values()), shares
+
+
+def analysis_resolve(ctx: Ctx, args: AnalysisArgs) -> dict:
+    instrument = instrument_or_refuse(ctx, args.symbol)
+    return {"symbol": instrument.symbol, "shares": args.shares, "amount_yuan": args.amount_yuan}
+
+
+def analysis_run(ctx: Ctx, r: dict) -> dict:
+    instrument = BY_SYMBOL[r["symbol"]]
+    q = live_quote(ctx, instrument, trade=False)
+    bars = market.series(ctx.session, instrument, 400)
+    result = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(ctx.session, instrument, 92)},
+              "move": market_analysis.move(bars, instrument.kind), "profile": market_analysis.profile(bars),
+              "fit": None, "tradable": instrument.kind != "index" and instrument.market != "hk", "shares": None, "cost_fen": None}
+    if result["tradable"] and q["fx"]:
+        each = q["price"] * q["fx"] * 100
+        shares = r["shares"] or (int(to_fen(r["amount_yuan"]) // (each * instrument.lot)) * instrument.lot if r["amount_yuan"] else 0) \
+            or instrument.lot
+        cost = round(shares * each)
+        p = profile(ctx)
+        assets, held = money_held(ctx)
+        result["fit"] = market_analysis.fit(p.level if p else None, instrument.risk, cost, assets, held.get(instrument.symbol, 0),
+                                            ledger.checking(ctx.session, ctx.user.id).balance_fen)
+        result["shares"], result["cost_fen"] = shares, cost
+    return result
+
+
+def analysis_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    zh = ctx.lang == "zh"
+    q = res["items"][0]
+    name = name_of(ctx, q)
+    show = lambda v: market.price_text(v, q["currency"], q["kind"])  # noqa: E731
+    lines = [quote_line(ctx, q), state_line(ctx, q)]
+    if res["move"]:
+        lines += market_analysis.move_lines(res["move"], name, zh)
+    if res["profile"]:
+        lines += market_analysis.profile_lines(res["profile"], zh, show)
+    if not res["move"] and not res["profile"]:
+        lines.append(ctx.t("历史行情还不够一年，暂时不能对照分析。", "There isn't a year of history yet to compare against."))
+    if res["fit"]:
+        lines.append(ctx.t(f"按银行的规则，买 {res['shares']} 股（约 {yuan(res['cost_fen'])}）对你来说：",
+                           f"By the bank's rules, buying {res['shares']} share{'s' if res['shares'] != 1 else ''} (about {yuan(res['cost_fen'])}) for you:"))
+        lines += market_analysis.fit_lines(res["fit"], zh, yuan)
+        lines.append(ctx.t("符合银行的规则：可以买，但要不要买、什么时候买由你决定；决定了就说“买" + f"{res['shares']}股{q['name']}”。",
+                           f"Within the bank's rules: you may buy; whether and when is your decision. To go ahead, say “buy {res['shares']} "
+                           f"share{'s' if res['shares'] != 1 else ''} of {q['symbol']}”.")
+                     if res["fit"]["ok"] else
+                     ctx.t("不符合银行的规则，现在不适合你买（打 ✗ 的那一项）。跟踪整个指数的基金（如 SPY、513100）风险更分散。",
+                           "Outside the bank's rules: not suitable for you now (see the ✗). Funds that track a whole index (SPY, 513100) spread the risk."))
+    elif q["kind"] == "index":
+        lines.append(ctx.t("指数本身不能买；可以看跟踪它的基金。", "An index can't be bought itself; funds that track it can."))
+    elif q["market"] == "hk":
+        lines.append(ctx.t("港股要开通港股通才能买。", "Hong Kong shares need Stock Connect."))
+    lines.append(ctx.t("以上是对过去价格的统计，不预测未来走势，不构成投资建议。" + STOCK_WARNING[0],
+                       "These are statistics of past prices: they don't predict the next move and are not investment advice. " + STOCK_WARNING[1]))
+    return "\n".join(lines)
+
+
+register(Action(
+    name="market_analysis", args=AnalysisArgs,
+    help="Whether a named share fits the customer, or an analysis of it ('英伟达能买吗', '现在买AMD合适吗', '分析一下英伟达', "
+         "'should I buy Nvidia'): its move against the past year, trend, risk, and the bank's suitability rules for this "
+         "customer. symbol, and shares or amount_yuan if said. Never say yourself whether to buy.",
+    resolve=analysis_resolve, run=analysis_run,
+    describe=lambda ctx, r: ctx.t("分析行情和适合度", "Analyse the price and the fit"), reply=analysis_reply,
+    card=lambda ctx, r, res: {"type": "market", **res},
+    examples=["英伟达现在能买吗", "分析一下AMD", "should I buy Nvidia now"],
+))
+
+
+# --- watching, and a price to be told about ---
+
+
+class WatchArgs(Args):
+    symbol: str = Field(min_length=1, max_length=30)
+    stop: bool = False
+
+
+def watch_resolve(ctx: Ctx, args: WatchArgs) -> dict:
+    instrument = instrument_or_refuse(ctx, args.symbol)
+    return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "stop": args.stop}
+
+
+def watch_run(ctx: Ctx, r: dict) -> dict:
+    row = ctx.session.exec(select(MarketWatch).where(MarketWatch.user_id == ctx.user.id, MarketWatch.symbol == r["symbol"])).first()
+    if r["stop"]:
+        if row is not None:
+            ctx.session.delete(row)
+        return {"watching": False, "told": 0}
+    if row is None:
+        ctx.session.add(MarketWatch(user_id=ctx.user.id, symbol=r["symbol"], created_at=clock.iso(ctx.now)))
+        ctx.session.flush()
+    return {"watching": True, "told": market_alerts.check_user(ctx.session, ctx.user.id)}
+
+
+register(Action(
+    name="market_watch", args=WatchArgs,
+    help="Watch a share, fund or index: the bank tells the customer about sharp moves (关注英伟达). stop=true to stop watching.",
+    resolve=watch_resolve, run=watch_run,
+    describe=lambda ctx, r: ctx.t(f"{'取消关注' if r['stop'] else '关注'}{r['name']}，大幅涨跌时提醒你", f"{'Stop watching' if r['stop'] else 'Watch'} {r['name_en']}: you're told about sharp moves"),
+    reply=lambda ctx, r, res: ctx.t(f"已取消关注{r['name']}。" if not res["watching"] else
+                                    f"已关注{r['name']}：单日涨跌超过 3%（基金 2%、指数 1.5%）时会提醒你。" + ("上一交易日就是这样，提醒已发到首页。" if res["told"] else ""),
+                                    f"Stopped watching {r['name_en']}." if not res["watching"] else
+                                    f"Watching {r['name_en']}: you'll be told when it moves 3% or more in a day (2% for a fund, 1.5% for an index)."
+                                    + (" The last session did: the notice is on your home page." if res["told"] else "")),
+    rule="Y_ALERT",
+    examples=["关注英伟达", "watch AMD for me"],
+))
+
+
+class AlertArgs(Args):
+    symbol: str = Field(min_length=1, max_length=30)
+    price: float = Field(gt=0, lt=10_000_000)
+    direction: Literal["below", "above"] | None = None
+
+
+def alert_resolve(ctx: Ctx, args: AlertArgs) -> dict:
+    instrument = instrument_or_refuse(ctx, args.symbol)
+    q = live_quote(ctx, instrument, trade=False)
+    direction = args.direction or ("below" if args.price < q["price"] else "above")
+    return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "price": args.price,
+            "direction": direction, "now": q["price"], "show": market.price_text(args.price, q["currency"], q["kind"]),
+            "show_now": money_of(q)}
+
+
+def alert_run(ctx: Ctx, r: dict) -> dict:
+    ctx.session.add(PriceAlert(user_id=ctx.user.id, symbol=r["symbol"], direction=r["direction"], price=r["price"],
+                               created_at=clock.iso(ctx.now)))
+    ctx.session.flush()
+    return {"told": market_alerts.check_user(ctx.session, ctx.user.id)}
+
+
+register(Action(
+    name="price_alert", args=AlertArgs,
+    help="Tell the customer when a share, fund or index reaches a price ('英伟达跌到140提醒我', 'alert me if AMD goes above 450'). "
+         "symbol, price, direction below|above (omit: from the current price).",
+    resolve=alert_resolve, run=alert_run,
+    describe=lambda ctx, r: ctx.t(f"{r['name']}{'跌到' if r['direction'] == 'below' else '涨到'} {r['show']} 时提醒你（现在 {r['show_now']}）",
+                                  f"Tell you when {r['name_en']} {'falls to' if r['direction'] == 'below' else 'rises to'} {r['show']} (now {r['show_now']})"),
+    reply=lambda ctx, r, res: ctx.t(f"好的，{r['name']}{'跌到' if r['direction'] == 'below' else '涨到'} {r['show']} 时提醒你。"
+                                    + ("现在已经到了，提醒已发到首页。" if res["told"] else ""),
+                                    f"Done: you'll be told when {r['name_en']} {'falls to' if r['direction'] == 'below' else 'rises to'} {r['show']}."
+                                    + (" It already has: the notice is on your home page." if res["told"] else "")),
+    rule="Y_ALERT",
+    examples=["英伟达跌到140提醒我", "alert me when AMD goes above 450"],
 ))

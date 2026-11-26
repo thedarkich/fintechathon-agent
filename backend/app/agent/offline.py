@@ -858,6 +858,25 @@ def stocks(text: str, money: list[float]) -> PlanOut | None:
             return one("market_quote", {"symbols": groups, "period": stock_period(text)})
         return None
     symbols = [i.symbol for i in found]
+    if (m := re.search(r"(跌到|跌破|跌至|低于|降到|涨到|涨破|涨至|高于|超过|到)\s*[$¥]?\s*(\d+(?:\.\d+)?)", text)) \
+            and has(text, "提醒", "告诉我", "通知我", "叫我"):
+        return one("price_alert", {"symbol": symbols[0], "price": float(m.group(2)),
+                                   "direction": "below" if m.group(1)[0] in "跌低降" else "above" if m.group(1)[0] in "涨高超" else None})
+    if (m := re.search(r"\b(below|under|drops? to|falls? to|above|over|rises? to|hits?|reaches)\s*\$?(\d+(?:\.\d+)?)", text.lower())) \
+            and has(text, "alert", "tell me", "notify", "remind", "let me know"):
+        word = m.group(1)
+        return one("price_alert", {"symbol": symbols[0], "price": float(m.group(2)),
+                                   "direction": "below" if word.startswith(("below", "under", "drop", "fall")) else
+                                   "above" if word.startswith(("above", "over", "rise")) else None})
+    if has(text, "取消关注", "不再关注", "stop watching", "unwatch"):
+        return one("market_watch", {"symbol": symbols[0], "stop": True})
+    if has(text, "关注", "盯着", "盯一下", "帮我看着", "watch", "keep an eye"):
+        return one("market_watch", {"symbol": symbols[0]})
+    if has(text, "能买吗", "可以买吗", "能不能买", "该不该买", "要不要买", "值得买", "值不值得", "适合买", "适合我买", "合适吗", "能入手",
+           "分析", "怎么看", "should i buy", "worth buying", "good time to buy", "is it a buy", "analy", "a good buy"):
+        shares = share_count(text)
+        amount = None if shares else next((m for m in money if m >= 1), None)
+        return one("market_analysis", {"symbol": symbols[0], "shares": shares, "amount_yuan": amount})
     if has(text, "卖", "清仓", "抛", "sell"):
         return one("stock_sell", {"symbol": symbols[0], "shares": share_count(text)})
     if has(text, "买", "购入", "建仓", "buy", "purchase"):

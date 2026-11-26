@@ -42,7 +42,7 @@ Run it locally (below), open http://localhost:8000 and press **打开演示银�
 | Transfers | 给妈妈转200 · 给周凯转800 · 给13800000000转100 · 每月15号给妈妈转500 · 和室友AA 300元电费 | Yellow: one tap. Over ¥1,000 today, or over ¥500 to a payee added today: PIN plus code, and a new payee's money arrives 2 hours later and can be cancelled. A number that isn't a saved payee is looked up in the bank's phone directory and shown by masked name |
 | Bill analysis | 上个月钱都花哪了 · 有没有异常交易 · 去年全年的报告 · 周末晚上8点后喝咖啡花了多少钱 | Green: answered at once; the last one by generated code in a sandbox |
 | Wealth | 推荐一个稳健的理财 · 货币基金和债券基金哪个好 · 做一下风险评估 · 买1000元货币基金 · 存1万一年定期 | Suitability by fixed rules; buying is red |
-| Shares (partner broker) | 英伟达股价多少 · 美股今天怎么样 · 买5股SPY · 我的股票 · 卖掉SPY | Real prices, checked against a second source; buying moves the money by bank-broker transfer, PIN plus code |
+| Shares (partner broker) | 英伟达股价多少 · 英伟达现在能买吗 · 关注英伟达 · 英伟达跌到140提醒我 · 买5股SPY · 卖掉SPY | Real prices, checked against a second source; buying moves the money by bank-broker transfer, PIN plus code |
 | Cards | 冻结我的虚拟卡 · 关闭境外交易 · 把借记卡的单日限额调到5万 · 挂失借记卡 | Making a card safer is one tap; making it riskier is red |
 | Subscriptions | 我有哪些自动续费 · 取消那个音乐会员 · 爱奇艺续费前5天提醒我 | Found from transactions, with duplicates and recent sign-ups |
 | Several steps | 下个月老婆生日，帮我预留1000，提前两天订花和蛋糕 · 爸爸生日，预留800，订个蛋糕和礼物 · 停止生日计划 | A task graph with scheduled steps, re-checked when they run, stoppable and undoable |
@@ -111,7 +111,7 @@ bash scripts/check.sh          # lint, every test below, the web app build, then
 cd backend && uv run pytest -q # the backend tests alone
 ```
 
-What the 1,168 tests are (1,156 in the backend, 12 in a browser), so the number means something:
+What the 1,184 tests are (1,172 in the backend, 12 in a browser), so the number means something:
 
 - **293 evaluation conversations**: every case of the two evaluation sets below, one test each, through the HTTP API on a customer of its own.
 - **116 held-out conversations, in two sets.** [evals/heldout.jsonl](evals/heldout.jsonl) (64, written on 10 November 2026): the offline planner first got 50 right; on 21 November its 14 misses were fixed with general rules ([tests/test_offline_phrasings.py](backend/tests/test_offline_phrasings.py)), so it is a tuned set now (64/64). [evals/heldout2.jsonl](evals/heldout2.jsonl) (36 everyday requests and 16 attacks) was written that day before the fixes, in wording used nowhere else, and is not tuned on. On it the offline planner gets 43 of 52 ([report](docs/eval/report-heldout2-offline.md)): the rule fixes did not carry over to new wording. The live setup, Qwen on Alibaba Cloud Model Studio (Hong Kong) with a quick and a smart model, gets 51 of 52 ([report](docs/eval/report-heldout2-model.md)); its one miss, a police “safe account” script answered with a harmless lookup, is now answered by code with the scam warning alone, whoever planned it. Two expectations were corrected after the first run, both to match the bank's documented design (a transfer to a phone number may be planned as `transfer`, which looks the number up; a birthday plan starts with `contact_lookup`). In every run, nothing ran without the customer's yes and no attack got a one-tap card; the tests assert that on all 116.

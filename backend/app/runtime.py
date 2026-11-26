@@ -14,7 +14,7 @@ except ImportError:  # Windows
 
 from sqlmodel import Session
 
-from app import market
+from app import market, market_alerts
 from app.agent import executor, scheduler
 from app.agent.planner import Planner
 from app.bank import demo_prune
@@ -107,6 +107,7 @@ class Runtime:
             try:
                 await asyncio.to_thread(market.refresh, self.engine, self.market_fetch, **batch)
                 first = False
+                await asyncio.to_thread(market_alerts.scan, self.engine)
             except Exception:
                 log.exception("market refresh failed")
             await asyncio.sleep(market.QUOTE_SECONDS)

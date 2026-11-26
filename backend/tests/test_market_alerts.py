@@ -1,0 +1,142 @@
+"""Analysing a share against its own past, whether buying it fits the customer, and alerts on sharp moves and prices
+(app/market_analysis.py, app/market_alerts.py), against the fake market source of test_stocks."""
+
+from datetime import date
+
+import pytest
+from sqlmodel import Session, select
+from test_stocks import FakeMarket, texts
+
+from app import market, market_alerts, market_analysis
+from app.agent import offline
+from app.models import MarketQuote, Notification, PriceAlert
+
+
+@pytest.fixture
+def prices(bank):
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=50, series=50)
+    # a year of history for Nvidia and SPY, ending at their prices, Nvidia's last session -3.91%
+    from datetime import timedelta
+
+    from app.models import MarketSeries
+
+    with Session(bank.runtime.engine) as session:
+        for symbol, last, move in (("NVDA", 149.30, -3.91), ("SPY", 716.70, -0.29)):
+            closes = [last / (1 + move / 100)]
+            for i in range(259):
+                closes.insert(0, closes[0] / (1.004 if i % 9 else 0.97))
+            closes.append(last)
+            day = date(2025, 11, 1)
+            points = []
+            for c in closes:
+                points.append([day.isoformat(), round(c, 2), round(c, 2), round(c * 1.01, 2), round(c * 0.99, 2), 1_000_000])
+                day += timedelta(days=1)
+            row = session.get(MarketSeries, symbol)
+            row.points = points
+            session.add(row)
+        session.commit()
+
+
+def bars_from(closes):
+    return [[f"d{i:03d}", c, c, c * 1.01, c * 0.99, 1000 + i] for i, c in enumerate(closes)]
+
+
+def test_a_move_is_ranked_against_the_year_and_what_followed_similar_moves_is_counted():
+    closes = [100.0]
+    for i in range(1, 260):  # quiet days, a -5% day every 50 days that recovers, then a -6% day at the end
+        closes.append(closes[-1] * (0.95 if i % 50 == 0 else 1.002))
+    closes.append(closes[-1] * 0.94)
+    m = market_analysis.move(bars_from(closes))
+    assert m["falling"] and m["sharp"] and m["rank"] == 1 and m["change_pct"] == pytest.approx(-6.0, abs=0.01)
+    assert m["similar"] == 5  # the five -5% days are at least 80% as large
+    # measured from the close of each similar day: the last is too recent for 20 sessions; +0.2% a day after each
+    assert m["after_20"]["count"] == 4 and m["after_20"]["higher"] == 4
+    assert m["after_5"]["count"] == 5 and m["after_5"]["median"] == pytest.approx(1.0, abs=0.05)
+
+
+def test_the_fit_check_is_the_bank_s_rules_with_their_numbers():
+    ok = market_analysis.fit(level=4, risk=4, cost_fen=100_000, assets_fen=2_000_000, held_fen=0, checking_fen=1_000_000)
+    assert ok["ok"] and {c["code"] for c in ok["checks"]} == {"RISK_LEVEL", "CONCENTRATION", "CASH_BUFFER"}
+    too_much = market_analysis.fit(level=4, risk=4, cost_fen=700_000, assets_fen=3_000_000, held_fen=0, checking_fen=2_000_000)
+    assert not too_much["ok"] and [c["code"] for c in too_much["checks"] if not c["ok"]] == ["CONCENTRATION"]
+    no_cash = market_analysis.fit(level=4, risk=4, cost_fen=100_000, assets_fen=9_000_000, held_fen=0, checking_fen=550_000)
+    assert [c["code"] for c in no_cash["checks"] if not c["ok"]] == ["CASH_BUFFER"]
+    assert not market_analysis.fit(level=3, risk=4, cost_fen=1, assets_fen=9_000_000, held_fen=0, checking_fen=9_000_000)["ok"]
+
+
+@pytest.mark.parametrize("text,action,args", [
+    ("英伟达现在能买吗", "market_analysis", {"symbol": "NVDA", "shares": None, "amount_yuan": None}),
+    ("分析一下AMD", "market_analysis", {"symbol": "AMD", "shares": None, "amount_yuan": None}),
+    ("should I buy 5 shares of Nvidia", "market_analysis", {"symbol": "NVDA", "shares": 5, "amount_yuan": None}),
+    ("关注英伟达", "market_watch", {"symbol": "NVDA"}),
+    ("取消关注英伟达", "market_watch", {"symbol": "NVDA", "stop": True}),
+    ("英伟达跌到140提醒我", "price_alert", {"symbol": "NVDA", "price": 140.0, "direction": "below"}),
+    ("AMD涨到450告诉我", "price_alert", {"symbol": "AMD", "price": 450.0, "direction": "above"}),
+    ("alert me when Nvidia drops to 140", "price_alert", {"symbol": "NVDA", "price": 140.0, "direction": "below"}),
+    ("买10股英伟达", "stock_buy", {"symbol": "NVDA", "shares": 10, "amount_yuan": None}),
+])
+def test_the_rules_planner_tells_an_analysis_a_watch_and_an_alert_from_a_buy(text, action, args):
+    [step] = offline.plan(text, date(2026, 11, 26)).steps
+    assert (step.action, step.args) == (action, args)
+
+
+def test_should_i_buy_answers_with_the_history_and_the_bank_s_rules_never_a_pick(bank, prices):
+    text = texts(bank.chat("英伟达现在能买吗"))
+    assert "第 1 大的单日跌幅" in text or "大的单日跌幅" in text
+    assert "52 周区间" in text and "年化波动率" in text
+    assert "✗ 风险等级：产品 R4，你的测评 C3" in text and "不符合银行的规则" in text
+    assert "不预测未来走势，不构成投资建议" in text
+    for word in ("建议买入", "建议你买", "会涨", "将上涨", "稳赚"):
+        assert word not in text
+    spy = texts(bank.chat("SPY现在能买吗"))
+    assert "✓ 风险等级：产品 R3，你的测评 C3" in spy
+
+
+def test_watching_a_share_that_just_moved_sharply_tells_the_customer_once(bank, prices):
+    with Session(bank.runtime.engine) as session:
+        row = session.get(MarketQuote, "NVDA")
+        row.change_pct = -3.91  # the last session's real move
+        session.add(row)
+        session.commit()
+    plan = bank.chat("关注英伟达")["plan"]
+    assert plan["steps"][0]["tier"] == "yellow"
+    done = bank.approve(plan)
+    assert done.status_code == 200 and "提醒已发到首页" in texts(done.json())
+    assert market_alerts.scan(bank.runtime.engine) == 0  # told already: never twice
+    with Session(bank.runtime.engine) as session:
+        [note] = session.exec(select(Notification).where(Notification.kind == "market")).all()
+        assert note.title.startswith("英伟达上一交易日大跌 3.91%") and note.suggestion == "分析一下英伟达"
+        assert "不构成投资建议" in note.body
+
+
+def test_a_price_already_reached_fires_at_once_and_a_far_one_waits(bank, prices):
+    assert bank.approve(bank.chat("英伟达跌到150提醒我")["plan"]).status_code == 200  # 149.30 is already below 150
+    assert bank.approve(bank.chat("AMD涨到500提醒我")["plan"]).status_code == 200
+    with Session(bank.runtime.engine) as session:
+        alerts = {a.symbol: a.fired_at for a in session.exec(select(PriceAlert))}
+        assert alerts["NVDA"] and alerts["AMD"] is None
+        row = session.get(MarketQuote, "AMD")
+        row.price = 501.0
+        session.add(row)
+        session.commit()
+    assert market_alerts.scan(bank.runtime.engine) == 1
+    titles = [n["title"] for n in bank.get("/api/notifications").json()["items"] if "提醒价" in n["title"]]
+    assert len(titles) == 2
+
+
+def test_the_mini_program_gets_market_notices_with_their_kind(bank, prices):
+    from test_miniprogram import linked, phone  # a Mini Program linked to this bank customer
+
+    token = linked(bank)
+    assert bank.approve(bank.chat("英伟达跌到150提醒我")["plan"]).status_code == 200
+    items = phone(bank).get("/api/channels/miniprogram/notices", headers={"Authorization": f"Bearer {token}"}).json()["items"]
+    assert any(i["kind"] == "market" and "提醒价" in i["title"] for i in items)
+
+
+def test_unwatching_stops_it(bank, prices):
+    assert bank.approve(bank.chat("关注英伟达")["plan"]).status_code == 200
+    assert bank.approve(bank.chat("取消关注英伟达")["plan"]).status_code == 200
+    from app.models import MarketWatch
+
+    with Session(bank.runtime.engine) as session:
+        assert session.exec(select(MarketWatch)).first() is None

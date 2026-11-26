@@ -121,14 +121,14 @@ export default function Home() {
                 const alert = n.kind === 'anomaly'
                 return (
                   <li key={n.id} className="todo-row">
-                    <span className={`todo-icon tint-${alert ? 'red' : 'violet'}`} aria-hidden><Icon name={alert ? 'flag' : n.kind === 'birthday' ? 'clock' : 'bell'} size={18} /></span>
+                    <span className={`todo-icon tint-${alert ? 'red' : 'violet'}`} aria-hidden><Icon name={alert ? 'flag' : n.kind === 'birthday' ? 'clock' : n.kind === 'market' ? 'trend' : 'bell'} size={18} /></span>
                     <div className="min-w-0 flex-1">
                       <p className={`font-medium leading-snug ${alert ? 'text-cinnabar' : ''}`}>{n.title}</p>
                       <p className="mt-0.5 line-clamp-2 text-sm text-ink2">{n.body}</p>
                     </div>
                     {alert
                       ? <Link to="/bills?tab=alerts" className="btn btn-line todo-action">{tr('Take a look', '去看看')}</Link>
-                      : <button type="button" disabled={!!pending} onClick={() => void send(n.suggestion!)} className="btn btn-ink todo-action">{tr('Let the assistant do it', '让助手来办')}</button>}
+                      : <button type="button" disabled={!!pending} onClick={() => void send(n.suggestion!)} className="btn btn-ink todo-action">{n.kind === 'market' ? tr('Analyse it', '看分析') : tr('Let the assistant do it', '让助手来办')}</button>}
                   </li>
                 )
               })}

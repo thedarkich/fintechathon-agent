@@ -20,7 +20,7 @@ const SENIOR_CHIPS = {
 let seq = 0
 const nextId = () => `m${Date.now()}${seq++}`
 // what only this phone shows (the bank keeps no chat message for them): a photo check, a family notice, a result card
-const LOCAL_ONLY = ['photo', 'scam', 'family', 'result']
+const LOCAL_ONLY = ['photo', 'scam', 'family', 'market', 'result']
 
 const { WEB_VIEW } = require('../../config')
 const places = require('../../utils/places')
@@ -139,6 +139,7 @@ Page({
       familyTold: en ? 'Your family has been told' : '已告诉你的家人',
       readAloud: en ? 'Read aloud' : '朗读',
       family: en ? 'Family guardian' : '亲情守护',
+      marketTag: en ? 'Market alert' : '行情提醒',
       mapsNote: en ? 'Real places from the maps. A booking is confirmed in the bank app; the restaurant is not told (demo).'
         : '都是地图上真实的地方。订座要在银行 App 里确认；演示环境不会通知餐厅。'
     }
@@ -238,7 +239,7 @@ Page({
     api.notices(after).then((res) => {
       const items = (res.items || []).slice().reverse()
       if (after) {
-        for (const n of items) this.add({ from: 'bot', kind: 'family', title: n.title, text: n.body })
+        for (const n of items) this.add({ from: 'bot', kind: n.kind === 'market' ? 'market' : 'family', title: n.title, text: n.body })
         if (items.length) {
           wx.vibrateShort({ type: 'heavy', fail: () => null })
           setTimeout(() => this.scroll(), 400) // arriving as the page comes back, the first scroll can be lost

@@ -34,6 +34,7 @@ RULE_TEXT = {
     "R_INVESTMENT": ("买理财必须确认是你本人", "Buying an investment must be you"),
     "R_STOCK_BUY": ("买股票必须确认是你本人", "Buying shares must be you"),
     "Y_STOCK_SELL": ("会卖出你的股票", "It sells shares"),
+    "Y_ALERT": ("会在价格大幅变动或到达时提醒你", "It tells you when the price moves sharply or gets there"),
     "R_STOCK_SELL_AT_LOSS": ("按现在的价格卖出会亏本，必须确认是你本人", "Selling now loses money, so it must be you"),
     "R_CREDENTIAL": ("改密码必须确认是你本人", "Changing a password must be you"),
     "Y_TRANSFER_CANCEL": ("会撤销一笔还没到账的转账", "It cancels a transfer that hasn't arrived"),

@@ -242,12 +242,12 @@ async def notices(request: Request, after: str | None = None, lang: Literal["zh"
     with Session(request.app.state.runtime.engine) as session:
         row = channel_link(request, session)
         throttle(request, [("mp-notices", row.id, 60, 40)])
-        query = select(Notification).where(Notification.user_id == row.user_id, Notification.kind == "guardian")
+        query = select(Notification).where(Notification.user_id == row.user_id, Notification.kind.in_(("guardian", "market")))
         if after:
             query = query.where(Notification.at > after[:32])
         items = list(session.exec(query.order_by(Notification.at.desc()).limit(10)))
         zh = lang == "zh"
-        return {"items": [{"id": n.id, "at": n.at, "title": n.title if zh else n.title_en, "body": n.body if zh else n.body_en}
+        return {"items": [{"id": n.id, "at": n.at, "kind": n.kind, "title": n.title if zh else n.title_en, "body": n.body if zh else n.body_en}
                           for n in items], "now": now_iso()}
 
 

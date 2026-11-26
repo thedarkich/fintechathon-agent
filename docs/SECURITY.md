@@ -100,6 +100,17 @@ reply says that for real, mainland residents reach US shares through approved ch
 one-year products say what they are: the deposit's 1.00% is a contract covered by deposit insurance; the closed-end
 product's 3.00% is a benchmark, not a promise, and it can't be redeemed before maturity.
 
+**"Should I buy it?" (26 November).** The bank answers with code, never with a pick: the last session's move against
+the stock's own past year (its rank among the daily moves, in standard deviations, and what followed the year's
+similar moves 5 and 20 sessions later: how many times higher, the median, the worst and the best), the trend against
+its averages, the 52-week range, volatility and the largest fall from a peak; then whether buying fits this customer
+by the bank's rules, each with its numbers: the risk level, at most 20% of their money in one name, at least ¥5,000
+left in the current account (app/market_analysis.py). 'Fits' means the rules allow it, not that it is a good time; the
+reply says the decision is theirs and that past moves don't predict the next one. Giving stock picks takes a
+securities advisory licence, and the model's short answer still may not pick or promise. Sharp moves (3% for a share,
+2% for a fund, 1.5% for an index) in what a customer holds or watches, and prices they set, become one notice each
+(app/market_alerts.py), stating facts and offering the analysis.
+
 **The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 
 **Sandbox.** Generated analysis code must pass an AST allow-list (fixed syntax nodes; only math, statistics, datetime, collections and itertools; no names starting with an underscore; no I/O). It runs in a fresh interpreter with an empty environment: 256 MB of memory, 2 s of CPU, no file writes, 16 file descriptors, a 5 s wall clock and bounded output. It sees a copy of that customer's transactions only and must return a fixed shape. An allowed module is handed over without the modules it imports for itself, those names are refused before the code runs, and the code can start no other process (a security audit on 25 November found that `statistics.sys.modules["os"]` passed the check, and that the AI copied such code when asked to use it verbatim; fixed the same day). Every run is audited with its code, hash, limits and outcome, and so is code the check refused.

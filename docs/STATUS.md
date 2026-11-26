@@ -890,6 +890,19 @@ closed-end product (benchmark 3.00%, not a promise; locked until maturity). Prom
 our own scam rule flags exactly that. tests/test_stocks.py (29), tests/test_indicators.py (7); now 1,168 tests: 1,156
 backend, 12 browser.
 
+### 26 November: "should I buy it?", alerts on sharp moves, and picking a stretch on the chart
+
+'英伟达现在能买吗' / 'should I buy Nvidia' answers from the real past year, by code: how unusual the last session's
+move was and what followed similar moves 5 and 20 sessions later, the trend, the 52-week range, volatility, the
+largest fall; then the bank's suitability rules for this customer with their numbers (risk level, at most 20% of
+their money in one name, at least ¥5,000 kept in the current account). It never says buy: a fit means the rules allow
+it, and the decision is the customer's. '关注英伟达' and '英伟达跌到140提醒我' (yellow, one tap) set alerts; after every
+price refresh, a sharp move in anything held or watched, or a price reached, becomes one notice on the home page and,
+within seconds, in the Mini Program's chat (行情提醒), with a button to the analysis. The chart moves like a trading
+chart: drag to pan through time, the wheel or two fingers to zoom, double-click to reset; the measure tool (or
+Shift+drag) picks any stretch of days (its move, high, low, volume) and zooms into it. tests/test_market_alerts.py (16); now
+1,184 tests: 1,172 backend, 12 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

@@ -64,10 +64,10 @@
       </view>
 
       <!-- what the family did, from their guardian phone -->
-      <view wx:elif="{{item.kind === 'family'}}" class="row bot">
-        <view class="avatar family-face" aria-hidden="true">👪</view>
+      <view wx:elif="{{item.kind === 'family' || item.kind === 'market'}}" class="row bot">
+        <view class="avatar family-face" aria-hidden="true">{{item.kind === 'market' ? '📈' : '👪'}}</view>
         <view class="card family">
-          <view class="family-tag">{{t.family}}</view>
+          <view class="family-tag">{{item.kind === 'market' ? t.marketTag : t.family}}</view>
           <view class="family-title">{{item.title}}</view>
           <view class="needs"><text user-select>{{item.text}}</text></view>
         </view>
