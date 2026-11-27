@@ -966,6 +966,23 @@ cut now always keeps the last line. tests/test_market_alerts.py (+3); now 1,187 
 
 tests/test_invest_safety.py (17); now 1,204 tests: 1,192 backend, 12 browser.
 
+### 27 November (evening): 小狐 moves, and two popups that ran off the screen
+
+- **小狐 / Foxy animated** (components/FoxyMascot.tsx, FoxySplash.tsx, foxy.css), drawn in layers traced from the
+  team's 1024 px fox logo. A full-screen splash when the site opens (once per tab: 苏醒, ears spring up) and right
+  after signing in (眨眼问好, with the customer's name); tap or a key skips it. The page-loading fox stays invisible
+  for its first 350 ms, so switching pages never flashes it. In the assistant: an idle fox on the greeting and a
+  thinking pose while a request is worked on. `#/foxy` replays every animation and picks which plays when (kept per
+  browser; 探头 and 接金币 are the alternatives, or off). Reduced motion gets a still fox; automated browsers
+  (`navigator.webdriver`) get no splash, so the browser tests are unaffected.
+- **Two popups were trapped inside the page:** the decision trail (怎么决定的, also opened from History) and the PIN /
+  SMS-code dialog opened from a confirm card. The opening animations (rise-in on the page, msg-in on a chat message)
+  keep a transform, which makes that element the box `position: fixed` measures from, so the popups took its size,
+  slid under the header and, for the PIN dialog, ran off the bottom of the screen. Both are now portalled to
+  `<body>`.
+- Tests unchanged. On Windows the browser test of the analysis sandbox always fails (the worker needs the Unix-only
+  `resource` module); the other 11 pass.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

@@ -1,0 +1,276 @@
+/* 小狐 / Foxy, the animated mascot (components/FoxyMascot.tsx, FoxySplash.tsx).
+   Every part has a resting state here; a variant class (.fx--wake …) animates from it. */
+
+.fx { display: block; overflow: visible; }
+.fx-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.fx-earL { transform-box: view-box; transform-origin: 81px 55px; }
+.fx-earR { transform-box: view-box; transform-origin: 119px 55px; }
+.fx-eye { transform-box: fill-box; transform-origin: 50% 55%; }
+.fx-eyes { transform-box: fill-box; transform-origin: 50% 50%; }
+.fx-lid, .fx-happy, .fx-blush, .fx-zzz, .fx-heart, .fx-coin, .fx-spark, .fx-bubble { opacity: 0; }
+.fx--think .fx-bubble { opacity: 1; }
+.fx-puff, .fx-cloud, .fx-dot { transform-box: fill-box; transform-origin: 50% 50%; }
+.fx-heart, .fx-spark, .fx-z { transform-box: fill-box; transform-origin: 50% 50%; }
+.fx-coin-spin { transform-box: fill-box; transform-origin: 50% 50%; }
+.fx-orbit { display: none; transform-box: view-box; transform-origin: 100px 102px; }
+.fx-disc { filter: drop-shadow(0 6px 18px rgba(6, 40, 30, .22)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---------- 1. 苏醒 Wake up: asleep, Zzz, ears spring up, eyes pop open ---------- */
+  .fx--wake .fx-body  { animation: fx-wake-body 2.4s ease-in-out both; }
+  .fx--wake .fx-earL  { animation: fx-wake-earL 2.4s ease-in-out both; }
+  .fx--wake .fx-earR  { animation: fx-wake-earR 2.4s ease-in-out both; }
+  .fx--wake .fx-eye   { animation: fx-wake-eye 2.4s ease-in-out both; }
+  .fx--wake .fx-lid   { animation: fx-wake-lid 2.4s linear both; }
+  .fx--wake .fx-zzz   { animation: fx-wake-zzz 2.4s linear both; }
+  .fx--wake .fx-z     { animation: fx-z 1.1s ease-out infinite both; }
+  .fx--wake .fx-z:nth-child(2) { animation-delay: .25s; }
+  .fx--wake .fx-z:nth-child(3) { animation-delay: .5s; }
+  .fx--wake .fx-spark-1 { animation: fx-spark .7s 1.3s ease-out both; }
+  .fx--wake .fx-spark-2 { animation: fx-spark .7s 1.45s ease-out both; }
+
+  /* ---------- 2. 探头 Peek-a-boo: rises out of the disc, looks around, pops up ---------- */
+  .fx--peek .fx-body  { animation: fx-peek-body 2.8s ease-in-out both; }
+  .fx--peek .fx-eyes  { animation: fx-peek-eyes 2.8s ease-in-out both; }
+  .fx--peek .fx-earL  { animation: fx-peek-earL 2.8s ease-in-out both; }
+  .fx--peek .fx-earR  { animation: fx-peek-earR 2.8s ease-in-out both; }
+  .fx--peek .fx-eye   { animation: fx-blink-at 2.8s linear both; }
+  .fx--peek .fx-spark-1 { animation: fx-spark .7s 2.0s ease-out both; }
+  .fx--peek .fx-spark-3 { animation: fx-spark .7s 2.1s ease-out both; }
+
+  /* ---------- 3. 眨眼 Wink: drops in, squashes, tilts its head, winks and blushes ---------- */
+  .fx--wink .fx-body  { animation: fx-wink-body 2.4s ease-in-out both; }
+  .fx--wink .fx-earL  { animation: fx-twitch-L .5s .55s ease-in-out both; }
+  .fx--wink .fx-earR  { animation: fx-twitch-R .5s .65s ease-in-out both; }
+  .fx--wink .fx-eyeR  { animation: fx-wink-eye 2.4s ease-in-out both; }
+  .fx--wink .fx-happyR { animation: fx-wink-happy 2.4s ease-in-out both; }
+  .fx--wink .fx-blush { animation: fx-blush 2.4s ease-out both; }
+  .fx--wink .fx-heart { animation: fx-heart 2.4s ease-out both; }
+  .fx--wink .fx-spark-2 { animation: fx-spark .7s 1.6s ease-out both; }
+
+  /* ---------- 4. 接金币 Coin catch: a ¥ coin bounces off its head and stays ---------- */
+  .fx--coin .fx-coin  { animation: fx-coin-fall 2.8s ease-in-out both; }
+  .fx--coin .fx-coin-spin { animation: fx-coin-spin .38s linear 2 both; animation-delay: .7s; }
+  .fx--coin .fx-body  { animation: fx-coin-body 2.8s ease-in-out both; }
+  .fx--coin .fx-eyes  { animation: fx-coin-eyes 2.8s ease-in-out both; }
+  .fx--coin .fx-eye   { animation: fx-coin-eye 2.8s linear both; }
+  .fx--coin .fx-happy { animation: fx-coin-happy 2.8s linear both; }
+  .fx--coin .fx-earL  { animation: fx-twitch-L .5s .64s ease-in-out both; }
+  .fx--coin .fx-earR  { animation: fx-twitch-R .5s 1.54s ease-in-out both; }
+  .fx--coin .fx-blush { animation: fx-blush 2.8s ease-out both; }
+  .fx--coin .fx-spark-1 { animation: fx-spark .7s 1.95s ease-out both; }
+  .fx--coin .fx-spark-2 { animation: fx-spark .7s 2.05s ease-out both; }
+
+  /* ---------- 5. 绕尾 Orbit (loops): the ribbon circles while Foxy's eyes follow it ---------- */
+  .fx--orbit .fx-orbit { display: inline; animation: fx-spin 1.6s linear infinite; }
+  .fx--orbit .fx-eyes  { animation: fx-follow 1.6s linear infinite; animation-delay: -.332s; }
+  .fx--orbit .fx-body  { animation: fx-bob .8s ease-in-out infinite alternate; }
+  .fx--orbit .fx-earL  { animation: fx-twitch-L-loop 3.2s ease-in-out infinite; }
+
+  /* ---------- 7. 思考 Thinking (loops): tilts its head, looks up, a thought bubble with dots going ---------- */
+  .fx--think .fx-body  { animation: fx-ponder 3.2s ease-in-out infinite; }
+  .fx--think .fx-eyes  { animation: fx-ponder-eyes 3.2s ease-in-out infinite; }
+  .fx--think .fx-eye   { animation: fx-ponder-blink 3.2s linear infinite; }
+  .fx--think .fx-earR  { animation: fx-twitch-R-loop 3.2s ease-in-out infinite; }
+  .fx--think .fx-bubble { animation: fx-bubble-in .45s cubic-bezier(.34, 1.56, .64, 1) both; transform-box: fill-box; transform-origin: 0% 100%; }
+  .fx--think .fx-puff-1 { animation: fx-puff 1.6s ease-in-out infinite; }
+  .fx--think .fx-puff-2 { animation: fx-puff 1.6s .2s ease-in-out infinite; }
+  .fx--think .fx-dot { animation: fx-dot 1.1s ease-in-out infinite; }
+  .fx--think .fx-dot:nth-child(2) { animation-delay: .16s; }
+  .fx--think .fx-dot:nth-child(3) { animation-delay: .32s; }
+
+  /* ---------- 6. 待机 Idle (loops): breathes, blinks, flicks an ear now and then ---------- */
+  .fx--idle .fx-body { animation: fx-breathe 3s ease-in-out infinite alternate; }
+  .fx--idle .fx-eye  { animation: fx-idle-blink 5s linear infinite; }
+  .fx--idle .fx-earR { animation: fx-twitch-R-loop 7s ease-in-out infinite; }
+  .fx--idle:hover .fx-eyeR { animation: fx-wink-quick .5s ease-in-out; }
+}
+
+/* wake */
+@keyframes fx-wake-body {
+  0%, 34% { transform: translateY(5px) scale(1, .97); }
+  17% { transform: translateY(4px) scale(1.012, .985); }
+  42% { transform: translateY(8px) scale(1.07, .9); }
+  52% { transform: translateY(-14px) scale(.95, 1.07); }
+  63% { transform: translateY(0) scale(1.04, .96); }
+  72%, 100% { transform: none; }
+}
+@keyframes fx-wake-earL { 0%, 40% { transform: rotate(-24deg); } 50% { transform: rotate(9deg); } 60% { transform: rotate(-4deg); } 68%, 100% { transform: none; } }
+@keyframes fx-wake-earR { 0%, 42% { transform: rotate(24deg); } 53% { transform: rotate(-9deg); } 63% { transform: rotate(4deg); } 71%, 100% { transform: none; } }
+@keyframes fx-wake-eye {
+  0%, 42% { transform: scaleY(0); } 49% { transform: scaleY(1.3); } 56% { transform: none; }
+  86% { transform: none; } 89% { transform: scaleY(.08); } 93%, 100% { transform: none; }
+}
+@keyframes fx-wake-lid { 0%, 41% { opacity: 1; } 43%, 100% { opacity: 0; } }
+@keyframes fx-wake-zzz { 0%, 36% { opacity: 1; } 44%, 100% { opacity: 0; } }
+@keyframes fx-z {
+  0% { opacity: 0; transform: translate(0, 6px) scale(.5); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(8px, -14px) scale(1.15); }
+}
+
+/* peek */
+@keyframes fx-peek-body {
+  0% { transform: translateY(140px); }
+  18%, 50% { transform: translateY(62px); }
+  58% { transform: translateY(78px) scale(1.03, .97); }
+  67% { transform: translateY(-9px) scale(.95, 1.06); }
+  77% { transform: translateY(4px) scale(1.05, .95); }
+  86%, 100% { transform: none; }
+}
+@keyframes fx-peek-eyes {
+  0%, 20% { transform: none; }
+  25%, 33% { transform: translate(-7px, 1px); }
+  40%, 49% { transform: translate(7px, 1px); }
+  55%, 100% { transform: none; }
+}
+@keyframes fx-peek-earL { 0%, 66% { transform: rotate(-10deg); } 74% { transform: rotate(10deg); } 82% { transform: rotate(-5deg); } 90%, 100% { transform: none; } }
+@keyframes fx-peek-earR { 0%, 68% { transform: rotate(10deg); } 76% { transform: rotate(-10deg); } 84% { transform: rotate(5deg); } 92%, 100% { transform: none; } }
+
+/* wink */
+@keyframes fx-wink-body {
+  0% { transform: translateY(-160px) scale(.9, 1.12); opacity: 0; }
+  8% { opacity: 1; }
+  22% { transform: translateY(0) scale(1.13, .85); }
+  30% { transform: translateY(-14px) scale(.96, 1.05); }
+  38% { transform: translateY(0) scale(1.04, .96); }
+  45%, 50% { transform: none; }
+  58%, 80% { transform: rotate(-9deg); }
+  90%, 100% { transform: none; }
+}
+@keyframes fx-wink-eye { 0%, 56% { transform: none; } 60%, 78% { transform: scaleY(.05); } 83%, 100% { transform: none; } }
+@keyframes fx-wink-happy { 0%, 57% { opacity: 0; } 60%, 78% { opacity: 1; } 81%, 100% { opacity: 0; } }
+@keyframes fx-heart {
+  0%, 56% { opacity: 0; transform: scale(0); }
+  63% { opacity: 1; transform: scale(1.25); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: translateY(-30px) scale(.9); }
+}
+
+/* coin */
+@keyframes fx-coin-fall {
+  0% { opacity: 1; transform: translateY(-170px); }
+  24% { transform: translateY(0); animation-timing-function: ease-out; }
+  40% { transform: translateY(-62px); animation-timing-function: ease-in; }
+  56% { transform: translateY(0); }
+  61% { transform: translateY(-9px); }
+  66%, 100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes fx-coin-spin { 0%, 100% { transform: none; } 50% { transform: scaleX(.12); } }
+@keyframes fx-coin-body {
+  0%, 21% { transform: none; } 26% { transform: scale(1.07, .91); } 33% { transform: none; }
+  54% { transform: none; } 59% { transform: scale(1.04, .95); } 66%, 100% { transform: none; }
+}
+@keyframes fx-coin-eyes {
+  0%, 20% { transform: translateY(-5px); } 26% { transform: translateY(1px); }
+  34%, 44% { transform: translateY(-6px); } 56%, 100% { transform: translateY(-2px); }
+}
+@keyframes fx-coin-eye { 0%, 68% { opacity: 1; } 70%, 100% { opacity: 0; } }
+@keyframes fx-coin-happy { 0%, 68% { opacity: 0; } 70%, 100% { opacity: 1; } }
+
+/* thinking */
+@keyframes fx-ponder {
+  0%, 100% { transform: rotate(-4deg); }
+  45%, 55% { transform: rotate(5deg) translateY(-1px); }
+}
+@keyframes fx-ponder-eyes {
+  0%, 38% { transform: translate(5px, -4px); }
+  50%, 88% { transform: translate(-3px, -5px); }
+  100% { transform: translate(5px, -4px); }
+}
+@keyframes fx-ponder-blink { 0%, 22%, 27%, 100% { transform: none; } 24.5% { transform: scaleY(.08); } }
+@keyframes fx-bubble-in { from { opacity: 0; transform: scale(.3); } }
+@keyframes fx-puff { 0%, 100% { transform: none; } 50% { transform: scale(1.18); } }
+@keyframes fx-dot { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+
+/* shared */
+@keyframes fx-blush { 0%, 55% { opacity: 0; } 70%, 100% { opacity: .65; } }
+@keyframes fx-spark {
+  0% { opacity: 0; transform: scale(0) rotate(0); }
+  45% { opacity: 1; transform: scale(1.3) rotate(45deg); }
+  100% { opacity: 0; transform: scale(.4) rotate(90deg); }
+}
+@keyframes fx-twitch-L { 0%, 100% { transform: none; } 35% { transform: rotate(-15deg); } 70% { transform: rotate(6deg); } }
+@keyframes fx-twitch-R { 0%, 100% { transform: none; } 35% { transform: rotate(15deg); } 70% { transform: rotate(-6deg); } }
+@keyframes fx-twitch-L-loop { 0%, 86%, 100% { transform: none; } 91% { transform: rotate(-15deg); } 96% { transform: rotate(6deg); } }
+@keyframes fx-twitch-R-loop { 0%, 90%, 100% { transform: none; } 93.5% { transform: rotate(15deg); } 97% { transform: rotate(-6deg); } }
+@keyframes fx-blink-at { 0%, 34% { transform: none; } 36% { transform: scaleY(.08); } 39%, 100% { transform: none; } }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+@keyframes fx-follow {
+  0%, 100% { transform: translate(5px, 0); }
+  12.5% { transform: translate(3.5px, 2.5px); }
+  25% { transform: translate(0, 3.5px); }
+  37.5% { transform: translate(-3.5px, 2.5px); }
+  50% { transform: translate(-5px, 0); }
+  62.5% { transform: translate(-3.5px, -2.5px); }
+  75% { transform: translate(0, -3.5px); }
+  87.5% { transform: translate(3.5px, -2.5px); }
+}
+@keyframes fx-bob { from { transform: none; } to { transform: translateY(-4px); } }
+@keyframes fx-breathe { from { transform: none; } to { transform: translateY(-2px) scale(1.01, .995); } }
+@keyframes fx-idle-blink { 0%, 46%, 52%, 100% { transform: none; } 49% { transform: scaleY(.08); } }
+@keyframes fx-wink-quick { 0%, 100% { transform: none; } 50% { transform: scaleY(.08); } }
+
+/* ---------- the splash (FoxySplash.tsx) ---------- */
+.fx-splash {
+  position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 24px 16px; overflow: hidden; cursor: pointer; color: #fff; text-align: center;
+  background: radial-gradient(120% 80% at 50% 38%, #2f7a61 0%, #1a5b46 38%, #104736 70%, #0b3527 100%);
+  transition: opacity .42s ease, visibility .42s;
+}
+.fx-splash.is-leaving { opacity: 0; visibility: hidden; }
+.fx-splash-glow {
+  position: absolute; left: 50%; top: 38%; width: 520px; height: 520px; margin: -260px 0 0 -260px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(150, 232, 200, .28), rgba(150, 232, 200, 0)); pointer-events: none;
+}
+.fx-splash-bits { position: absolute; inset: 0; pointer-events: none; }
+.fx-splash-bits i { position: absolute; bottom: -12px; border-radius: 50%; background: #a8ecd2; opacity: 0; }
+.fx-splash-stage { position: relative; transition: transform .42s cubic-bezier(.5, 0, .75, 0); }
+.fx-splash.is-leaving .fx-splash-stage { transform: scale(1.12) translateY(-6px); }
+.fx-splash-halo {
+  position: absolute; inset: -14px; border-radius: 50%; border: 2px solid rgba(168, 236, 210, .45); pointer-events: none;
+}
+.fx-splash-title { margin-top: 30px; font-size: 1.6rem; font-weight: 700; letter-spacing: .02em; }
+.fx-splash-line { margin-top: 6px; font-size: 1rem; color: #c4ecdb; }
+.fx-splash-bar { margin-top: 22px; width: 132px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.fx-splash-bar span { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #79ccc4, #f4c35a); transform-origin: left; }
+.fx-splash-skip { position: absolute; bottom: max(20px, env(safe-area-inset-bottom)); font-size: .78rem; color: rgba(255, 255, 255, .55); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fx-splash { animation: fx-fade-in .3s ease-out both; }
+  .fx-splash-stage { animation: fx-stage-in .55s cubic-bezier(.34, 1.56, .64, 1) both; }
+  .fx-splash-halo { animation: fx-halo 1.8s ease-out infinite; }
+  .fx-splash-title { animation: fx-rise .5s .35s ease-out both; }
+  .fx-splash-line { animation: fx-rise .5s .5s ease-out both; }
+  .fx-splash-bar span { animation: fx-fill var(--fx-total, 2.5s) linear both; }
+  .fx-splash-bits i { animation-name: fx-drift; animation-timing-function: ease-in; animation-iteration-count: infinite; }
+}
+@keyframes fx-fade-in { from { opacity: 0; } }
+@keyframes fx-stage-in { from { opacity: 0; transform: scale(.6); } }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fx-fill { from { transform: scaleX(0); } }
+@keyframes fx-halo { 0% { transform: scale(.94); opacity: .9; } 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes fx-drift {
+  0% { opacity: 0; transform: translateY(0); }
+  15% { opacity: .7; }
+  100% { opacity: 0; transform: translateY(-78vh) translateX(18px); }
+}
+
+/* ---------- Foxy as a small loader (App's page fallback, the assistant thinking) ---------- */
+.fx-loader { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 72px auto 0; color: var(--ink-2); font-size: .875rem; }
+/* a page's code usually arrives in a few milliseconds: stay invisible for the first 350 ms, so switching pages never
+   flashes the fox, and fade in only when loading is really slow (opacity only, so it also runs under reduced motion) */
+.fx-loader { opacity: 0; animation: fx-loader-show .25s .35s ease-out forwards; }
+@keyframes fx-loader-show { to { opacity: 1; } }
+.fx-thinking { display: flex; align-items: center; gap: 12px; padding-right: 12px; }
+.fx-thinking .fx { flex-shrink: 0; margin: 10px 16px 0 0; }
+.fx-thinking-line { font-size: .875rem; color: var(--ink-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .fx-thinking-line { animation: fx-rise .35s ease-out both; }
+}
+
+/* ---------- the /foxy page ---------- */
+.fx-lab-stage {
+  display: flex; width: 100%; height: 220px; align-items: center; justify-content: center; overflow: hidden;
+  background: radial-gradient(90% 90% at 50% 45%, #2f7a61 0%, #164f3d 60%, #104736 100%);
+}

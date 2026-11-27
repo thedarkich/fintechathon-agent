@@ -7,6 +7,7 @@ import type { Card, UploadResult } from '../api/types'
 import { useLang } from '../i18n'
 import { Icon, type IconName } from '../components/Icon'
 import { FOXY, Foxy } from '../components/Foxy'
+import { FoxyMascot, FoxyThinking } from '../components/FoxyMascot'
 import { Result } from '../components/Results'
 import { ChatHistory } from '../components/ChatHistory'
 import { ReplyText } from '../components/ReplyText'
@@ -269,7 +270,7 @@ export default function Assistant() {
           {messages.length === 0 && !pending && (
             <div className="pt-6">
               <div className="foxy-greeting flex items-center gap-4">
-                <Foxy size={56} />
+                <FoxyMascot variant="idle" size={56} className="shrink-0" />
                 <h1 className="cond keep text-[2rem] font-semibold leading-tight">{name ? tr(`Hi ${name}, I'm ${FOXY.en}. What can I do for you?`, `${name}，你好，我是${FOXY.zh}。今天想办点什么？`) : tr(`I'm ${FOXY.en}. What can I do for you?`, `我是${FOXY.zh}，今天想办点什么？`)}</h1>
               </div>
               {tips.length > 0 && (
@@ -327,7 +328,7 @@ export default function Assistant() {
           })}
           {pending && <>
             <p className="msg-in-user keep ml-auto w-fit max-w-[85%] rounded-tile rounded-br-md bg-[var(--action)] px-4 py-2.5 text-body text-[var(--action-ink)] opacity-70">{pending}</p>
-            <p className="msg-in flex items-center gap-2.5 text-sm text-ink2" role="status"><span className="typing-dots" aria-hidden><i /><i /><i /></span>{tr('Working on it…', '正在处理…')}</p>
+            <FoxyThinking />
           </>}
           {error && <p role="alert" className="text-sm font-semibold text-cinnabar">{error}</p>}
         </div>

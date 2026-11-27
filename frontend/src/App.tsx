@@ -13,6 +13,8 @@ import { AuthProvider } from './lib/auth'
 import { ChatProvider } from './lib/chat'
 import { LangProvider, useLang } from './i18n'
 import LandingPage from './pages/Landing'
+import { FoxyMascot } from './components/FoxyMascot'
+import { FoxySplashHost } from './components/FoxySplash'
 
 /** After a redeploy, an open tab asks for chunks that no longer exist: reload once to pick up the new build. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,6 +50,7 @@ const Operator = page(() => import('./pages/Operator'))
 const Wechat = page(() => import('./pages/Wechat'))
 const Places = page(() => import('./pages/Places'))
 const Confirm = page(() => import('./pages/Confirm'))
+const FoxyLab = page(() => import('./pages/FoxyLab'))
 const Register = () => <AuthPage register />
 
 const queryClient = new QueryClient({
@@ -60,8 +63,10 @@ const queryClient = new QueryClient({
   },
 })
 
+/** While a page's code loads: Foxy with the ribbon circling its head. */
 function Loading() {
-  return <div className="mx-auto mt-24 h-2 w-40 animate-pulse rounded-full bg-paper2" aria-label="Loading" />
+  const { tr } = useLang()
+  return <div className="fx-loader" role="status"><FoxyMascot variant="orbit" size={64} /><span>{tr('Loading…', '加载中…')}</span></div>
 }
 
 /** Accounts' tabs moved to Transfers: an older link opens the same tab there. */
@@ -98,6 +103,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <LangProvider>
         <ServerBanner />
+        <FoxySplashHost />
         {/* hash routes: the server never needs an SPA fallback, and links survive WeChat's in-app browser */}
         <HashRouter>
           <AuthProvider>
@@ -108,6 +114,7 @@ export default function App() {
                 <Route path="/signup" element={<Register />} />
                 <Route path="/team-token" element={<TeamAccess />} />
                 <Route path="/how" element={<How />} />
+                <Route path="/foxy" element={<FoxyLab />} />
                 <Route element={<Workspace />}>
                   <Route path="/home" element={<Home />} />
                   <Route path="/send" element={<Send />} />
