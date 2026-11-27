@@ -126,8 +126,8 @@ function Suitability({ profile, onRedo, busy }: { profile: { level: number; asse
 }
 
 /** A row of a table on wide screens; on a phone the same cells stack, each with its own label. */
-function Cell({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
-  return <div className={`min-w-0 ${className}`}><span className="inv-label md:hidden">{label}</span>{children}</div>
+function Cell({ label, children, className = '', lg = false }: { label: string; children: ReactNode; className?: string; lg?: boolean }) {
+  return <div className={`min-w-0 ${className}`}><span className={`inv-label ${lg ? 'lg:hidden' : 'md:hidden'}`}>{label}</span>{children}</div>
 }
 
 function Holdings({ items, products, busy, ask }: { items: Holding[]; products: Product[]; busy: boolean; ask: (t: string) => void }) {
@@ -330,7 +330,7 @@ const monthly = (f: Fund) => Math.max(1000, Math.ceil(((f.lot_fen ?? 0) + 500) /
 function Plans({ p, busy, ask }: { p: InvestPlans; busy: boolean; ask: (t: string) => void }) {
   const { tr } = useLang()
   if (!p.items.length) return null
-  const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_168px]'
+  const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_max-content]'
   const status = { active: tr('Active', '进行中'), paused: tr('Paused', '已暂停'), stopped: tr('Stopped', '已停止') }
   const date = (iso: string) => tr(iso.slice(5).replace('-', '/'), `${Number(iso.slice(5, 7))}月${Number(iso.slice(8, 10))}日`)
   return (
@@ -381,7 +381,7 @@ function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string)
   const [group, setGroup] = useState<string | null>(null)
   const [fits, setFits] = useState(false)
   const rows = d.items.filter((f) => (!manager || f.manager === manager) && (!group || f.group === group) && (!fits || f.suitable))
-  const cols = 'md:grid-cols-[minmax(0,2.1fr)_minmax(0,0.9fr)_60px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_150px]'
+  const cols = 'lg:grid-cols-[minmax(0,2.1fr)_minmax(0,0.9fr)_56px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_max-content]'
   const chip = (on: boolean, label: string, click: () => void, n?: number) => (
     <button type="button" className="inv-chip" aria-pressed={on} onClick={click}>{label}{n !== undefined && <span className="n">{n}</span>}</button>
   )
@@ -391,9 +391,9 @@ function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string)
         <h2 id="inv-funds" className="section-title">{tr('Funds · by fund company', '基金 · 按基金公司')}</h2>
         <span className="text-sm text-ink2">{tr(`${d.items.length} listed funds from ${d.managers.length} companies · real prices`, `${d.managers.length} 家基金公司 · ${d.items.length} 只场内基金 · 真实行情`)}</span>
       </div>
-      <div className="mb-2 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={tr('Fund company', '基金公司')}>
+      <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label={tr('Fund company', '基金公司')}>
         {chip(!manager, tr('All companies', '全部公司'), () => setManager(null))}
-        {d.managers.map((m) => <span key={m.code} className="shrink-0">{chip(manager === m.code, m.name, () => setManager(manager === m.code ? null : m.code), m.count)}</span>)}
+        {d.managers.map((m) => <span key={m.code}>{chip(manager === m.code, m.name, () => setManager(manager === m.code ? null : m.code), m.count)}</span>)}
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={tr('Kind', '类型')}>
         {chip(!group, tr('All kinds', '全部类型'), () => setGroup(null))}
@@ -404,7 +404,7 @@ function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string)
         </label>
       </div>
       <div className="inv-table">
-        <div className={`inv-thead hidden md:grid ${cols}`}>
+        <div className={`inv-thead hidden lg:grid ${cols}`}>
           <span>{tr('Fund', '基金')}</span><span>{tr('Kind', '类型')}</span><span>{tr('Risk', '风险')}</span>
           <span className="text-right">{tr('Price', '最新价')}</span><span className="text-right">{tr('3 months', '近3月')}</span>
           <span className="text-right">{tr('1 year', '近1年')}</span><span className="text-right">{tr('One lot', '一手约')}</span><span />
@@ -412,26 +412,26 @@ function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string)
         {!rows.length && <p className="px-5 py-4 text-sm text-ink2">{tr('No fund matches.', '没有符合条件的基金。')}</p>}
         {rows.map((f) => (
           <div key={f.symbol} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols} ${f.suitable ? '' : 'inv-row-off'}`}>
-            <div className="col-span-2 min-w-0 md:col-span-1">
+            <div className="col-span-2 min-w-0 lg:col-span-1">
               <Link to={`/markets?s=${f.symbol}`} className="font-semibold hover:underline">{f.name}</Link>
               <p className="text-xs text-ink2">{f.symbol} · {f.manager_name}</p>
             </div>
-            <Cell label={tr('Kind', '类型')}><p className="text-sm">{f.group_name}</p></Cell>
-            <Cell label={tr('Risk', '风险')}><RiskTag level={f.risk} /></Cell>
-            <Cell label={tr('Price', '最新价')} className="md:text-right">
+            <Cell lg label={tr('Kind', '类型')}><p className="text-sm">{f.group_name}</p></Cell>
+            <Cell lg label={tr('Risk', '风险')}><RiskTag level={f.risk} /></Cell>
+            <Cell lg label={tr('Price', '最新价')} className="lg:text-right">
               <p className="num font-semibold">{f.price_text}</p>
               <p className={`num text-xs ${moveTone(f.change_pct, lang)}`}>{pctText(f.change_pct)}</p>
             </Cell>
-            <Cell label={tr('3 months', '近3月')} className="md:text-right"><p className={`num ${moveTone(f.r3m ?? 0, lang)}`}>{pctText(f.r3m)}</p></Cell>
-            <Cell label={tr('1 year', '近1年')} className="md:text-right">
+            <Cell lg label={tr('3 months', '近3月')} className="lg:text-right"><p className={`num ${moveTone(f.r3m ?? 0, lang)}`}>{pctText(f.r3m)}</p></Cell>
+            <Cell lg label={tr('1 year', '近1年')} className="lg:text-right">
               <p className={`num ${moveTone(f.r1y ?? 0, lang)}`}>{pctText(f.r1y)}</p>
               {f.max_dd_1y !== null && <p className="num text-xs text-ink2">{tr(`max fall −${f.max_dd_1y.toFixed(1)}%`, `最大回撤 −${f.max_dd_1y.toFixed(1)}%`)}</p>}
             </Cell>
-            <Cell label={tr('One lot', '一手约')} className="md:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
-            <div className="col-span-2 flex gap-2 md:col-span-1 md:justify-end">
+            <Cell lg label={tr('One lot', '一手约')} className="lg:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
+            <div className="col-span-2 flex gap-2 lg:col-span-1 lg:justify-end">
               {f.suitable ? <>
-                <button type="button" className="btn btn-line min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Buy ${f.lot} shares of ${f.symbol}`, `买${f.lot}股${f.name_zh}`))}>{tr('Buy', '买入')}</button>
-                <button type="button" className="btn btn-ink min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Invest ${monthly(f)} a month in ${f.symbol}`, `每月定投${monthly(f)}元${f.name_zh}`))}>{tr('Monthly', '定投')}</button>
+                <button type="button" className="btn btn-line min-h-9 whitespace-nowrap px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Buy ${f.lot} shares of ${f.symbol}`, `买${f.lot}股${f.name_zh}`))}>{tr('Buy', '买入')}</button>
+                <button type="button" className="btn btn-ink min-h-9 whitespace-nowrap px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Invest ${monthly(f)} a month in ${f.symbol}`, `每月定投${monthly(f)}元${f.name_zh}`))}>{tr('Monthly', '定投')}</button>
               </> : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
             </div>
           </div>

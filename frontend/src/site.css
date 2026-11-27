@@ -17,6 +17,16 @@ html { scroll-padding-top: calc(var(--header-h) + 16px); }
 .site-mainnav a:hover, .site-mainnav a.is-active { color: var(--action); }
 .site-mainnav a.is-active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 14px; height: 3px; border-radius: 3px; background: var(--action); }
 .site-header.is-public .site-mainnav { flex: 0 1 auto; }
+/* In the app every page is a tab on a row of its own under the logo, so all of them are always in view; on a narrow
+   window the tabs wrap onto a second line rather than scroll out of sight. */
+@media (min-width: 768px) {
+  .site-header.is-workspace .site-header-inner { flex-wrap: wrap; height: auto; column-gap: 28px; row-gap: 0; }
+  .site-header.is-workspace .site-brand, .site-header.is-workspace .site-actions { height: 64px; }
+  .site-header.is-workspace .site-mainnav { order: 3; flex: 1 0 100%; height: auto; flex-wrap: wrap; overflow: visible;
+    gap: 0 26px; border-top: 1px solid rgb(255 255 255 / 12%); }
+  .site-header.is-workspace .site-mainnav a { padding: 12px 0 13px; }
+  .site-header.is-workspace .site-mainnav a.is-active::after { bottom: 4px; }
+}
 .site-error { width: min(1200px, calc(100% - 48px)); margin: 0 auto; color: var(--cinnabar); font-size: 13px; padding: 8px 0; }
 
 /* Buttons on the public pages */
@@ -251,3 +261,11 @@ html { scroll-padding-top: calc(var(--header-h) + 16px); }
 
 /* Phones: sign-in fields are 16px so iPhones do not zoom on focus (after the rules above, which set 14px) */
 @media (max-width: 767px) { .auth-field input { font-size: 16px; } }
+
+/* With the app's tabs on a row of their own, the top row has room again: the bank's name and the account name come
+   back, and the tab row no longer fades at its edge (nothing is hidden past it). */
+@media (min-width: 1024px) {
+  :root[lang] .site-header.is-workspace .site-brand span { display: inline; }
+  :root[lang] .account-name { display: inline; }
+  :root[lang] .site-header.is-workspace .site-mainnav { -webkit-mask-image: none; mask-image: none; padding-right: 0; gap: 0 26px; }
+}

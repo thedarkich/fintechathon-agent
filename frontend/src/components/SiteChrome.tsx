@@ -81,6 +81,7 @@ export function SiteHeader({ workspace = false, status, extra }: { workspace?: b
   const { signOut, busy, error } = useSignOut()
   const workspaceLinks = useWorkspaceLinks()
   const nav = useRef<HTMLElement>(null)
+  const bar = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -101,13 +102,23 @@ export function SiteHeader({ workspace = false, status, extra }: { workspace?: b
     if (nav.current) watcher.observe(nav.current)
     return () => watcher.disconnect()
   }, [pathname, workspace, user?.id])
+  // the header's real height (one row, or the app's second row of tabs, which may wrap), for what sticks below it
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--header-h', `${Math.round(el.getBoundingClientRect().height)}px`)
+    set()
+    const watcher = new ResizeObserver(set)
+    watcher.observe(el)
+    return () => { watcher.disconnect(); document.documentElement.style.removeProperty('--header-h') }
+  }, [workspace])
   const signedIn = !!user || !!getAdminToken()
   const home = user ? '/home' : getAdminToken() ? '/operator' : '/login'
   const links: [string, string][] = workspace
     ? workspaceLinks.filter(([to]) => user || to === '/operator')
     : [['/?section=scenarios', tr('What it does', '能做什么')], ['/how', tr('How it stays safe', '安全原理')]]
 
-  return <header className={`site-header ${workspace ? 'is-workspace' : 'is-public'} ${scrolled ? 'is-scrolled' : ''}`}>
+  return <header ref={bar} className={`site-header ${workspace ? 'is-workspace' : 'is-public'} ${scrolled ? 'is-scrolled' : ''}`}>
     <div className="site-header-inner">
       <Link to={workspace && user ? '/home' : '/'} className="site-brand" aria-label={tr('Central Union Bank home', '中联银行首页')}><BrandMark size={34} /><span>{tr(t.brand_en, t.brand)}</span></Link>
       <nav ref={nav} className="site-mainnav" aria-label={tr('Main navigation', '主导航')}>
