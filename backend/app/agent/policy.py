@@ -36,6 +36,8 @@ RULE_TEXT = {
     "Y_STOCK_SELL": ("会卖出你的股票", "It sells shares"),
     "R_GOLD_BUY": ("买黄金必须确认是你本人", "Buying gold must be you"),
     "Y_GOLD_SELL": ("会卖出你的黄金", "It sells gold"),
+    "R_INVEST_PLAN": ("定投会每月自动扣款买基金，必须确认是你本人", "A regular investment takes money every month, so it must be you"),
+    "Y_INVEST_PLAN_STOP": ("会暂停或停止你的定投", "It pauses or stops a regular investment"),
     "R_GOLD_SELL_AT_LOSS": ("按现在的回购价卖出会亏本，必须确认是你本人", "Selling now loses money, so it must be you"),
     "Y_ALERT": ("会在价格大幅变动或到达时提醒你", "It tells you when the price moves sharply or gets there"),
     "R_STOCK_SELL_AT_LOSS": ("按现在的价格卖出会亏本，必须确认是你本人", "Selling now loses money, so it must be you"),

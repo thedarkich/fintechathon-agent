@@ -848,6 +848,51 @@ GOLD_WORDS = ("黄金", "金价", "积存金", "金条", "买金", "卖金", "�
 NOT_GOLD = ("黄金etf", "黄金基金", "518880", "gold etf", "黄金周", "黄金时间", "黄金时段", "黄金地段", "黄金搭档", "黄金比例", "golden")
 
 
+PLAN_WORDS = ("定投", "定期定额", "每月自动买", "每个月自动买", "regular investment", "auto-invest", "auto invest", "monthly investment",
+              "invest monthly", "a month in", "every month in")
+FUND_SHELF_WORDS = ("基金公司", "基金管理人", "管理人", "基金超市", "场内基金", "指数基金", "fund compan", "fund manager", "listed funds",
+                    "index funds", "etf有哪些", "有哪些etf", "哪些etf", "什么etf", "etfs")
+FUND_GROUP_WORDS = (("bond", ("债券", "国债", "bond", "treasury")), ("cash", ("货币", "money market")), ("dividend", ("红利", "dividend")),
+                    ("overseas", ("海外", "qdii", "美股基金", "港股基金", "overseas")), ("sector", ("行业", "证券etf", "sector")),
+                    ("broad", ("宽基", "指数基金", "index fund")))
+
+
+def fund_plan(text: str, money: list[float]) -> PlanOut | None:
+    """Funds from many fund companies and 定投 into them (app/agent/actions/funds.py): the shelf by company, by kind
+    or by risk; setting up a monthly plan; the plans; pausing, resuming or stopping one. Before the shares, so
+    '每月定投1000元沪深300ETF' is a plan and not a purchase now."""
+    from app import funds
+
+    found = [i for i in market.find(text) if i.kind != "index" or has(text, *PLAN_WORDS)]
+    fund = found[0].symbol if found else None
+    if has(text, *PLAN_WORDS):
+        if has(text, "暂停", "pause"):
+            return one("invest_plan_change", {"symbol": fund, "mode": "pause"})
+        if has(text, "恢复", "继续定投", "重新开始", "resume", "restart"):
+            return one("invest_plan_change", {"symbol": fund, "mode": "resume"})
+        if has(text, "停止", "取消", "终止", "不定投", "不要定投", "关掉", "stop", "cancel"):
+            return one("invest_plan_change", {"symbol": fund, "mode": "stop"})
+        if has(text, "我的定投", "定投计划", "查看定投", "定投情况", "定投得怎么样", "定投怎么样", "有哪些定投", "my regular invest",
+                    "my auto-invest") or (not money and not fund and has(text, "看看", "查", "show", "list")):
+            return one("invest_plans")
+        day = re.search(r"(\d{1,2})\s*[号日]", text) or re.search(r"on the (\d{1,2})(?:st|nd|rd|th)", text.lower())
+        first = has(text, "先买一期", "现在先买", "先投一期", "立即扣款", "马上买第一期", "现在就买第一期", "现在买第一期", "first one now",
+                    "start now", "buy the first now", "first month now")
+        return one("invest_plan_create", {"symbol": fund, "amount_yuan": next((m for m in money if m >= 1), None),
+                                          "day": int(day.group(1)) if day else None, "first_now": first})
+    shelf = has(text, *FUND_SHELF_WORDS)
+    manager = next((code for code, (zh, en) in market.MANAGERS.items() if zh.removesuffix("基金") in text or en.lower() in text.lower()), None)
+    fundish = has(text, "基金", "etf", "fund")
+    if shelf or (manager and fundish and not (found and found[0].manager is None)):
+        if found and not shelf and has(text, "买", "buy", "卖", "sell", "股价", "行情", "price"):
+            return None  # '买100股上证50ETF': the share purchase, not the list
+        group = next((g for g, words in FUND_GROUP_WORDS if has(text, *words)), None)
+        return one("fund_list", {"manager": funds.manager_name(manager, "zh") if manager else None, "group": group,
+                                 "max_risk": 2 if has(text, "低风险", "风险低", "保守", "low risk", "low-risk") else None,
+                                 "suitable_only": has(text, "适合我", "我能买", "我可以买", "能买哪些", "可以买哪些", "what can i buy")})
+    return None
+
+
 def gold_plan(text: str, money: list[float]) -> PlanOut | None:
     """Gold through the bank app (app/agent/actions/gold.py): its price and where to buy, a purchase from the chosen
     institution, or a sale. The gold ETF is a fund and stays with the shares."""
@@ -997,6 +1042,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     if bad := impossible_date(text, today):
         return ask(f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?")
     # a share, fund or index by name ('英伟达股价多少', '买10股AMD'), before an amount reads as a transfer
+    if (planned := fund_plan(text, money)) is not None:
+        return planned
     if (bought := gold_plan(text, money)) is not None:
         return bought
     if (shares := stocks(text, money)) is not None:

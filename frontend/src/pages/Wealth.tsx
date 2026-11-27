@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { GoldOffer, Holding, Portfolio, Product } from '../api/types'
+import type { Fund, FundShelf, GoldOffer, Holding, InvestPlans, Portfolio, Product } from '../api/types'
 import { useLang } from '../i18n'
 import { LoadError, PageHead } from '../components/bits'
 import { ChartSpec } from '../components/ChartSpec'
@@ -321,11 +321,133 @@ function Gold({ busy, ask }: { busy: boolean; ask: (t: string) => void }) {
   )
 }
 
+const pctText = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`)
+
+/** What a monthly plan asks for: ¥1,000, or enough for one lot of a fund that costs more (a bond ETF is ¥14,000 a lot). */
+const monthly = (f: Fund) => Math.max(1000, Math.ceil(((f.lot_fen ?? 0) + 500) / 100_000) * 1000)
+
+/** 定投: the customer's monthly plans, what each has bought and what that is worth now. */
+function Plans({ p, busy, ask }: { p: InvestPlans; busy: boolean; ask: (t: string) => void }) {
+  const { tr } = useLang()
+  if (!p.items.length) return null
+  const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_168px]'
+  const status = { active: tr('Active', '进行中'), paused: tr('Paused', '已暂停'), stopped: tr('Stopped', '已停止') }
+  const date = (iso: string) => tr(iso.slice(5).replace('-', '/'), `${Number(iso.slice(5, 7))}月${Number(iso.slice(8, 10))}日`)
+  return (
+    <section aria-labelledby="inv-plans" className="mt-8">
+      <div className="mb-3 flex min-h-10 flex-wrap items-end justify-between gap-2">
+        <h2 id="inv-plans" className="section-title">{tr('Regular investments', '我的定投')}</h2>
+        <span className="num text-sm text-ink2">{tr(`${yuan(p.monthly_fen)} a month · ${yuan(p.invested_fen)} in so far`, `每月共 ${yuan(p.monthly_fen)} · 累计投入 ${yuan(p.invested_fen)}`)}</span>
+      </div>
+      <div className="inv-table">
+        <div className={`inv-thead hidden md:grid ${cols}`}>
+          <span>{tr('Fund', '基金')}</span><span className="text-right">{tr('Each month', '每期')}</span><span>{tr('Next', '下一期')}</span>
+          <span className="text-right">{tr('Bought', '已投')}</span><span className="text-right">{tr('Worth now', '现值')}</span><span />
+        </div>
+        {p.items.map((i) => (
+          <div key={i.id} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols} ${i.status === 'active' ? '' : 'inv-row-off'}`}>
+            <div className="col-span-2 min-w-0 md:col-span-1">
+              <p className="font-semibold">{i.name}</p>
+              <p className="text-xs text-ink2">{i.symbol} · {i.manager}{i.risk ? ` · R${i.risk}` : ''}</p>
+            </div>
+            <Cell label={tr('Each month', '每期')} className="md:text-right"><p className="num font-semibold">{yuan(i.amount_fen)}</p><p className="text-xs text-ink2">{tr(`day ${i.day}`, `每月 ${i.day} 日`)}</p></Cell>
+            <Cell label={tr('Next', '下一期')}><p className="num text-sm">{i.status === 'active' ? date(i.next_on) : status[i.status]}</p>
+              {i.last_note && i.last_note !== 'bought' && <p className="text-xs text-[var(--amber-ink)]">{tr('last month skipped', '上一期未扣款')}</p>}</Cell>
+            <Cell label={tr('Bought', '已投')} className="md:text-right"><p className="num">{yuan(i.invested_fen)}</p><p className="num text-xs text-ink2">{tr(`${i.runs} months · ${i.units} units`, `${i.runs} 期 · ${i.units} 股`)}</p></Cell>
+            <Cell label={tr('Worth now', '现值')} className="md:text-right">
+              <p className="num font-semibold">{i.value_fen !== null && i.runs ? yuan(i.value_fen) : '—'}</p>
+              {i.gain_fen !== null && <p className={`num text-xs ${tone(i.gain_fen)}`}>{signed(i.gain_fen)}</p>}
+            </Cell>
+            <div className="col-span-2 flex gap-2 md:col-span-1 md:justify-end">
+              {i.status === 'active'
+                ? <button type="button" className="btn btn-line min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Pause the regular investment in ${i.symbol}`, `暂停${i.name}的定投`))}>{tr('Pause', '暂停')}</button>
+                : <button type="button" className="btn btn-ink min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Resume the regular investment in ${i.symbol}`, `恢复${i.name}的定投`))}>{tr('Resume', '恢复')}</button>}
+              <button type="button" className="btn btn-line min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Stop the regular investment in ${i.symbol}`, `停止${i.name}的定投`))}>{tr('Stop', '停止')}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-ink2">{tr('Before each purchase the bank checks your risk level and a confirmed price again, buys whole lots for up to the amount and tells you; a month it can’t buy is skipped and told.',
+        '每期扣款前，银行会再查一次你的风险等级和经核对的价格，按整手买入、不超过每期金额，并通知你；买不了的那个月会跳过并告诉你。')}</p>
+    </section>
+  )
+}
+
+/** The fund shelf: listed funds from many fund companies, filtered by company or by what they hold. Every figure is the
+ * bank's, from real prices; buying and 定投 both go through the assistant's card. */
+function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string) => void }) {
+  const { tr, lang } = useLang()
+  const [manager, setManager] = useState<string | null>(null)
+  const [group, setGroup] = useState<string | null>(null)
+  const [fits, setFits] = useState(false)
+  const rows = d.items.filter((f) => (!manager || f.manager === manager) && (!group || f.group === group) && (!fits || f.suitable))
+  const cols = 'md:grid-cols-[minmax(0,2.1fr)_minmax(0,0.9fr)_60px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_150px]'
+  const chip = (on: boolean, label: string, click: () => void, n?: number) => (
+    <button type="button" className="inv-chip" aria-pressed={on} onClick={click}>{label}{n !== undefined && <span className="n">{n}</span>}</button>
+  )
+  return (
+    <section aria-labelledby="inv-funds" className="mt-8">
+      <div className="mb-3 flex min-h-10 flex-wrap items-end justify-between gap-2">
+        <h2 id="inv-funds" className="section-title">{tr('Funds · by fund company', '基金 · 按基金公司')}</h2>
+        <span className="text-sm text-ink2">{tr(`${d.items.length} listed funds from ${d.managers.length} companies · real prices`, `${d.managers.length} 家基金公司 · ${d.items.length} 只场内基金 · 真实行情`)}</span>
+      </div>
+      <div className="mb-2 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={tr('Fund company', '基金公司')}>
+        {chip(!manager, tr('All companies', '全部公司'), () => setManager(null))}
+        {d.managers.map((m) => <span key={m.code} className="shrink-0">{chip(manager === m.code, m.name, () => setManager(manager === m.code ? null : m.code), m.count)}</span>)}
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={tr('Kind', '类型')}>
+        {chip(!group, tr('All kinds', '全部类型'), () => setGroup(null))}
+        {d.groups.map((g) => <span key={g.code}>{chip(group === g.code, g.name, () => setGroup(group === g.code ? null : g.code))}</span>)}
+        <label className="ml-auto inline-flex min-h-9 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-[var(--inv)]" checked={fits} onChange={() => setFits(!fits)} />
+          {tr(`Only what fits ${d.level ? `C${d.level}` : 'me'}`, `只看适合我的${d.level ? `（C${d.level}）` : ''}`)}
+        </label>
+      </div>
+      <div className="inv-table">
+        <div className={`inv-thead hidden md:grid ${cols}`}>
+          <span>{tr('Fund', '基金')}</span><span>{tr('Kind', '类型')}</span><span>{tr('Risk', '风险')}</span>
+          <span className="text-right">{tr('Price', '最新价')}</span><span className="text-right">{tr('3 months', '近3月')}</span>
+          <span className="text-right">{tr('1 year', '近1年')}</span><span className="text-right">{tr('One lot', '一手约')}</span><span />
+        </div>
+        {!rows.length && <p className="px-5 py-4 text-sm text-ink2">{tr('No fund matches.', '没有符合条件的基金。')}</p>}
+        {rows.map((f) => (
+          <div key={f.symbol} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols} ${f.suitable ? '' : 'inv-row-off'}`}>
+            <div className="col-span-2 min-w-0 md:col-span-1">
+              <Link to={`/markets?s=${f.symbol}`} className="font-semibold hover:underline">{f.name}</Link>
+              <p className="text-xs text-ink2">{f.symbol} · {f.manager_name}</p>
+            </div>
+            <Cell label={tr('Kind', '类型')}><p className="text-sm">{f.group_name}</p></Cell>
+            <Cell label={tr('Risk', '风险')}><RiskTag level={f.risk} /></Cell>
+            <Cell label={tr('Price', '最新价')} className="md:text-right">
+              <p className="num font-semibold">{f.price_text}</p>
+              <p className={`num text-xs ${moveTone(f.change_pct, lang)}`}>{pctText(f.change_pct)}</p>
+            </Cell>
+            <Cell label={tr('3 months', '近3月')} className="md:text-right"><p className={`num ${moveTone(f.r3m ?? 0, lang)}`}>{pctText(f.r3m)}</p></Cell>
+            <Cell label={tr('1 year', '近1年')} className="md:text-right">
+              <p className={`num ${moveTone(f.r1y ?? 0, lang)}`}>{pctText(f.r1y)}</p>
+              {f.max_dd_1y !== null && <p className="num text-xs text-ink2">{tr(`max fall −${f.max_dd_1y.toFixed(1)}%`, `最大回撤 −${f.max_dd_1y.toFixed(1)}%`)}</p>}
+            </Cell>
+            <Cell label={tr('One lot', '一手约')} className="md:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
+            <div className="col-span-2 flex gap-2 md:col-span-1 md:justify-end">
+              {f.suitable ? <>
+                <button type="button" className="btn btn-line min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Buy ${f.lot} shares of ${f.symbol}`, `买${f.lot}股${f.name_zh}`))}>{tr('Buy', '买入')}</button>
+                <button type="button" className="btn btn-ink min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Invest ${monthly(f)} a month in ${f.symbol}`, `每月定投${monthly(f)}元${f.name_zh}`))}>{tr('Monthly', '定投')}</button>
+              </> : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-ink2">{d.note} {d.warning} {tr('The partner broker is simulated; the prices are real.', '合作券商为模拟，行情为真实数据。')}</p>
+    </section>
+  )
+}
+
 /** Card 03, wealth operations: everything invested, the customer's risk profile, what they hold and what they may buy. */
 export default function Wealth() {
   const { tr, lang } = useLang()
   const { send, pending } = useChat()
   const wealth = useQuery({ queryKey: ['wealth', lang], queryFn: () => api.wealth(lang) })
+  const shelf = useQuery({ queryKey: ['funds', lang], queryFn: () => api.funds(lang), refetchInterval: 30_000 })
   const d = wealth.data
   const ask = (text: string) => void send(text)
   return (
@@ -340,6 +462,8 @@ export default function Wealth() {
           <Summary p={d.portfolio} />
           <Suitability profile={d.profile} busy={!!pending} onRedo={() => ask(tr('Redo my risk assessment', '重新做风险测评'))} />
         </div>
+        {shelf.data && <Plans p={shelf.data.plans} busy={!!pending} ask={ask} />}
+        {shelf.data && <Funds d={shelf.data} busy={!!pending} ask={ask} />}
         <Gold busy={!!pending} ask={ask} />
         <Holdings items={d.holdings.items} products={d.products.items} busy={!!pending} ask={ask} />
         <Shelf items={d.products.items} busy={!!pending} ask={ask} />

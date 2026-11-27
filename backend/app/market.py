@@ -57,6 +57,23 @@ class Instrument:
     weak: tuple[str, ...] = ()  # only next to a market word ('苹果股价', not '买苹果')
     lot: int = 1  # shares per order unit: an A-share or a Shanghai fund trades in lots of 100
     risk: int = 4  # the demo partner's risk rating, R1-R5 (a single share R4, an index fund R3)
+    manager: str | None = None  # a China-listed fund: the fund company that runs it (MANAGERS), as its listed name says
+    group: str | None = None  # and what it holds (FUND_GROUPS)
+
+
+# The fund companies (基金管理人) behind the listed funds below. Each fund's listed short name carries its manager
+# (Tencent shows 510300 as 沪深300ETF华泰柏瑞), so the label is the exchange's own, not ours.
+MANAGERS = {
+    "huatai": ("华泰柏瑞基金", "Huatai-PineBridge"), "harvest": ("嘉实基金", "Harvest Fund"), "chinaamc": ("华夏基金", "ChinaAMC"),
+    "southern": ("南方基金", "China Southern"), "efund": ("易方达基金", "E Fund"), "guotai": ("国泰基金", "Guotai"),
+    "huaan": ("华安基金", "Hua An Fund"), "yinhua": ("银华基金", "Yinhua Fund"), "cmf": ("招商基金", "China Merchants Fund"),
+    "bosera": ("博时基金", "Bosera"), "gf": ("广发基金", "GF Fund"),
+}
+FUND_GROUPS = {
+    "broad": ("宽基指数", "Broad index"), "dividend": ("红利", "Dividend"), "bond": ("债券", "Bonds"),
+    "cash": ("货币", "Money market"), "gold": ("黄金", "Gold"), "overseas": ("海外 QDII", "Overseas (QDII)"),
+    "sector": ("行业", "Sector"),
+}
 
 
 _ = Instrument
@@ -84,10 +101,47 @@ CATALOGUE: tuple[Instrument, ...] = (
     _("600519", "cn", "stock", "sh600519", "600519.SS", "贵州茅台", "Kweichow Moutai", ("贵州茅台", "600519"), ("茅台", "moutai"), lot=100),
     _("300750", "cn", "stock", "sz300750", "300750.SZ", "宁德时代", "CATL", ("宁德时代", "catl", "300750"), lot=100),
     _("002594", "cn", "stock", "sz002594", "002594.SZ", "比亚迪", "BYD", ("002594",), ("比亚迪", "byd"), lot=100),
-    _("513100", "cn", "etf", "sh513100", "513100.SS", "纳指ETF", "Nasdaq-100 ETF (Shanghai)", ("纳指etf", "513100"), lot=100, risk=3),
-    _("510300", "cn", "etf", "sh510300", "510300.SS", "沪深300ETF", "CSI 300 ETF", ("沪深300etf", "510300"), lot=100, risk=3),
+    _("513100", "cn", "etf", "sh513100", "513100.SS", "纳指ETF", "Nasdaq-100 ETF (Shanghai)", ("纳指etf", "513100"), lot=100, risk=3,
+      manager="guotai", group="overseas"),
+    _("510300", "cn", "etf", "sh510300", "510300.SS", "沪深300ETF", "CSI 300 ETF", ("沪深300etf", "510300"), lot=100, risk=3,
+      manager="huatai", group="broad"),
     _("518880", "cn", "etf", "sh518880", "518880.SS", "黄金ETF", "Gold ETF (Shanghai)", ("黄金etf", "黄金基金", "518880", "gold etf"),
-      lot=100, risk=3),
+      lot=100, risk=3, manager="huaan", group="gold"),
+    # China-listed funds from the fund companies above: lots of 100, the demo partner's own risk ratings
+    _("159919", "cn", "etf", "sz159919", "159919.SZ", "嘉实沪深300ETF", "CSI 300 ETF (Harvest)", ("嘉实沪深300", "159919"), lot=100, risk=3,
+      manager="harvest", group="broad"),
+    _("510050", "cn", "etf", "sh510050", "510050.SS", "上证50ETF", "SSE 50 ETF", ("上证50etf", "上证50", "510050"), lot=100, risk=3,
+      manager="chinaamc", group="broad"),
+    _("510500", "cn", "etf", "sh510500", "510500.SS", "中证500ETF", "CSI 500 ETF", ("中证500etf", "中证500", "510500"), lot=100, risk=3,
+      manager="southern", group="broad"),
+    _("159845", "cn", "etf", "sz159845", "159845.SZ", "中证1000ETF", "CSI 1000 ETF", ("中证1000etf", "中证1000", "159845"), lot=100,
+      risk=3, manager="chinaamc", group="broad"),
+    _("159915", "cn", "etf", "sz159915", "159915.SZ", "创业板ETF", "ChiNext ETF", ("创业板etf", "创业板", "159915", "chinext"), lot=100,
+      risk=4, manager="efund", group="broad"),
+    _("588000", "cn", "etf", "sh588000", "588000.SS", "科创50ETF", "STAR 50 ETF", ("科创50etf", "科创50", "588000"), lot=100, risk=4,
+      manager="chinaamc", group="broad"),
+    _("510880", "cn", "etf", "sh510880", "510880.SS", "红利ETF", "Dividend ETF", ("红利etf", "510880"), lot=100, risk=3,
+      manager="huatai", group="dividend"),
+    _("515080", "cn", "etf", "sh515080", "515080.SS", "中证红利ETF", "CSI Dividend ETF", ("中证红利etf", "中证红利", "515080"), lot=100,
+      risk=3, manager="cmf", group="dividend"),
+    _("511010", "cn", "etf", "sh511010", "511010.SS", "国债ETF", "5-year Treasury ETF", ("国债etf", "5年国债", "五年国债", "511010"),
+      lot=100, risk=2, manager="guotai", group="bond"),
+    _("511260", "cn", "etf", "sh511260", "511260.SS", "十年国债ETF", "10-year Treasury ETF", ("十年国债etf", "十年国债", "10年国债", "511260"),
+      lot=100, risk=2, manager="guotai", group="bond"),
+    _("511880", "cn", "etf", "sh511880", "511880.SS", "银华日利ETF", "Yinhua money market ETF", ("银华日利", "货币etf", "511880"),
+      lot=100, risk=1, manager="yinhua", group="cash"),
+    _("513500", "cn", "etf", "sh513500", "513500.SS", "博时标普500ETF", "S&P 500 ETF (Bosera)", ("博时标普500", "513500"), lot=100,
+      risk=3, manager="bosera", group="overseas"),
+    _("159941", "cn", "etf", "sz159941", "159941.SZ", "广发纳指ETF", "Nasdaq-100 ETF (GF)", ("广发纳指", "159941"), lot=100, risk=3,
+      manager="gf", group="overseas"),
+    _("159920", "cn", "etf", "sz159920", "159920.SZ", "恒生ETF", "Hang Seng ETF", ("恒生etf", "159920"), lot=100, risk=3,
+      manager="chinaamc", group="overseas"),
+    _("513180", "cn", "etf", "sh513180", "513180.SS", "恒生科技ETF", "Hang Seng Tech ETF", ("恒生科技etf", "恒生科技", "513180"), lot=100,
+      risk=4, manager="chinaamc", group="overseas"),
+    _("513050", "cn", "etf", "sh513050", "513050.SS", "中概互联网ETF", "China Internet ETF", ("中概互联网etf", "中概互联", "513050"),
+      lot=100, risk=4, manager="efund", group="overseas"),
+    _("512880", "cn", "etf", "sh512880", "512880.SS", "证券ETF", "Securities ETF", ("证券etf", "券商etf", "512880"), lot=100, risk=4,
+      manager="guotai", group="sector"),
     _("SSE", "cn", "index", "sh000001", "000001.SS", "上证指数", "Shanghai Composite", ("上证指数", "上证综指", "沪指", "上证")),
     _("CSI300", "cn", "index", "sh000300", "000300.SS", "沪深300指数", "CSI 300", ("沪深300",)),
 )

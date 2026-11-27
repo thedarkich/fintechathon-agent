@@ -666,3 +666,25 @@ class StockDisclosure(SQLModel, table=True):
     user_id: str = Field(primary_key=True)
     accepted_at: str
     plan_id: str | None = None
+
+
+class InvestPlan(SQLModel, table=True):
+    """定投: a fixed amount into one listed fund every month on the customer's day (app/agent/actions/funds.py). The
+    customer confirms the plan once with PIN and code; on each day the scheduler checks the risk level and a checked
+    price again, buys whole lots for up to the amount and says what it bought, or why it didn't."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str
+    amount_fen: int  # each month at most this much, commission included; what a whole lot doesn't use stays put
+    day: int  # 1-28
+    next_on: str  # YYYY-MM-DD
+    status: str = "active"  # active | paused | stopped
+    runs: int = 0
+    skipped: int = 0
+    invested_fen: int = 0
+    units: int = 0
+    last_on: str | None = None
+    last_note: str | None = None  # the last month's outcome: bought | a reason code
+    plan_id: str | None = None
+    created_at: str = Field(default_factory=now_iso)

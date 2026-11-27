@@ -65,12 +65,19 @@ def can_trade(ctx: Ctx, instrument: market.Instrument) -> bool:
     return instrument.kind != "index" and (instrument.market != "hk" or hk_open(ctx))
 
 
+# listed funds that hold STAR or ChiNext shares move within ±20% like those shares (the source has shown them up more
+# than 10% in a session)
+WIDE_LIMIT_FUNDS = {"588000", "159915"}
+
+
 def limit_pct(instrument: market.Instrument) -> int | None:
-    """An A-share's daily price limit (涨跌幅限制): ±20% on ChiNext (300, 301) and STAR (688), ±10% on the main boards and
-    for listed funds; other markets have none."""
+    """An A-share's daily price limit (涨跌幅限制): ±20% on ChiNext (300, 301) and STAR (688) and for the funds that hold
+    them, ±10% on the main boards and for other listed funds; other markets have none."""
     if instrument.market != "cn" or instrument.kind == "index":
         return None
-    return 20 if instrument.kind == "stock" and instrument.symbol.startswith(("300", "301", "688")) else 10
+    if instrument.kind == "stock":
+        return 20 if instrument.symbol.startswith(("300", "301", "688")) else 10
+    return 20 if instrument.symbol in WIDE_LIMIT_FUNDS else 10
 
 
 def lot_words(instrument: market.Instrument) -> tuple[str, str]:
@@ -398,9 +405,15 @@ def buy_run(ctx: Ctx, r: dict) -> dict:
     plan_id = ctx.plan.id if ctx.plan else None
     if r.get("disclosure_accepted") and ctx.session.get(StockDisclosure, ctx.user.id) is None:
         ctx.session.add(StockDisclosure(user_id=ctx.user.id, accepted_at=clock.iso(ctx.now), plan_id=plan_id))
+    return record_buy(ctx, r, plan_id)
+
+
+def record_buy(ctx: Ctx, r: dict, plan_id: str | None, memo: tuple[str, str] = ("", "")) -> dict:
+    """The money to the broker and the shares into the account: a purchase the customer confirmed, now or as a 定投 day."""
     txn = ledger.debit(ctx.session, ledger.checking(ctx.session, ctx.user.id), r["fen"], when=ctx.now, kind="wealth",
                        counterparty=ctx.t(f"{PARTNER[0]}（银证转账）", "Partner broker (bank-broker transfer)"),
-                       memo=ctx.t(f"买入 {r['name']} {r['shares']} 股", f"Buy {r['shares']} {r['name_en']}"), category="wealth", plan_id=plan_id)
+                       memo=ctx.t(f"{memo[0]}买入 {r['name']} {r['shares']} 股", f"{memo[1]}Buy {r['shares']} {r['name_en']}"),
+                       category="wealth", plan_id=plan_id)
     row = ctx.session.exec(select(StockPosition).where(StockPosition.user_id == ctx.user.id, StockPosition.symbol == r["symbol"])).first()
     if row is None:
         row = StockPosition(user_id=ctx.user.id, symbol=r["symbol"], shares=0, cost_fen=0, opened_at=clock.iso(ctx.now))

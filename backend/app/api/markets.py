@@ -66,6 +66,24 @@ async def gold_view(request: Request, lang: Lang = "zh", user_id: str = Depends(
                 "chart": charts.for_card(card, lang), "risk": gold.RISK}
 
 
+@router.get("/funds")
+async def fund_shelf(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
+    """The fund shelf by fund company (app/funds.py) and the customer's 定投 plans (actions/funds.py)."""
+    from app import funds
+    from app.agent.actions.funds import WARNING, plans_run
+    from app.agent.actions.wealth import profile
+
+    throttle(request, [("market-read", user_id, 60, 120)])
+    with Session(request.app.state.runtime.engine) as session:
+        user = session.get(UserAccount, user_id)
+        ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=lang)
+        p = profile(ctx)
+        level = p.level if p else None
+        return {"items": funds.shelf(session, lang, level), "managers": funds.managers(lang), "groups": funds.groups(lang),
+                "level": level, "plans": plans_run(ctx, {}), "note": funds.NOTE[0 if lang == "zh" else 1],
+                "warning": WARNING[0 if lang == "zh" else 1]}
+
+
 @router.get("/watchlist")
 async def watchlist(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
     throttle(request, [("market-read", user_id, 60, 120)])

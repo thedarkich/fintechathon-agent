@@ -402,6 +402,25 @@ export interface GoldView {
   risk?: number
 }
 
+/** One listed fund on the shelf (backend app/funds.py): its company, what it holds, its real price and past changes. */
+export interface Fund {
+  symbol: string; name: string; name_zh: string; manager: string; manager_name: string; group: string; group_name: string
+  risk: number; price: number; price_text: string; change_pct: number; open: boolean; checked: boolean; at: string
+  lot: number; lot_fen: number | null; suitable: boolean
+  r1m: number | null; r3m: number | null; r1y: number | null; max_dd_1y: number | null; days: number
+}
+/** A 定投 plan (backend app/agent/actions/funds.py). */
+export interface InvestPlanRow {
+  id: string; symbol: string; name: string; manager: string; risk: number | null; amount_fen: number; day: number; next_on: string
+  status: 'active' | 'paused' | 'stopped'; runs: number; skipped: number; invested_fen: number; units: number
+  value_fen: number | null; gain_fen: number | null; last_on: string | null; last_note: string | null; created_at: string
+}
+export interface InvestPlans { items: InvestPlanRow[]; monthly_fen: number; invested_fen: number; value_fen: number }
+export interface FundShelf {
+  items: Fund[]; managers: { code: string; name: string; count: number }[]; groups: { code: string; name: string }[]
+  level: number | null; plans: InvestPlans; note: string; warning: string
+}
+
 export interface Wealth {
   portfolio: Portfolio
   holdings: { items: Holding[]; value_fen: number; gain_fen: number }

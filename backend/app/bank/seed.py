@@ -129,6 +129,7 @@ def reset_customer(session: Session, user_id: str) -> None:
     from app.models import (
         GoldHolding,
         GoldTrade,
+        InvestPlan,
         MarketWatch,
         PriceAlert,
         StockDisclosure,
@@ -139,7 +140,7 @@ def reset_customer(session: Session, user_id: str) -> None:
     for table in (Txn, Payee, Card, BankAccount, Subscription, ScheduledTransfer, Collection,
                   Holding, RiskProfile, Order, Plan, Message, Conversation, SmsMessage,
                   Notification, SafetyLock, DemoClock, DemoFault, Transfer, PayeeMessage,
-                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure, GoldHolding, GoldTrade):
+                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure, GoldHolding, GoldTrade, InvestPlan):
         session.exec(delete(table).where(table.user_id == user_id))
 
 
@@ -330,6 +331,7 @@ def seed_customer(session: Session, user: UserAccount, now: datetime, risk_level
     session.add(RiskProfile(user_id=user.id, level=risk_level, assessed_at=at(today - timedelta(days=240), 14),
                             answers=[]))
     seed_shares(session, user)
+    seed_invest_plan(session, user, today)
     session.flush()
 
     from app.bank.analysis import refresh_subscriptions
@@ -370,6 +372,52 @@ def seed_shares(session: Session, user: UserAccount) -> None:
         bought = min(bought or when, when)
     if bought:  # they read the risk disclosure before that first purchase
         session.add(StockDisclosure(user_id=user.id, accepted_at=bought))
+
+
+# a 定投 the customer set up three months ago: ¥1,000 into the CSI 300 ETF on the 11th (the day after payday)
+SEED_PLAN = ("510300", 100_000, 11, 3)
+
+
+def seed_invest_plan(session: Session, user: UserAccount, today: date) -> None:
+    """The months it has bought, each at that day's real close (the next session if the day was a holiday)."""
+    from app import market
+    from app.agent.actions.funds import lots_for, next_day
+    from app.agent.actions.stocks import fee
+    from app.models import InvestPlan, MarketSeries, StockDisclosure, StockPosition, StockTrade
+
+    symbol, amount, day, months = SEED_PLAN
+    series = session.get(MarketSeries, symbol)
+    if series is None or len(series.points) < 80:
+        return  # no prices on this server: no plan history to show
+    lot = market.BY_SYMBOL[symbol].lot
+    latest = today.replace(day=day) if today.day >= day else clock.add_months(today.replace(day=day), -1)
+    runs = invested = units = 0
+    last = None
+    for back in range(months - 1, -1, -1):
+        on = clock.add_months(latest, -back).isoformat()
+        bar = next((p for p in series.points if p[0] >= on), None)
+        if bar is None:
+            continue
+        shares = lots_for(amount, bar[1] * 100, lot)
+        if not shares:
+            continue
+        cost = round(shares * bar[1] * 100)
+        charge = fee(cost)
+        when = f"{bar[0]}T10:00:00+08:00"
+        session.add(StockTrade(user_id=user.id, symbol=symbol, side="buy", shares=shares, price=bar[1], currency="CNY", fx=1.0,
+                               amount_fen=cost, fee_fen=charge, at=when))
+        runs, invested, units, last = runs + 1, invested + cost + charge, units + shares, bar[0]
+    if not runs:
+        return
+    first_on = clock.add_months(latest, -(months - 1))
+    session.add(StockPosition(user_id=user.id, symbol=symbol, shares=units, cost_fen=invested, opened_at=f"{first_on}T10:00:00+08:00",
+                              updated_at=f"{last}T10:00:00+08:00"))
+    session.add(InvestPlan(user_id=user.id, symbol=symbol, amount_fen=amount, day=day, next_on=next_day(today, day).isoformat(),
+                           runs=runs, invested_fen=invested, units=units, last_on=last, last_note="bought",
+                           created_at=f"{first_on - timedelta(days=3)}T20:00:00+08:00"))
+    session.flush()
+    if session.get(StockDisclosure, user.id) is None:
+        session.add(StockDisclosure(user_id=user.id, accepted_at=f"{first_on - timedelta(days=3)}T20:00:00+08:00"))
 
 
 def remind_now(session: Session, user: UserAccount, now: datetime) -> None:

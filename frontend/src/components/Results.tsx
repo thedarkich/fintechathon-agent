@@ -454,6 +454,40 @@ export function Result({ card }: { card: Card }) {
           )}
         </div>
       ) : null
+    // the fund shelf (backend app/funds.py): who runs each fund, its risk, its price and past year; every figure the bank's
+    case 'funds': {
+      type F = { symbol: string; name: string; name_zh: string; manager_name: string; risk: number; price_text: string; change_pct: number; r1y: number | null; suitable: boolean }
+      const items = (card.items as F[]).slice(0, 8)
+      const pct = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`)
+      const first = items.find((f) => f.suitable)
+      return (
+        <div className="space-y-2">
+          <Rows items={items.map((f) => ({
+            key: f.symbol, muted: !f.suitable,
+            main: <>{f.name} <span className="font-mono text-cap text-ink2">{f.symbol}</span></>,
+            sub: <>{f.manager_name} · R{f.risk} · {tr('past year', '近一年')} {pct(f.r1y)}{f.suitable ? '' : tr(' · above your level', ' · 超出你的等级')}</>,
+            value: <span>{f.price_text}</span>,
+          }))} />
+          <div className="flex flex-wrap gap-2">
+            <Link to="/wealth" className="btn btn-line py-1 text-cap">{tr('All funds by company →', '按基金公司看全部 →')}</Link>
+            {first && <Ask text={tr(`Invest 1000 a month in ${first.symbol}`, `每月定投1000元${first.name_zh}`)} />}
+          </div>
+        </div>
+      )
+    }
+    case 'invest_plans': {
+      type P = { id: string; symbol: string; name: string; amount_fen: number; day: number; next_on: string; status: string; runs: number; invested_fen: number; units: number; value_fen: number | null }
+      const status: Record<string, string> = { active: tr('active', '进行中'), paused: tr('paused', '已暂停'), stopped: tr('stopped', '已停止') }
+      if (!(card.items as P[]).length) return null
+      return (
+        <Rows items={(card.items as P[]).map((p) => ({
+          key: p.id, muted: p.status !== 'active',
+          main: <>{p.name} <span className="text-cap text-ink2">· {tr(`${yuan(p.amount_fen)} on day ${p.day}`, `每月${p.day}日 ${yuan(p.amount_fen)}`)}</span></>,
+          sub: <>{status[p.status] ?? p.status} · {tr(`${p.runs} months, ${yuan(p.invested_fen)} in, ${p.units} units`, `已买 ${p.runs} 期，投入 ${yuan(p.invested_fen)}，${p.units} 股`)}{p.status === 'active' ? tr(` · next ${p.next_on}`, ` · 下一期 ${p.next_on}`) : ''}</>,
+          value: p.value_fen !== null && p.runs ? yuan(p.value_fen) : '—',
+        }))} />
+      )
+    }
     case 'holdings':
       if (card.chart) return <div className="card p-4"><ChartSpec spec={card.chart} /></div>
       return (

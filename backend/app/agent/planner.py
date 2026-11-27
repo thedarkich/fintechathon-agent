@@ -185,6 +185,11 @@ Rules:
   "买一根金条"): gold_buy with provider bank (中联积存金) or jeweller (合作金店金条) only when the customer named one, else
   omit it and the bank asks; grams or amount_yuan. Selling it: gold_sell. The gold ETF ("黄金ETF", 518880) is a fund:
   stock_buy. Never say whether to buy gold or where the price is going.
+- Funds by fund company ("华夏基金有哪些基金", "基金公司有哪些", "有哪些债券ETF", "我能买哪些指数基金"): fund_list with manager,
+  group, max_risk or suitable_only as said. 定投, a fixed amount every month into one fund ("每月定投1000元沪深300ETF",
+  "每月10号定投500买纳指ETF", "帮我设个定投"): invest_plan_create with symbol only if a fund was named, amount_yuan, day,
+  first_now only when they ask to buy the first month now. "我的定投": invest_plans. "暂停/恢复/停止定投":
+  invest_plan_change. 定投 is for funds only: a single share named for 定投 still goes to invest_plan_create (the bank explains).
 - Finding a place ("附近有什么好吃的", "找家火锅店", "restaurants near me", "武汉大学附近的咖啡", "附近的ATM"): places_search with
   what (the kind of place or a name, in the customer's words) and near when they name a place; party and when if they
   gave them ("明晚7点4个人"). The bank shows real places from map services: never name or invent a place yourself.

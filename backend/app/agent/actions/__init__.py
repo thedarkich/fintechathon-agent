@@ -5,6 +5,7 @@ from app.agent.actions import (  # noqa: F401
     budget,
     cards,
     control,
+    funds,
     gold,
     knowledge,
     limits,

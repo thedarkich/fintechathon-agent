@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app import clock
 from app.agent import audit, executor, policy
-from app.agent.actions import REGISTRY
+from app.agent.actions import REGISTRY, funds
 from app.agent.core import TIERS, Ctx
 from app.bank import analysis, ledger, transfers
 from app.bank.ledger import BankError
@@ -269,6 +269,7 @@ def tick(session: Session, user: UserAccount, lang: str = "zh") -> None:
     renew_subscriptions(ctx)
     release_reserves(ctx)
     savings_plans(ctx)
+    funds.run_due(ctx)
     collections(ctx)
     reminders(ctx)
     session.commit()

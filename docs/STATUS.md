@@ -887,6 +887,21 @@ in 我的投资 and 总资产 at the buy-back price. Hong Kong shares can be bou
 board lots 100 or 200), registered accounts see the prices only; an A-share's daily price limit (±10%, ChiNext/STAR
 ±20%) is shown on 行情 and said on the order card when the share is at it.
 
+Funds by fund company and 定投 (app/funds.py, app/agent/actions/funds.py): 20 real China-listed funds from 11 fund
+companies (华夏, 易方达, 国泰, 华泰柏瑞, 南方, 嘉实, 华安, 银华, 招商, 博时, 广发), each company taken from the fund's own
+listed short name (Tencent shows 510300 as 沪深300ETF华泰柏瑞), every price checked against Yahoo like the shares. 理财
+shows the shelf filtered by company, by kind (broad index, dividend, bonds, money market, gold, overseas QDII, sector)
+or by what fits the customer's level, with the one-month, three-month and one-year change and the largest fall worked
+out from the real closes (price only, dividends not added back). '华夏基金有哪些基金' lists them in the chat. 定投: '每月
+定投1000元沪深300ETF' is one red card (suitability, no promise, the standard 定投 warning); each month on the chosen day
+(default the day after payday) the scheduler checks the risk level, the assessment's date, a safety lock and a checked
+price again, buys whole lots for up to the amount and tells the customer, or skips the month and says why (not enough
+money, the price above the amount, locked, no checked price for three days); a fund now above the customer's level
+pauses the plan. Funds only: a single share is refused, an index is offered the fund that tracks it. Pausing and
+stopping are a tap, resuming needs PIN and code. The demo customer starts with a plan that bought three months of the
+CSI 300 ETF at real closes; the demo clock's 'advance' makes the next month buy on stage. Funds holding STAR or ChiNext
+shares (588000, 159915) have the ±20% daily limit, as the source shows them moving more than 10% in a session.
+
 The 行情 page is a full trading screen of our own (frontend/src/components/PriceChart.tsx, plain SVG, no chart
 library): daily candles or a line over 1 month to 1 year, MA5/10/20/60 or Bollinger bands, volume with its 5-day
 average, MACD, RSI or KDJ underneath, a crosshair that reads out each day, the latest close marked on the axis, rises
