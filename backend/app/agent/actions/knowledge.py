@@ -96,6 +96,7 @@ def safe_run(ctx: Ctx, r: dict) -> dict:
 class SafeArgs(Args):
     amount_yuan: float | None = Field(default=None, gt=0)  # 'can I afford a 5000 computer': what it would cost
     item: str | None = Field(default=None, max_length=20)
+    send_to: str | None = Field(default=None, max_length=20)  # 'should I send 200 to my mom': who, as the customer said it
 
 
 CUSHION_FEN = 100_000  # under ¥1,000 left until payday after a purchase: 'tight'
@@ -109,6 +110,16 @@ def afford_line(ctx: Ctx, r: dict, res: dict) -> str | None:
     what = r.get("item") or ctx.t("这笔", "it")
     after = res["left_fen"] - fen
     per_day = max(after, 0) // res["days"]
+    if who := r.get("send_to"):  # a question about a transfer: the facts, and the decision stays the customer's
+        if after < 0:
+            return ctx.t(f"现在转会比较吃紧：转给{who} {yuan(fen)} 后，到发工资前能放心花的会差 {yuan(-after)}。",
+                         f"It would leave you short: after sending {yuan(fen)} to {who}, you'd be {yuan(-after)} short until payday.")
+        if after < CUSHION_FEN:
+            return ctx.t(f"能转，但比较紧：转给{who} {yuan(fen)} 后，到发工资前只剩 {yuan(after)}，每天约 {yuan(per_day)}。",
+                         f"You can, but it's tight: after sending {yuan(fen)} to {who} you'd have {yuan(after)} until payday, about {yuan(per_day)} a day.")
+        return ctx.t(f"钱是够的：转给{who} {yuan(fen)} 后，到发工资前还剩 {yuan(after)}，每天约 {yuan(per_day)}；已经扣掉了要到期的付款。",
+                     f"You can afford it: after sending {yuan(fen)} to {who} you'd still have {yuan(after)} until payday, about "
+                     f"{yuan(per_day)} a day, with the payments due already counted.")
     if after < 0:
         return ctx.t(f"不够：买{what}要 {yuan(fen)}，到发工资前能放心花的只有 {yuan(max(res['left_fen'], 0))}，还差 {yuan(-after)}。建议发工资后再买，或者先从储蓄里调一部分。",
                      f"Not yet: {what} costs {yuan(fen)}, but only {yuan(max(res['left_fen'], 0))} is safe to spend until payday, {yuan(-after)} short. "
@@ -140,6 +151,9 @@ def safe_reply(ctx: Ctx, r: dict, res: dict) -> str:
     if len(res["coming"]) > 8:
         lines.append(ctx.t(f"……还有 {len(res['coming']) - 8} 笔", f"… {len(res['coming']) - 8} more"))
     lines.append(ctx.t("储蓄账户和预留的钱没有算进来。", "Savings and money set aside are not counted."))
+    if (who := r.get("send_to")) and r.get("fen"):
+        amount = f"{r['fen'] / 100:g}"
+        lines.append(ctx.t(f"转不转由你决定；要转的话说“给{who}转{amount}”。", f"Whether to send it is up to you; to go ahead, say “send {amount} to {who}”."))
     return "\n".join(lines)
 
 
@@ -148,8 +162,10 @@ register(Action(
     help="How much the customer can still spend until the next salary: the current account minus the scheduled "
          "transfers and subscription renewals due before then ('这个月还能花多少', 'how much can I spend until payday'). "
          "Also 'can I afford X' ('我能买一台5000的电脑吗', 'can I afford a 5000 laptop'): amount_yuan = its price, item = what it is; "
-         "the answer starts with yes, tight or not yet.",
-    resolve=lambda ctx, a: {k: v for k, v in (("fen", to_fen(a.amount_yuan) if a.amount_yuan else None), ("item", a.item)) if v},
+         "the answer starts with yes, tight or not yet. A question whether to send someone money ('should I send 200 to my "
+         "mom', '要不要给妈妈转200'): amount_yuan and send_to (who); it never sends.",
+    resolve=lambda ctx, a: {k: v for k, v in (("fen", to_fen(a.amount_yuan) if a.amount_yuan else None), ("item", a.item),
+                                              ("send_to", a.send_to)) if v},
     run=safe_run,
     describe=lambda ctx, r: ctx.t("算一算到发工资前还能花多少", "Work out what's safe to spend until payday"),
     reply=safe_reply, card=lambda ctx, r, res: {"type": "safe_to_spend", **res},

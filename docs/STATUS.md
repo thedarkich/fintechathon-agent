@@ -1092,3 +1092,11 @@ months is blocked, and switching to flexible still needs its own approval (decli
 flexible deposit is a yellow card, a fixed one red; approval is bound to product, amount, source and terms version
 (changed terms refuse at run). The old savings_goal stays for an explicit '存钱计划'. The 卡片 page has a Savings section
 (lock card, wallet card, your deposits with top-up and withdrawal); the chat shows the same cards.
+
+Savings plans read the account instead of asking (27 Nov, after the team's test): the salary, the average spending of
+the last three full months and its biggest categories, what is left each month, the balances, what is due before
+payday and a default emergency cash of three months' spending are all worked out by code and shown with their source.
+From the words come only what the customer said: what they already have ('right now I have 3000', '现在有3000'), what
+they'll add each month ('2000 each month', '每月存2000'), the cost and the time. Asking for help or an analysis is the
+permission to look; otherwise one yes/no question. A question about whether to send money ('should I send 200 to my
+mom', '要不要给妈妈转200') is answered from what the account can bear, and never becomes a transfer.

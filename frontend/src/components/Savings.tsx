@@ -88,7 +88,7 @@ type PlanCard = {
   intent: 'goal' | 'idle' | 'struggle'; kind: string; goal?: string; target_fen?: number; months?: number; monthly_fen?: number
   headroom_fen?: number; affordable?: boolean; checking_after_fen?: number; reserve_fen?: number; lockable_fen?: number
   interest_fen?: number | null; matures_on?: string | null; product?: string; fixed_excluded?: boolean; longer_months?: number | null
-  cashflow?: string; earmarked_fen?: number; assumptions: string
+  cashflow?: string; earmarked_fen?: number; assumptions: string; next?: { label: string; say: string } | null
   sources: { label: string; fen: number; source: string }[]
   projection?: { rows: { month: number; interest_fen: number; balance_fen: number }[]; principal_fen: number; balance_fen: number; interest_fen: number } | null
 }
@@ -97,6 +97,7 @@ type PlanCard = {
  * illustration month by month. It opens nothing; the customer asks to open a deposit separately. */
 export function SavingsPlanCard({ card }: { card: PlanCard }) {
   const { tr } = useLang()
+  const { send, pending } = useChat()
   const figure = (label: string, value: string, sub?: string) => (
     <div className="min-w-0 bg-[var(--card)] px-3.5 py-2.5"><span className="block text-xs text-ink2">{label}</span><span className="num mt-0.5 block font-semibold">{value}</span>{sub && <span className="block text-xs text-ink2">{sub}</span>}</div>
   )
@@ -131,6 +132,12 @@ export function SavingsPlanCard({ card }: { card: PlanCard }) {
         {card.sources.map((s) => <li key={s.label} className="flex justify-between gap-3"><span>{s.label} · {s.source}</span><span className="num">{yuan(s.fen)}</span></li>)}
       </ul>
       <p className="mt-2 text-xs text-ink2">{card.assumptions}</p>
+      {card.next && (
+        <div className="mt-4 border-t border-[var(--rule)] pt-3">
+          <button type="button" className="btn btn-ink min-h-11 w-full px-4 text-sm sm:w-auto" disabled={!!pending} onClick={() => void send(card.next!.say)}>{card.next.label}</button>
+          <p className="mt-2 text-xs text-ink2">{tr('You see the exact terms on a card and confirm there; nothing moves before that.', '会先给你一张确认卡片，看清条款再确认；确认前不会扣款。')}</p>
+        </div>
+      )}
     </div>
   )
 }

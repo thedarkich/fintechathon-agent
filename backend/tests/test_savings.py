@@ -1,7 +1,7 @@
 """Smart Savings (Foxy Smart Savings PRD V1.0): the two deposits' arithmetic, settlement on the bank's clock, and the five
 conversations A–E, with what must never post. Worked examples are the PRD's own numbers."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from conftest import ORIGIN, Bank
 from fastapi.testclient import TestClient
@@ -163,21 +163,16 @@ def test_a_spare_cash_shows_both_deposits_and_opens_nothing(bank):
     assert txn_count(bank) == count
 
 
-def test_b_the_laptop_goal_asks_first_then_plans_with_the_prd_s_numbers_and_posts_nothing(bank):
+def test_b_the_laptop_goal_is_worked_out_from_the_account_with_the_prd_s_numbers_and_posts_nothing(bank):
     count = txn_count(bank)
-    body = bank.chat("想6个月后买一台8000的电脑")
-    assert body["plan"]["status"] == "clarifying" and options_of(body) == ["yes", "no"]  # asks before reading the account
-    body = answer(bank, body, "yes")
-    assert "专门留给" in texts(body)
-    body = bank.chat("2000")
-    assert "能剩多少" in texts(body)
-    body = bank.chat("2000")
-    assert "应急钱" in texts(body)
-    body = bank.chat("10000")
+    body = bank.chat("想6个月后买一台8000的电脑，现在有2000，帮我算一下")  # asking for it is the permission: no question
     card = card_of(body, "savings_plan")
-    assert card["monthly_fen"] == 100_000 and card["headroom_fen"] == 100_000 and card["product"] == "FL01" and card["fixed_excluded"]
-    assert card["projection"]["balance_fen"] == 803_307
-    assert {s["source"] for s in card["sources"]} == {"银行账户", "你提供"}
+    assert body["plan"]["status"] == "done" and card is not None
+    assert card["monthly_fen"] == 100_000 and card["product"] == "FL01" and card["fixed_excluded"]
+    assert card["projection"]["balance_fen"] == 803_307  # the PRD's laptop: 3.00 … 8.03, ¥8,033.07
+    sources = {s["label"]: s["source"] for s in card["sources"]}
+    assert sources["每月工资"] == "你的账户" and sources["已有"] == "你说的"
+    assert "从你的账户看" in texts(body) and "每月工资" in texts(body)
     assert txn_count(bank) == count  # a projection posts nothing
     opened = bank.chat("开一个灵活存款叫电脑，存2000元")["plan"]
     assert opened["tier"] == "yellow" and "电脑" in opened["steps"][0]["text"]
@@ -186,6 +181,30 @@ def test_b_the_laptop_goal_asks_first_then_plans_with_the_prd_s_numbers_and_post
     assert checking_fen(bank) == before - 200_000
     with Session(bank.runtime.engine) as session:
         assert session.exec(select(FlexibleDeposit)).one().name == "电脑"
+
+
+def test_the_japan_trip_is_analysed_at_once_from_what_was_said_and_the_account(bank):
+    count = txn_count(bank)
+    body = bank.chat("i want to make a trip to japan in 6 months, right now I have 3000 and each month I want to give 2000 "
+                     "from my salary, help me analyze it", lang="en")
+    card = card_of(body, "savings_plan")
+    assert body["plan"]["status"] == "done" and card["goal"] == "Japan trip"
+    assert (card["have_fen"], card["monthly_fen"]) == (300_000, 200_000)
+    assert card["projection"]["balance_fen"] == deposits.projection(300_000, 200_000, 6)["balance_fen"]
+    assert card["next"]["say"] == "open a flexible deposit called Japan trip with 3000"  # the plan ends with a button
+    opened = bank.chat(card["next"]["say"], lang="en")["plan"]  # pressing it is the customer's request, on its own card
+    assert opened["status"] == "awaiting_approval" and opened["tier"] == "yellow" and "Japan trip" in opened["steps"][0]["text"]
+    text = texts(body)
+    assert "From your account" in text and "salary" in text and "left each month" in text and "headroom" in text
+    assert txn_count(bank) == count
+
+
+def test_the_laptop_without_being_asked_for_help_asks_once(bank):
+    body = bank.chat("想6个月后买一台8000的电脑")
+    assert body["plan"]["status"] == "clarifying" and options_of(body) == ["yes", "no"]
+    card = card_of(answer(bank, body, "yes"), "savings_plan")
+    assert card["monthly_fen"] == 133_400  # 8,000 over 6 months, rounded up to the yuan hundred
+    assert card["target_fen"] == 800_000
 
 
 def test_b_in_english_and_declining_ends_it(bank):
@@ -198,21 +217,25 @@ def test_b_in_english_and_declining_ends_it(bank):
 
 
 def test_c_money_not_needed_for_a_year_suggests_a_fixed_amount_after_the_reserve(bank):
-    body = answer(bank, bank.chat("我有1万块大概一年都用不到"), "yes")
-    body = answer(bank, body, "no")  # not needed within a year
-    body = bank.chat("0")  # no coming payments
-    body = bank.chat("5000")  # emergency cash
-    card = card_of(body, "savings_plan")
+    card = card_of(answer(bank, bank.chat("我有1万块大概一年都用不到"), "yes"), "savings_plan")  # one question, then the account
     assert card["product"] == "FD01" and card["lockable_fen"] == 1_000_000 and card["interest_fen"] == 50_000
+    assert any(s["source"] == "估算" for s in card["sources"])  # the emergency cash: about 3 months of spending
 
 
-def test_d_no_surplus_suppresses_lock_up(bank):
+def test_d_trouble_saving_is_read_from_the_account_and_no_surplus_suppresses_lock_up(bank):
     count = txn_count(bank)
-    body = answer(bank, bank.chat("我总是存不下钱"), "yes")
-    body = answer(bank, body, "negative")
+    body = bank.chat("我总是存不下钱，怎么办")
     text = texts(body)
-    assert "先别把钱锁进定期" in text and "存1万定期" not in text
+    assert body["plan"]["status"] == "done" and "从你的账户看" in text and "灵活存款" in text
     assert txn_count(bank) == count
+    with Session(bank.runtime.engine) as session:  # a month of spending above income
+        user_id = session.exec(select(UserAccount)).first().id
+        first, _ = __import__("app.bank.analysis", fromlist=["x"]).period_bounds("month", clock.now(session, user_id).date(), -1)
+        session.add(Txn(user_id=user_id, account_id=ledger.checking(session, user_id).id, at=clock.iso(at(first + timedelta(days=3))),
+                        amount_fen=-9_000_000, kind="card", counterparty="装修公司", category="shopping"))
+        session.commit()
+    text = texts(bank.chat("我总是存不下钱，怎么办"))
+    assert "先别把钱锁进定期" in text and "存1万定期" not in text
 
 
 def test_e_a_fixed_deposit_for_a_party_in_two_months_is_blocked_and_declining_posts_nothing(bank):
@@ -274,3 +297,34 @@ def test_another_customer_can_t_see_or_move_my_deposit(bank):
     assert "还没有灵活存款" in texts(other.chat("从电脑取500"))
     assert other.get("/api/bank/deposits").json()["held"] == []
     assert len(bank.get("/api/bank/deposits").json()["held"]) == 1
+
+
+def test_a_question_about_sending_money_is_answered_and_never_sends(bank):
+    from app.agent import offline
+
+    for text in ("should i send 200 to my mom for food and stuff", "要不要给妈妈转200", "我该不该给周凯转800"):
+        assert offline.plan(text, date(2026, 11, 27)).steps[0].action == "safe_to_spend", text
+    assert offline.plan("send 200 to my mom", date(2026, 11, 27)).steps[0].action == "transfer"
+    count = txn_count(bank)
+    body = bank.chat("要不要给妈妈转200")
+    text = texts(body)
+    assert "转给妈妈 ¥200.00 后" in text and "转不转由你决定" in text and "给妈妈转200" in text
+    assert body["plan"]["status"] == "done" and txn_count(bank) == count
+
+
+def test_asking_for_fixed_deposit_money_in_english_explains_the_lock(bank):
+    for text in ("access money from my fixed deposit", "can I take money out of my fixed deposit early"):
+        assert "locked for 12 months" in texts(bank.chat(text, lang="en")) or "锁定 12 个月" in texts(bank.chat(text, lang="en"))
+
+
+def test_saving_for_a_gift_is_a_plan_not_a_contact_lookup(bank):
+    from app.agent import offline
+
+    for text in ("i want to prepare a gift for my son next month, rn i have 4000 and save another 2000 from my salary next month",
+                 "想下个月给儿子买礼物，现在有4000，再存2000"):
+        step = offline.plan(text, date(2026, 11, 27)).steps[0]
+        assert step.action == "savings_plan" and step.args["have_yuan"] == 4000 and step.args["monthly_yuan"] == 2000, text
+    body = bank.chat("i want to prepare a gift for my son next month, rn i have 4000 and save another 2000 from my salary next month", lang="en")
+    card = card_of(body, "savings_plan")  # their own figures invite the analysis: no question first
+    assert body["plan"]["status"] == "done" and card["goal"] == "Gift for son" and card["have_fen"] == 400_000
+    assert card["next"] and "contacts" not in texts(body)

@@ -96,169 +96,230 @@ register(Action(
 class PlanArgs(Args):
     intent: Literal["goal", "idle", "struggle"] = "goal"
     goal: str | None = Field(default=None, max_length=20)
-    target_yuan: float | None = Field(default=None, gt=0, le=10_000_000)
+    target_yuan: float | None = Field(default=None, ge=0, le=10_000_000)  # what the goal costs; 0 = not known
     months: int | None = Field(default=None, ge=1, le=120)
+    have_yuan: float | None = Field(default=None, ge=0, le=10_000_000)  # already set aside for it ('I have 3000 now')
+    monthly_yuan: float | None = Field(default=None, ge=0, le=10_000_000)  # what they want to put in each month
+    asked: bool = False  # they asked for help or an analysis: that is the permission to look at the account
     consent: Literal["yes", "no"] | None = None
-    earmarked_yuan: float | None = Field(default=None, ge=0, le=10_000_000)
-    cashflow: Literal["positive", "zero", "negative"] | None = None
-    surplus_yuan: float | None = Field(default=None, ge=0, le=10_000_000)
-    reserve_yuan: float | None = Field(default=None, ge=0, le=10_000_000)
+    reserve_yuan: float | None = Field(default=None, ge=0, le=10_000_000)  # only if they said it
     need_within_year: Literal["yes", "no"] | None = None
-    commitments_yuan: float | None = Field(default=None, ge=0, le=10_000_000)
+
+
+def account_facts(ctx: Ctx) -> dict:
+    """What the bank already knows, worked out by code from the customer's own records: the salary, the average
+    spending of the last three full months and where it goes, what is left each month, the balances and the payments
+    already due before payday. Every figure here is labelled 'from your account' wherever it is shown."""
+    from app.agent.actions.budget import last_salary_fen
+    from app.agent.actions.knowledge import safe_run
+    from app.bank import analysis
+    from app.bank.categories import label
+
+    months = []
+    for offset in (-1, -2, -3):
+        first, end = analysis.period_bounds("month", ctx.today, offset)
+        months.append(analysis.spending(ctx.session, ctx.user.id, first, end))
+    used = [m for m in months if m["count"]] or months[:1]
+    spend = round(sum(m["spend_fen"] for m in used) / len(used))
+    salary = last_salary_fen(ctx)
+    income = salary or round(sum(m["income_fen"] for m in used) / len(used))
+    totals: dict[str, int] = {}
+    for m in used:
+        for c in m["categories"]:
+            totals[c["category"]] = totals.get(c["category"], 0) + c["fen"]
+    top = [{"category": c, "name": label(c, ctx.lang), "fen": round(v / len(used))}
+           for c, v in sorted(totals.items(), key=lambda kv: -kv[1])[:3]]
+    savings = ctx.session.exec(select(BankAccount).where(BankAccount.user_id == ctx.user.id, BankAccount.kind == "savings",
+                                                        BankAccount.status == "open")).first()
+    safe = safe_run(ctx, {})
+    return {"income_fen": income, "salary_found": bool(salary), "spend_fen": spend, "surplus_fen": income - spend, "months": len(used),
+            "top": top, "checking_fen": ledger.checking(ctx.session, ctx.user.id).balance_fen,
+            "savings_fen": savings.balance_fen if savings else 0, "due_fen": sum(c["fen"] for c in safe["coming"]),
+            "reserve_fen": spend * 3}
 
 
 def plan_resolve(ctx: Ctx, a: PlanArgs) -> dict:
     goal = a.goal or ctx.t("这笔钱", "this")
-    if a.consent is None:
-        what = {"goal": ctx.t(f"想在 {a.months} 个月后准备好 {yuan(to_fen(a.target_yuan))} 用于{goal}" if a.months and a.target_yuan else f"想为{goal}存钱",
-                              f"to have {yuan(to_fen(a.target_yuan))} for {goal} in {a.months} months" if a.months and a.target_yuan else f"to save for {goal}"),
+    # the one question the PRD keeps: may the bank look at the account? Asking for help, or giving their own saving
+    # figures (what they have, what they'll put in), already invites the analysis
+    if a.consent is None and not a.asked and not (a.have_yuan or a.monthly_yuan):
+        what = {"goal": ctx.t(f"想在 {a.months} 个月后为{goal}准备一笔钱" if a.months else f"想为{goal}存钱",
+                              f"to have money ready for {goal} in {a.months} months" if a.months else f"to save for {goal}"),
                 "idle": ctx.t("有一笔钱暂时用不到", "money you won't need for a while"),
                 "struggle": ctx.t("想存钱但总是存不下", "trouble putting money aside")}[a.intent]
-        raise Ask("consent", f"听起来你{what}。要我帮你做个存钱计划吗？我会看一下你的活期余额，再问几个问题。",
-                  f"It sounds like you want {what}. Shall I work out a plan? I'd look at your current account and ask a few questions.", YES_NO)
+        raise Ask("consent", f"听起来你{what}。要我看一下你的收入、开销和余额，帮你算一个计划吗？",
+                  f"It sounds like you want {what}. Shall I look at your income, spending and balances and work out a plan?", YES_NO)
     if a.consent == "no":
         raise Refuse("DECLINED", "好的，不做计划。需要时随时说。", "OK, no plan. Ask whenever you like.")
-    checking = ledger.checking(ctx.session, ctx.user.id).balance_fen  # read with the customer's permission
+    f = account_facts(ctx)
+    reserve = to_fen(a.reserve_yuan) if a.reserve_yuan is not None else f["reserve_fen"]
+    base = {"facts": f, "reserve_fen": reserve, "reserve_said": a.reserve_yuan is not None}
     if a.intent == "struggle":
-        if a.cashflow is None:
-            raise Ask("cashflow", "每个月收入减去必要开销以后，一般能剩钱吗？", "After income and essential spending, is anything usually left each month?",
-                      [{"value": "positive", "label_zh": "能剩一些", "label_en": "Some is left"},
-                       {"value": "zero", "label_zh": "基本不剩", "label_en": "About nothing"},
-                       {"value": "negative", "label_zh": "不够花", "label_en": "Not enough"}])
-        if a.cashflow != "positive":
-            return {"intent": "struggle", "kind": "gap", "cashflow": a.cashflow, "checking_fen": checking}
-        if a.surplus_yuan is None:
-            raise Ask("surplus_yuan", "每个月大概能剩多少？说一个数就行，比如 800。", "About how much is left each month? A number is enough, e.g. 800.")
-        surplus = to_fen(a.surplus_yuan)
-        monthly = max(math.floor(surplus * 0.5 / 10_000) * 10_000, 10_000) if surplus >= 10_000 else surplus
-        return {"intent": "struggle", "kind": "habit", "surplus_fen": surplus, "monthly_fen": monthly, "checking_fen": checking,
-                "projection": deposits.projection(0, monthly, 12), "product": "FL01"}
+        if f["surplus_fen"] <= 0:
+            return {**base, "intent": "struggle", "kind": "gap"}
+        monthly = max(f["surplus_fen"] * 3 // 10 // 10_000 * 10_000, 10_000)  # start with about 30% of what's left
+        return {**base, "intent": "struggle", "kind": "habit", "monthly_fen": monthly, "projection": deposits.projection(0, monthly, 12),
+                "product": "FL01"}
     if a.intent == "idle":
-        if a.target_yuan is None:
+        target = to_fen(a.target_yuan) if a.target_yuan else 0
+        if not target:
             raise Ask("target_yuan", "大概是多少钱？", "About how much is it?")
-        if a.need_within_year is None:
-            raise Ask("need_within_year", "这笔钱最早什么时候可能要用？", "When might you need this money at the earliest?",
-                      [{"value": "no", "label_zh": "一年内都用不到", "label_en": "Not within a year"},
-                       {"value": "yes", "label_zh": "一年内可能要用", "label_en": "Maybe within a year"}])
-        if a.commitments_yuan is None:
-            raise Ask("commitments_yuan", "接下来几个月有大笔开销吗（房租、学费、还款）？大概多少？没有就说 0。",
-                      "Any large payments coming in the next few months (rent, fees, loans)? About how much? Say 0 if none.")
-        if a.reserve_yuan is None:
-            raise Ask("reserve_yuan", "想在活期里留多少应急钱？常见做法是 3 到 6 个月的必要开销。", "How much should stay in the current account for emergencies? "
-                      "3 to 6 months of essential spending is common.")
-        target, reserve, commitments = to_fen(a.target_yuan), to_fen(a.reserve_yuan), to_fen(a.commitments_yuan)
-        lockable = max(min(target, checking - reserve - commitments), 0)
-        lockable = lockable // 10_000 * 10_000  # whole hundreds
-        fixed_ok = a.need_within_year == "no" and lockable > 0
-        return {"intent": "idle", "kind": "lock" if fixed_ok else "flexible", "target_fen": target, "reserve_fen": reserve,
-                "commitments_fen": commitments, "checking_fen": checking, "lockable_fen": lockable,
-                "product": "FD01" if fixed_ok else "FL01", "interest_fen": deposits.fixed_interest(lockable, deposits.FD01.annual_bp) if fixed_ok else None,
+        free = f["checking_fen"] + f["savings_fen"] - reserve - f["due_fen"]
+        lockable = max(min(target, free), 0) // 10_000 * 10_000
+        fixed_ok = a.need_within_year != "yes" and lockable > 0
+        return {**base, "intent": "idle", "kind": "lock" if fixed_ok else "flexible", "target_fen": target, "lockable_fen": lockable,
+                "product": "FD01" if fixed_ok else "FL01",
+                "interest_fen": deposits.fixed_interest(lockable, deposits.FD01.annual_bp) if fixed_ok else None,
                 "matures_on": deposits.maturity(ctx.today).isoformat() if fixed_ok else None}
-    # a goal
-    if a.target_yuan is None:
-        raise Ask("target_yuan", f"{goal}大概要多少钱？", f"About how much will {goal} cost?")
-    if a.months is None:
+    # a goal: what they have, what they'll add, what it costs and by when, set against what the account shows
+    months = a.months
+    if months is None:
         raise Ask("months", "大概几个月以后要用这笔钱？说个月数就行，比如 6。", "In about how many months do you need it? A number of months, e.g. 6.")
-    if a.earmarked_yuan is None:
-        raise Ask("earmarked_yuan", "现在已经有专门留给这件事的钱吗？有的话是多少，没有就说 0。", "Have you already set money aside for it? How much? Say 0 if none.")
-    if a.surplus_yuan is None:
-        raise Ask("surplus_yuan", "每个月收入减去必要开销，大概能剩多少？", "After income and essential spending, about how much is left each month?")
-    if a.reserve_yuan is None:
-        raise Ask("reserve_yuan", "想在活期里留多少应急钱？常见做法是 3 到 6 个月的必要开销。", "How much should stay in the current account for emergencies? "
-                  "3 to 6 months of essential spending is common.")
-    target, earmarked, surplus, reserve = to_fen(a.target_yuan), to_fen(a.earmarked_yuan), to_fen(a.surplus_yuan), to_fen(a.reserve_yuan)
-    earmarked = min(earmarked, target)
-    remaining = target - earmarked
-    monthly = math.ceil(remaining / a.months / 100) * 100 if remaining else 0
-    affordable = monthly <= surplus
-    after = checking - earmarked
-    return {"intent": "goal", "kind": "goal", "goal": goal, "target_fen": target, "months": a.months, "earmarked_fen": earmarked,
-            "surplus_fen": surplus, "reserve_fen": reserve, "checking_fen": checking, "monthly_fen": monthly,
-            "headroom_fen": surplus - monthly, "affordable": affordable, "checking_after_fen": after,
-            "reserve_ok": after >= reserve, "longer_months": math.ceil(remaining / surplus) if surplus and not affordable else None,
-            "product": "FL01", "fixed_excluded": a.months < 12,
-            "projection": deposits.projection(earmarked, monthly, a.months)}
+    have = to_fen(a.have_yuan) if a.have_yuan else 0
+    target = to_fen(a.target_yuan) if a.target_yuan else 0
+    if a.monthly_yuan:
+        monthly = to_fen(a.monthly_yuan)
+        monthly_source = "you"
+    elif target:
+        monthly = math.ceil(max(target - have, 0) / months / 100) * 100
+        monthly_source = "needed"
+    else:  # neither a cost nor a monthly amount: start from what the account can spare, about half of what's left
+        monthly = max(f["surplus_fen"] // 2 // 10_000 * 10_000, 0)
+        monthly_source = "suggested"
+    projection = deposits.projection(have, monthly, months)
+    headroom = f["surplus_fen"] - monthly
+    return {**base, "intent": "goal", "kind": "goal", "goal": goal, "months": months, "have_fen": have, "target_fen": target,
+            "monthly_fen": monthly, "monthly_source": monthly_source, "headroom_fen": headroom, "affordable": headroom >= 0,
+            "reaches_target": not target or projection["balance_fen"] >= target, "projection": projection,
+            "checking_after_fen": f["checking_fen"] - have, "reserve_ok": f["checking_fen"] + f["savings_fen"] - have >= reserve,
+            "longer_months": math.ceil(max(target - have, 0) / f["surplus_fen"]) if target and f["surplus_fen"] > 0 and headroom < 0 else None,
+            "product": "FL01", "fixed_excluded": months < 12}
 
 
 def plan_run(ctx: Ctx, r: dict) -> dict:
     return r  # a projection: it posts nothing and sets up no debit
 
 
-def sources(ctx: Ctx, r: dict) -> list[dict]:
-    bank, you = ctx.t("银行账户", "Bank account"), ctx.t("你提供", "You said")
-    rows = [{"label": ctx.t("活期余额", "Current account"), "fen": r["checking_fen"], "source": bank}]
-    for key, zh, en in (("target_fen", "目标金额", "Target"), ("earmarked_fen", "已留出", "Set aside"), ("surplus_fen", "每月结余", "Left each month"),
-                        ("reserve_fen", "应急钱", "Emergency cash"), ("commitments_fen", "近期大额开销", "Coming payments")):
-        if r.get(key) is not None:
-            rows.append({"label": ctx.t(zh, en), "fen": r[key], "source": you})
-    return rows
+def facts_lines(ctx: Ctx, f: dict) -> list[str]:
+    top = ctx.t("、".join(f"{c['name']} {yuan(c['fen'])}" for c in f["top"]), ", ".join(f"{c['name']} {yuan(c['fen'])}" for c in f["top"]))
+    return [ctx.t(f"从你的账户看：每月工资 {yuan(f['income_fen'])}，近 {f['months']} 个月平均每月花 {yuan(f['spend_fen'])}（最多的是{top}），"
+                  f"每月大约能剩 {yuan(f['surplus_fen'])}。活期 {yuan(f['checking_fen'])}，储蓄 {yuan(f['savings_fen'])}，发工资前还有 {yuan(f['due_fen'])} 要扣。",
+                  f"From your account: salary {yuan(f['income_fen'])} a month, average spending {yuan(f['spend_fen'])} over the last "
+                  f"{f['months']} months (most on {top}), so about {yuan(f['surplus_fen'])} left each month. Current account "
+                  f"{yuan(f['checking_fen'])}, savings {yuan(f['savings_fen'])}, {yuan(f['due_fen'])} due before payday.")]
 
 
 def plan_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    f = r["facts"]
+    lines = facts_lines(ctx, f)
     if r["intent"] == "struggle" and r["kind"] == "gap":
-        return ctx.t("每个月收入不够覆盖必要开销时，先别把钱锁进定期。可以先看看钱花在哪里（说“上个月钱花哪了”），等每月有结余了，再用灵活存款随时存取地攒。"
-                     + deposits.SIMULATED[0],
-                     "When income doesn't cover essential spending, don't lock money away yet. Look at where it goes first (ask "
-                     "“where did my money go last month”); once something is left each month, a flexible deposit can collect it. "
-                     + deposits.SIMULATED[1])
+        biggest = f["top"][0] if f["top"] else None
+        lines.append(ctx.t("每月的开销已经超过收入，先别把钱锁进定期。" + (f"最大的一项是{biggest['name']}（每月约 {yuan(biggest['fen'])}），从这里减最有效。" if biggest else "")
+                           + "说“上个月钱花哪了”可以看明细。",
+                           "Spending is above income, so don't lock money away yet. " + (f"The biggest item is {biggest['name']} (about "
+                           f"{yuan(biggest['fen'])} a month): that's where cutting helps most. " if biggest else "") + "Ask “where did my money go last month” for the detail."))
+        lines.append(deposits.SIMULATED[0 if ctx.lang == "zh" else 1])
+        return "\n".join(lines)
     if r["intent"] == "struggle":
         p = r["projection"]
-        return ctx.t(f"按你每月剩 {yuan(r['surplus_fen'])} 算，建议先每月存 {yuan(r['monthly_fen'])} 到灵活存款，随时能取。照此一年后约有 {yuan(p['balance_fen'])}"
-                     f"（其中利息约 {yuan(p['interest_fen'])}，为估算）。要开的话说“开一个灵活存款，存{r['monthly_fen'] // 100}元”。",
-                     f"With about {yuan(r['surplus_fen'])} left each month, start with {yuan(r['monthly_fen'])} a month in a flexible deposit, reachable any "
-                     f"time. In a year that would be about {yuan(p['balance_fen'])} (about {yuan(p['interest_fen'])} interest, an estimate). Say “open a "
-                     f"flexible deposit with {r['monthly_fen'] // 100}” to start.")
+        lines.append(ctx.t(f"建议发工资后先每月存 {yuan(r['monthly_fen'])}（约为结余的三成）到灵活存款，随时能取，剩下的照常花。一年后约有 {yuan(p['balance_fen'])}"
+                           f"（利息约 {yuan(p['interest_fen'])}，估算）。点下面的按钮就能开始，确认前不会扣款。",
+                           f"Put {yuan(r['monthly_fen'])} a month (about 30% of what's left) into a flexible deposit right after payday, reachable "
+                           f"any time; spend the rest as usual. In a year that's about {yuan(p['balance_fen'])} ({yuan(p['interest_fen'])} interest, "
+                           f"an estimate). The button below starts it; nothing moves until you confirm."))
+        return "\n".join(lines)
     if r["intent"] == "idle":
         if r["kind"] == "lock":
-            return ctx.t(f"按活期余额 {yuan(r['checking_fen'])}，留出应急钱 {yuan(r['reserve_fen'])} 和近期开销 {yuan(r['commitments_fen'])}，最多可以锁定 "
-                         f"{yuan(r['lockable_fen'])} 存定期：{deposits.FD01.rate[0]}，{r['matures_on']} 到期，到期得利息 {yuan(r['interest_fen'])}。"
-                         f"到期前不能支取。要存的话说“存{r['lockable_fen'] // 100}元定期”。" + deposits.SIMULATED[0],
-                         f"With {yuan(r['checking_fen'])} in the current account, keeping {yuan(r['reserve_fen'])} for emergencies and "
-                         f"{yuan(r['commitments_fen'])} for coming payments, up to {yuan(r['lockable_fen'])} can go into the fixed deposit: "
-                         f"{deposits.FD01.rate[1]}, maturing {r['matures_on']}, {yuan(r['interest_fen'])} interest. No access before then. "
-                         f"Say “put {r['lockable_fen'] // 100} in a fixed deposit” to go ahead. " + deposits.SIMULATED[1])
-        return ctx.t("这笔钱一年内可能要用，或者留出应急钱后不剩，所以不建议锁定定期。灵活存款随时能取，" + deposits.FL01.rate[0] + "。" + deposits.SIMULATED[0],
-                     "You may need it within a year, or nothing is left after the emergency cash, so locking it away isn't suggested. A flexible "
-                     "deposit stays reachable: " + deposits.FL01.rate[1] + ". " + deposits.SIMULATED[1])
+            lines.append(ctx.t(f"留出应急钱 {yuan(r['reserve_fen'])}（约 3 个月开销）和发工资前要扣的钱，可以锁定 {yuan(r['lockable_fen'])} 存定期："
+                               f"{deposits.FD01.rate[0]}，{r['matures_on']} 到期，利息 {yuan(r['interest_fen'])}，到期前不能支取。点下面的按钮就能存，确认前不会扣款。",
+                               f"Keeping {yuan(r['reserve_fen'])} for emergencies (about 3 months of spending) and what's due before payday, "
+                               f"{yuan(r['lockable_fen'])} can go into the fixed deposit: {deposits.FD01.rate[1]}, maturing {r['matures_on']}, "
+                               f"{yuan(r['interest_fen'])} interest, no access before then. The button below puts it in; nothing moves until you confirm."))
+        else:
+            lines.append(ctx.t("留出应急钱以后不剩可以锁定的钱，或者一年内可能要用，所以不建议定期；灵活存款随时能取，" + deposits.FL01.rate[0] + "。",
+                               "After the emergency cash there's nothing left to lock away, or you may need it within a year, so not the fixed "
+                               "deposit; a flexible deposit stays reachable: " + deposits.FL01.rate[1] + "."))
+        lines.append(deposits.SIMULATED[0 if ctx.lang == "zh" else 1])
+        return "\n".join(lines)
     p = r["projection"]
-    lines = [ctx.t(f"{r['goal']}：{r['months']} 个月后要 {yuan(r['target_fen'])}。已留出 {yuan(r['earmarked_fen'])}，还差 {yuan(r['target_fen'] - r['earmarked_fen'])}，"
-                   f"每月存 {yuan(r['monthly_fen'])}。",
-                   f"{r['goal']}: {yuan(r['target_fen'])} in {r['months']} months. {yuan(r['earmarked_fen'])} is set aside, "
-                   f"{yuan(r['target_fen'] - r['earmarked_fen'])} to go: {yuan(r['monthly_fen'])} a month.")]
+    source = {"you": ctx.t("按你说的", "as you said"), "needed": ctx.t("为了按时攒够", "to get there in time"),
+              "suggested": ctx.t("按你每月结余的一半", "about half of what's left each month")}[r["monthly_source"]]
+    lines.append(ctx.t(f"{r['goal']}：现有 {yuan(r['have_fen'])}，{source}每月存 {yuan(r['monthly_fen'])}，{r['months']} 个月后约有 {yuan(p['balance_fen'])}"
+                       f"（本金 {yuan(p['principal_fen'])}，利息约 {yuan(p['interest_fen'])}，估算）。",
+                       f"{r['goal']}: {yuan(r['have_fen'])} now and {yuan(r['monthly_fen'])} a month ({source}) gives about "
+                       f"{yuan(p['balance_fen'])} in {r['months']} month{'' if r['months'] == 1 else 's'} ({yuan(p['principal_fen'])} paid in, about {yuan(p['interest_fen'])} interest, an estimate)."))
+    if r["target_fen"]:
+        lines.append(ctx.t(f"目标 {yuan(r['target_fen'])}：" + ("能按时攒够。" if r["reaches_target"] else f"还差 {yuan(r['target_fen'] - p['balance_fen'])}。"),
+                           f"Target {yuan(r['target_fen'])}: " + ("you get there in time." if r["reaches_target"] else f"{yuan(r['target_fen'] - p['balance_fen'])} short.")))
     if r["affordable"]:
-        lines.append(ctx.t(f"你每月剩 {yuan(r['surplus_fen'])}，存完还有 {yuan(r['headroom_fen'])} 余量。",
-                           f"You have {yuan(r['surplus_fen'])} left each month, so {yuan(r['headroom_fen'])} of headroom remains."))
+        lines.append(ctx.t(f"你每月大约能剩 {yuan(f['surplus_fen'])}，存完还有 {yuan(r['headroom_fen'])} 余量，可以做到。",
+                           f"About {yuan(f['surplus_fen'])} is left each month, so {yuan(r['headroom_fen'])} of headroom remains: it works."))
     else:
-        lines.append(ctx.t(f"每月要存的比你每月结余 {yuan(r['surplus_fen'])} 多。可以把时间放宽到约 {r['longer_months']} 个月，或者降低预算。",
-                           f"That's more than the {yuan(r['surplus_fen'])} left each month. Stretch it to about {r['longer_months']} months, or lower the budget."))
+        lines.append(ctx.t(f"每月存 {yuan(r['monthly_fen'])} 比你每月结余 {yuan(f['surplus_fen'])} 多 {yuan(-r['headroom_fen'])}。"
+                           + (f"可以把时间放宽到约 {r['longer_months']} 个月，" if r["longer_months"] else "") + "或者先从开销最大的一项减。",
+                           f"{yuan(r['monthly_fen'])} a month is {yuan(-r['headroom_fen'])} more than the {yuan(f['surplus_fen'])} left each month. "
+                           + (f"Stretch it to about {r['longer_months']} months, " if r["longer_months"] else "") + "or cut the biggest spending item first."))
     lines.append(ctx.t(f"建议用灵活存款（{deposits.FL01.rate[0]}，随时能取）" + ("；不到一年要用，不适合定期。" if r["fixed_excluded"] else "。"),
-                       f"A flexible deposit fits ({deposits.FL01.rate[1]}, reachable any time)" + ("; it's needed within a year, so not the fixed deposit." if r["fixed_excluded"] else ".")))
-    lines.append(ctx.t(f"按每月月初存入、利率不变估算，到期约 {yuan(p['balance_fen'])}（利息约 {yuan(p['interest_fen'])}）。这是估算，不会自动扣款。",
-                       f"Paid in at each month's start at today's rate, it would reach about {yuan(p['balance_fen'])} ({yuan(p['interest_fen'])} interest). "
-                       "An estimate: nothing is debited automatically."))
+                       f"A flexible deposit fits ({deposits.FL01.rate[1]}, reachable any time)" + ("; you need it within a year, so not the fixed deposit." if r["fixed_excluded"] else ".")))
     if not r["reserve_ok"]:
-        lines.append(ctx.t("注意：先存入已留出的钱后，活期会低于你要的应急钱。", "Note: after putting in what's set aside, the current account would drop below your emergency cash."))
-    if r["earmarked_fen"]:
-        lines.append(ctx.t(f"要开始的话说“开一个灵活存款叫{r['goal']}，存{r['earmarked_fen'] // 100}元”，存入后活期还剩 {yuan(r['checking_after_fen'])}。",
-                           f"To start, say “open a flexible deposit called {r['goal']} with {r['earmarked_fen'] // 100}”; the current account keeps "
-                           f"{yuan(r['checking_after_fen'])}."))
+        lines.append(ctx.t(f"注意：存入现有的钱后，活期加储蓄会低于约 3 个月开销的应急钱 {yuan(r['reserve_fen'])}。",
+                           f"Note: after putting in what you have, your current account and savings together would drop below {yuan(r['reserve_fen'])} of emergency cash (about 3 months of spending)."))
+    first = r["have_fen"] or r["monthly_fen"]
+    if first:
+        lines.append(ctx.t("这只是估算，不会自动扣款；点下面的按钮开一个灵活存款，确认后才存入。",
+                           "An estimate: nothing is debited automatically. The button below opens the flexible deposit, and nothing moves until you confirm."))
     return "\n".join(lines)
 
 
+def next_step(ctx: Ctx, r: dict) -> dict | None:
+    """The plan's last line as a button: the request it sends, and its label. Opening still goes through its own card."""
+    if r["intent"] == "goal":
+        first = r["have_fen"] or r["monthly_fen"]
+        if not first:
+            return None
+        name = r["goal"]
+        return {"label": ctx.t(f"开一个灵活存款“{name}”，存 {yuan(first)}", f"Open a flexible deposit “{name}” with {yuan(first)}"),
+                "say": ctx.t(f"开一个灵活存款叫{name}，存{first // 100}元", f"open a flexible deposit called {name} with {first // 100}")}
+    if r["intent"] == "struggle" and r["kind"] == "habit":
+        return {"label": ctx.t(f"开一个灵活存款，先存 {yuan(r['monthly_fen'])}", f"Open a flexible deposit with {yuan(r['monthly_fen'])}"),
+                "say": ctx.t(f"开一个灵活存款，存{r['monthly_fen'] // 100}元", f"open a flexible deposit with {r['monthly_fen'] // 100}")}
+    if r["intent"] == "idle" and r["kind"] == "lock":
+        return {"label": ctx.t(f"存 {yuan(r['lockable_fen'])} 定期（12 个月）", f"Put {yuan(r['lockable_fen'])} in a fixed deposit (12 months)"),
+                "say": ctx.t(f"存{r['lockable_fen'] // 100}元定期", f"put {r['lockable_fen'] // 100} in a fixed deposit")}
+    if r["intent"] == "idle":
+        return {"label": ctx.t("看看灵活存款", "See the flexible deposit"), "say": ctx.t("开一个灵活存款", "open a flexible deposit")}
+    return None
+
+
 def plan_card(ctx: Ctx, r: dict, res: dict) -> dict:
+    f = r["facts"]
+    bank, you, est = ctx.t("你的账户", "Your account"), ctx.t("你说的", "You said"), ctx.t("估算", "Estimate")
+    sources = [{"label": ctx.t("每月工资", "Monthly salary"), "fen": f["income_fen"], "source": bank},
+               {"label": ctx.t(f"近 {f['months']} 个月平均开销", f"Average spending, {f['months']} months"), "fen": f["spend_fen"], "source": bank},
+               {"label": ctx.t("每月结余", "Left each month"), "fen": f["surplus_fen"], "source": bank},
+               {"label": ctx.t("活期余额", "Current account"), "fen": f["checking_fen"], "source": bank},
+               {"label": ctx.t("应急钱（约 3 个月开销）", "Emergency cash (about 3 months)"), "fen": r["reserve_fen"], "source": you if r["reserve_said"] else est}]
+    for key, zh, en in (("have_fen", "已有", "Already have"), ("target_fen", "目标", "Target")):
+        if r.get(key):
+            sources.append({"label": ctx.t(zh, en), "fen": r[key], "source": you})
+    if r.get("monthly_fen") is not None and r["intent"] == "goal":
+        sources.append({"label": ctx.t("每月存", "Each month"), "fen": r["monthly_fen"], "source": you if r["monthly_source"] == "you" else est})
     keep = {k: r.get(k) for k in ("intent", "kind", "goal", "target_fen", "months", "monthly_fen", "headroom_fen", "affordable",
                                    "checking_after_fen", "reserve_fen", "lockable_fen", "interest_fen", "matures_on", "product",
-                                   "fixed_excluded", "longer_months", "cashflow", "earmarked_fen")}
-    return {"type": "savings_plan", **keep, "sources": sources(ctx, r), "projection": r.get("projection"),
-            "assumptions": ctx.t("估算：每月月初存入，利率不变，演示利率", "Estimate: paid in at each month's start, today's rate, simulated rates")}
+                                   "fixed_excluded", "longer_months", "have_fen", "reaches_target")}
+    return {"type": "savings_plan", **keep, "next": next_step(ctx, r), "earmarked_fen": r.get("have_fen"), "cashflow": "negative" if r.get("kind") == "gap" else None,
+            "sources": sources, "spending_top": f["top"], "projection": r.get("projection"),
+            "assumptions": ctx.t("工资和开销取自你的流水；估算：每月月初存入，利率不变，演示利率", "Salary and spending from your records; estimate: paid in at each month's start, today's rate, simulated rates")}
 
 
 register(Action(
     name="savings_plan", args=PlanArgs,
-    help="A read-only savings plan. intent goal: a purchase or event with an amount and a time, even with no banking word "
-         "('想6个月后买一台8000的电脑', 'I want an 8000 laptop in six months'): goal, target_yuan, months. intent idle: money "
-         "not needed for a while ('1万块大概一年用不到'): target_yuan. intent struggle: trouble saving ('我总是存不下钱'). Fill only "
-         "what was said; the bank asks for permission and the rest. Never opens anything.",
+    help="A read-only savings plan the bank works out from the customer's own salary, spending and balances. intent goal: a "
+         "purchase, trip or event with a time ('想6个月后买一台8000的电脑', 'trip to Japan in 6 months, I have 3000 now and want to "
+         "put in 2000 a month'): goal, months, target_yuan (its cost, only if said), have_yuan (already set aside), "
+         "monthly_yuan (what they'll put in each month). intent idle: money not needed for a while ('1万块大概一年用不到'): "
+         "target_yuan; need_within_year=no. intent struggle: trouble saving ('我总是存不下钱'). asked=true when they ask for "
+         "help, a plan or an analysis. Fill only what was said. Never opens anything.",
     resolve=plan_resolve, run=plan_run, describe=lambda ctx, r: ctx.t("做存钱计划", "Work out a savings plan"),
     reply=plan_reply, card=plan_card,
     examples=["想6个月后买一台8000的电脑", "我有1万块大概一年都用不到", "我总是存不下钱", "I want an 8000 laptop in six months"],
@@ -276,7 +337,7 @@ class OpenArgs(Args):
 
 
 def clean_name(text: str | None, fallback: str) -> str:
-    text = re.sub(r"[^\w一-鿿 ·-]", "", (text or "").strip())[:12]
+    text = re.sub(r"[^\w一-鿿 ·-]", "", (text or "").strip())[:20]
     return text or fallback
 
 
@@ -459,7 +520,9 @@ def withdraw_resolve(ctx: Ctx, a: MoveArgs) -> dict:
         open_fixed = ctx.session.exec(select(DepositContract).where(DepositContract.user_id == ctx.user.id, DepositContract.status == "open")
                                       .order_by(DepositContract.matures_on)).first()
         if open_fixed is None:
-            raise Refuse("NO_DEPOSIT", "你没有未到期的定期存款。", "You have no fixed deposit that hasn't matured.")
+            raise Refuse("NO_DEPOSIT", "你目前没有未到期的定期存款。定期存款锁定 12 个月，到期前不能支取，到期当天本息自动回到活期；想随时能取，可以用灵活存款。",
+                         "You have no fixed deposit running right now. A fixed deposit is locked for 12 months with no access before "
+                         "maturity, and pays back to the current account that day; for money you can reach any time, use a flexible deposit.")
         raise Refuse("LOCKED_UNTIL_MATURITY", f"定期存款 {open_fixed.matures_on} 到期，到期前不能支取（演示条款不提供提前支取）。到期当天本息自动回到活期。",
                      f"The fixed deposit matures on {open_fixed.matures_on} and can't be withdrawn before then (these terms have no early "
                      "redemption). Principal and interest come back to the current account that day.")
