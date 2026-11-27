@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { Holding, Portfolio, Product } from '../api/types'
+import type { GoldOffer, Holding, Portfolio, Product } from '../api/types'
 import { useLang } from '../i18n'
 import { LoadError, PageHead } from '../components/bits'
+import { ChartSpec } from '../components/ChartSpec'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
 
@@ -63,6 +64,8 @@ function Summary({ p }: { p: Portfolio }) {
           sub={<span className={tone(p.products.gain_fen)}>{signed(p.products.gain_fen)}</span>} />
         <Figure to="/markets" label={tr(`Partner broker · ${p.shares.count}`, `合作券商 · ${p.shares.count} 只`)} value={yuan(p.shares.value_fen)}
           sub={p.shares.count ? <span className={tone(p.shares.gain_fen)}>{signed(p.shares.gain_fen)}</span> : <span className="text-ink2">{tr('Shares and ETFs, real prices', '股票与场内基金 · 真实行情')}</span>} />
+        <Figure label={tr(`Gold · ${p.gold.grams} g`, `黄金 · ${p.gold.grams} 克`)} value={yuan(p.gold.value_fen)}
+          sub={p.gold.count ? <span className={tone(p.gold.gain_fen)}>{signed(p.gold.gain_fen)}</span> : <span className="text-ink2">{tr('At the buy-back price', '按回购价计')}</span>} />
         <Figure label={tr('Medium-high risk and above', '中高风险及以上')} value={p.value_fen ? `${((higher / p.value_fen) * 100).toFixed(1)}%` : '—'}
           sub={<span className="text-ink2">{tr('R4–R5 of the total', 'R4–R5 占总市值')}</span>} />
       </div>
@@ -229,6 +232,95 @@ function Shelf({ items, busy, ask }: { items: Product[]; busy: boolean; ask: (t:
   )
 }
 
+/** A market price's colour: in Chinese a rise is red and a fall green (涨红跌绿), in English the other way round. */
+function moveTone(pct: number, lang: string) {
+  if (!pct) return 'text-ink2'
+  return (pct > 0) === (lang === 'zh') ? 'text-cinnabar' : 'text-jade'
+}
+
+/** Gold, bought from the institution the customer chooses: the real price, every institution's own buying and
+ * buy-back price side by side, and what the customer holds with each. */
+function Gold({ busy, ask }: { busy: boolean; ask: (t: string) => void }) {
+  const { tr, lang } = useLang()
+  const g = useQuery({ queryKey: ['gold', lang], queryFn: () => api.gold(lang), refetchInterval: 30_000 })
+  const d = g.data
+  if (!d?.quote) return null
+  const q = d.quote
+  const line = d.chart ? { ...d.chart, big: null, note: null, parts: d.chart.parts.filter((x) => x.type === 'line') } : null
+  const buyAsk = (o: GoldOffer) => o.code === 'etf' ? tr('Buy 100 units of the gold ETF', '买100股黄金ETF')
+    : o.code === 'bank' ? tr('Buy 10 g of gold in the gold account', '在中联积存金买10克黄金') : tr('Buy a 10 g gold bar', '买10克金条')
+  const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_64px_minmax(0,0.8fr)_minmax(0,1.6fr)_88px]'
+  return (
+    <section aria-labelledby="inv-gold" className="mt-8">
+      <div className="mb-3 flex min-h-10 flex-wrap items-end justify-between gap-2">
+        <h2 id="inv-gold" className="section-title">{tr('Gold', '黄金')}</h2>
+        <span className="text-sm text-ink2">{tr('Choose who you buy from: each quotes its own price', '选择在哪家买：各家报价不同')}</span>
+      </div>
+      <div className="grid gap-4 max-sm:gap-3">
+        <div className="inv-panel grid min-w-0 gap-x-8 gap-y-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="min-w-0">
+          <span className="inv-label">{tr('Reference price · yuan a gram', '参考金价 · 元/克')}</span>
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+            <span className="num text-[30px] font-bold leading-tight">¥{q.cny_g.toFixed(2)}</span>
+            <span className={`num text-base font-semibold ${moveTone(q.change_pct, lang)}`}>{q.change_pct > 0 ? '+' : ''}{q.change_pct.toFixed(2)}%</span>
+          </div>
+          <p className="num mt-1 text-xs text-ink2">{tr(`London $${q.usd_oz.toFixed(2)}/oz · rate ${q.fx.toFixed(4)} · ${q.open ? 'trading' : 'closed, last price'}`,
+            `伦敦金 $${q.usd_oz.toFixed(2)}/盎司 · 汇率 ${q.fx.toFixed(4)} · ${q.open ? '交易中' : '休市 · 最近价格'}`)}</p>
+          <p className="mt-3 text-xs leading-relaxed text-ink2">{tr(`Tencent · London spot${q.checked ? ', checked against COMEX gold' : ''} · ${q.time}`, `腾讯财经 · 伦敦金现货${q.checked ? ' · 已与 COMEX 黄金核对' : ''} · ${q.time}`)}</p>
+          </div>
+          {line && line.parts.length > 0 && <div className="min-w-0"><ChartSpec spec={line} /></div>}
+        </div>
+        <div className="inv-table min-w-0">
+          <div className={`inv-thead hidden md:grid ${cols}`}>
+            <span>{tr('Institution', '机构')}</span><span className="text-right">{tr('Buy', '买入价')}</span><span className="text-right">{tr('Buy-back', '回购价')}</span>
+            <span className="text-right">{tr('Spread', '点差')}</span><span className="text-right">{tr('From', '起购')}</span><span>{tr('Physical gold', '实物')}</span><span />
+          </div>
+          {d.offers.map((o) => {
+            const unit = o.kind === 'etf' ? tr('/unit', '/份') : tr('/g', '/克')
+            const digits = o.kind === 'etf' ? 3 : 2
+            return (
+              <div key={o.code} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols}`}>
+                <div className="col-span-2 min-w-0 md:col-span-1">
+                  <p className="font-semibold">{o.name}</p>
+                  <p className="text-xs text-ink2">{o.note}</p>
+                </div>
+                <Cell label={tr('Buy', '买入价')} className="md:text-right"><p className="num font-semibold">¥{o.buy.toFixed(digits)}<span className="text-xs font-normal text-ink2">{unit}</span></p></Cell>
+                <Cell label={tr('Buy-back', '回购价')} className="md:text-right"><p className="num">{o.kind === 'etf' ? tr('market price', '按市价卖出') : `¥${o.sell.toFixed(digits)}`}</p></Cell>
+                <Cell label={tr('Spread', '点差')} className="md:text-right"><p className="num text-sm">{o.spread_pct.toFixed(2)}%</p></Cell>
+                <Cell label={tr('From', '起购')} className="md:text-right"><p className="num text-sm">{o.kind === 'etf' ? tr(`${o.lot} units`, `${o.lot} 份`) : o.kind === 'bar' ? tr(`${o.min_g} g bar`, `${o.min_g} 克/根`) : tr(`${o.min_g} g`, `${o.min_g} 克`)}</p></Cell>
+                <Cell label={tr('Physical gold', '实物')}><p className="text-sm text-ink2">{o.physical}</p></Cell>
+                <div className="col-span-2 flex md:col-span-1 md:justify-end">
+                  <button type="button" className="btn btn-ink min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(buyAsk(o))}>{tr('Buy', '买入')}</button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      {d.held.items.length > 0 && (
+        <div className="inv-table mt-4">
+          {d.held.items.map((h) => (
+            <div key={h.provider} className="inv-row grid grid-cols-2 items-center gap-x-4 gap-y-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_88px]">
+              <div className="col-span-2 min-w-0 md:col-span-1">
+                <p className="font-semibold">{lang === 'zh' ? h.name : h.name_en}</p>
+                <p className="num text-xs text-ink2">{tr(`since ${h.since}`, `${h.since} 起`)}</p>
+              </div>
+              <Cell label={tr('Held', '持有')}><p className="num font-semibold">{tr(`${h.grams} g`, `${h.grams} 克`)}</p></Cell>
+              <Cell label={tr('Value at buy-back', '按回购价')} className="md:text-right"><p className="num">{h.value_fen != null ? yuan(h.value_fen) : '—'}</p></Cell>
+              <Cell label={tr('Gain', '累计收益')} className="md:text-right"><p className={`num font-semibold ${tone(h.gain_fen ?? 0)}`}>{h.gain_fen != null ? signed(h.gain_fen) : '—'}</p></Cell>
+              <div className="col-span-2 flex md:col-span-1 md:justify-end">
+                <button type="button" className="btn btn-line min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Sell my ${h.name_en} gold`, `卖出${h.name}的黄金${h.grams}克`))}>{tr('Sell', '卖出')}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="mt-3 text-xs leading-relaxed text-ink2">{tr('The gold price moves and you can lose money; gold is not a deposit and has no deposit insurance. The price is real; the partner jeweller and the money are the demo’s.',
+        '黄金价格会波动，可能亏损；黄金不是存款，不受存款保险保障。金价为真实数据，合作金店与资金为演示。')}</p>
+    </section>
+  )
+}
+
 /** Card 03, wealth operations: everything invested, the customer's risk profile, what they hold and what they may buy. */
 export default function Wealth() {
   const { tr, lang } = useLang()
@@ -248,6 +340,7 @@ export default function Wealth() {
           <Summary p={d.portfolio} />
           <Suitability profile={d.profile} busy={!!pending} onRedo={() => ask(tr('Redo my risk assessment', '重新做风险测评'))} />
         </div>
+        <Gold busy={!!pending} ask={ask} />
         <Holdings items={d.holdings.items} products={d.products.items} busy={!!pending} ask={ask} />
         <Shelf items={d.products.items} busy={!!pending} ask={ask} />
       </>}

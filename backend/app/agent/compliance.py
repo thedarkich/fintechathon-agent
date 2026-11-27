@@ -27,6 +27,7 @@ WARNING = ("理财非存款、产品有风险、投资须谨慎。", "Investment
 ANSWERS = {"wealth_products", "wealth_compare", "wealth_recommend"}
 WEALTH_STEPS = {"wealth_subscribe"}
 STOCK_STEPS = {"stock_buy"}
+GOLD_STEPS = {"gold_buy"}
 DEPOSIT_NOTE = ("定期存款受存款保险保障；提前支取只按活期利率计息。", "A fixed deposit is covered by deposit insurance; taken out early it earns only the demand rate.")
 STOCK_WARNING = ("股市有风险，入市需谨慎。", "The stock market carries risk. Invest with care.")
 
@@ -119,6 +120,16 @@ def for_plan(ctx: Ctx, plan: Plan, steps: list[dict], describe) -> list[dict]:
                             f"At or below your risk level C{level}" if not above else f"Above your risk level: {', '.join(above)}"))
         checks.append(no_promise([describe(s) for s in stocks]))
         checks.append(check("RISK_WARNING", True, STOCK_WARNING[0], STOCK_WARNING[1]))
+    bought = [s for s in live if s["action"] in GOLD_STEPS]
+    if bought:  # gold: rated R3, checked like any investment
+        from app import gold
+
+        level = level_of(ctx)
+        fits = level is not None and gold.RISK <= level
+        checks.append(check("SUITABLE", fits, f"风险等级 R{gold.RISK} 不高于你的测评结果 C{level}" if fits else f"黄金 R{gold.RISK} 高于你的风险等级",
+                            f"R{gold.RISK}, at or below your risk level C{level}" if fits else f"Gold R{gold.RISK} is above your risk level"))
+        checks.append(no_promise([describe(s) for s in bought]))
+        checks.append(check("RISK_WARNING", True, gold.WARNING[0], gold.WARNING[1]))
     if checks:
         audit.append(ctx.session, ctx.user.id, "compliance", {"checks": [{"code": c["code"], "ok": c["ok"]} for c in checks]}, plan.id)
     return checks

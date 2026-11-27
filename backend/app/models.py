@@ -612,6 +612,32 @@ class StockTrade(SQLModel, table=True):
     plan_id: str | None = None
 
 
+class GoldHolding(SQLModel, table=True):
+    """Gold a customer holds with one institution (app/gold.py PROVIDERS), bought through the bank app (demo money)."""
+
+    __table_args__ = (UniqueConstraint("user_id", "provider"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    provider: str  # bank | jeweller
+    grams: float
+    cost_fen: int  # what the grams held now cost
+    opened_at: str
+    updated_at: str | None = None
+
+
+class GoldTrade(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    provider: str
+    side: str  # buy | sell
+    grams: float
+    price: float  # the institution's own price, yuan a gram
+    reference: float  # the reference price at the time, yuan a gram
+    amount_fen: int
+    at: str
+    plan_id: str | None = None
+
+
 class MarketWatch(SQLModel, table=True):
     """A share, fund or index the customer asked to watch: sharp moves are told (app/market_alerts.py)."""
 

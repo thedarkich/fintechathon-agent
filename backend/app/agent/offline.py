@@ -844,6 +844,27 @@ MARKET_GROUPS = (("美股", ("美股", "us market", "us stocks", "wall street", 
                  ("A股", ("a股", "大盘", "a-shares", "china market")))
 
 
+GOLD_WORDS = ("黄金", "金价", "积存金", "金条", "买金", "卖金", "存金", "gold", "bullion")
+NOT_GOLD = ("黄金etf", "黄金基金", "518880", "gold etf", "黄金周", "黄金时间", "黄金时段", "黄金地段", "黄金搭档", "黄金比例", "golden")
+
+
+def gold_plan(text: str, money: list[float]) -> PlanOut | None:
+    """Gold through the bank app (app/agent/actions/gold.py): its price and where to buy, a purchase from the chosen
+    institution, or a sale. The gold ETF is a fund and stays with the shares."""
+    low = text.lower()
+    if not has(text, *GOLD_WORDS) or any(w in low for w in NOT_GOLD):
+        return None
+    provider = "bank" if has(text, "积存金", "中联", "账户金", "gold account") else \
+        "jeweller" if has(text, "金条", "金店", "实物", "bar", "jeweller", "jeweler") else None
+    grams = re.search(r"(\d+(?:\.\d+)?)\s*(?:克|g\b|grams?)", low)
+    amount = next((m for m in money if m >= 1), None) if re.search(r"元|块|¥|yuan|rmb", low) and not grams else None
+    if has(text, "卖", "回购", "变现", "sell"):
+        return one("gold_sell", {"provider": provider, "grams": float(grams.group(1)) if grams else None})
+    if has(text, "买", "购", "积存", "存", "buy", "purchase"):
+        return one("gold_buy", {"provider": provider, "grams": float(grams.group(1)) if grams else None, "amount_yuan": amount})
+    return one("gold_quote")
+
+
 def stocks(text: str, money: list[float]) -> PlanOut | None:
     """Shares through the partner broker (app/agent/actions/stocks.py): a price, the customer's own shares, a buy or a
     sale. Only when a share, fund or index is named (app/market.py knows which words), so '买科技成长股票' stays a
@@ -976,6 +997,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     if bad := impossible_date(text, today):
         return ask(f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?")
     # a share, fund or index by name ('英伟达股价多少', '买10股AMD'), before an amount reads as a transfer
+    if (bought := gold_plan(text, money)) is not None:
+        return bought
     if (shares := stocks(text, money)) is not None:
         return shares
     # a one-year fixed term, before '存' reads as a move to the savings account

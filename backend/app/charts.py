@@ -521,11 +521,37 @@ def market_analysis_chart(card: dict, lang: str) -> dict | None:
     return {**built, "parts": [p for p in [*built["parts"], bull, bear, trace] if p]}
 
 
+def gold_chart(card: dict, lang: str) -> dict | None:
+    q = card.get("quote")
+    if not q:
+        return None
+    rise, fall = ("bad", "good") if lang == "zh" else ("good", "bad")
+    big = {"label": t(lang, "参考金价", "Reference gold"), "value": f"¥{q['cny_g']:.2f}/" + t(lang, "克", "g"),
+           "change": f"{q['change_pct']:+.2f}%", "tone": rise if q["change_pct"] > 0 else fall if q["change_pct"] < 0 else None,
+           "sub": t(lang, f"伦敦金 ${q['usd_oz']:,.2f}/盎司 · " + ("交易中" if q["open"] else "休市 · 最近价格"),
+                    f"London ${q['usd_oz']:,.2f}/oz · " + ("trading" if q["open"] else "closed · last price"))}
+    drawn = line(t(lang, "近三个月 · 元/克", "Last three months · yuan a gram"), card.get("series") or [], lang, show=lambda v: f"¥{v:.2f}")
+    if drawn:
+        drawn["color"] = "red" if (drawn["up"] == (lang == "zh")) else "green"
+    rows = [{"mark": "Au", "text": o["name"],
+             "hint": (t(lang, f"¥{o['buy']:.3f}/份", f"¥{o['buy']:.3f}/unit") if o["kind"] == "etf" else
+                      t(lang, f"买 ¥{o['buy']:.2f} · 回购 ¥{o['sell']:.2f}", f"buy ¥{o['buy']:.2f} · back ¥{o['sell']:.2f}"))}
+            for o in card.get("offers") or []]
+    where = facts(t(lang, "在哪买 · 各家价格", "Where to buy · each one's price"), rows,
+                  note=t(lang, "黄金价格会波动；黄金不是存款。", "Gold moves in price; it is not a deposit."))
+    from app import gold
+
+    checked = t(lang, " · 已与 COMEX 黄金核对", " · checked against COMEX gold") if q.get("checked") else ""
+    return chart(None, [drawn, where], big=big, note=t(lang, gold.SOURCE[0], gold.SOURCE[1]) + checked + " · " + gold.time_text(q.get("at"), lang),
+                 aria=t(lang, f"参考金价每克{q['cny_g']:.2f}元", f"Reference gold ¥{q['cny_g']:.2f} a gram"))
+
+
 BUILDERS = {"report": report, "spending": spending, "analysis": analysis, "balances": balances,
             "safe_to_spend": safe_to_spend, "month_budget": month_budget, "savings_goal": savings_goal,
             "holdings": holdings, "compare": compare, "products": products, "subscriptions": subscriptions,
             "upcoming": upcoming, "collections": collections, "transactions": transactions,
-            "market": market_chart, "stock_positions": stock_positions_chart, "market_analysis": market_analysis_chart}
+            "market": market_chart, "stock_positions": stock_positions_chart, "market_analysis": market_analysis_chart,
+            "gold": gold_chart}
 
 
 def for_card(card: dict | None, lang: str) -> dict | None:

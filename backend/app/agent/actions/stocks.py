@@ -26,6 +26,7 @@ from app.agent import compliance
 from app.agent.actions.wealth import LEVEL, holdings_run, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
+from app.bank.demo_prune import DEMO_DOMAIN
 from app.market import BY_SYMBOL, CHECKER, GROUPS, MARKET, SOURCE
 from app.models import (
     BankAccount,
@@ -49,6 +50,35 @@ PARTNER = ("合作券商", "the partner broker")
 STOCK_WARNING = ("股市有风险，入市需谨慎。", "The stock market carries risk. Invest with care.")
 DEMO_NOTE = ("演示：合作券商为模拟，行情为真实数据，资金为演示资金。",
              "Demo: the partner broker is simulated; the prices are real and the money is demo money.")
+HK_NOTE = ("真实环境中，内地居民买港股需要开通港股通；演示账户已开通，按港元价格和汇率以人民币结算。",
+           "In real life a mainland resident buys Hong Kong shares through Stock Connect; it is open on demo accounts, "
+           "settled in yuan at the Hong Kong dollar price and rate.")
+
+
+def hk_open(ctx: Ctx) -> bool:
+    """港股通 is open on the one-click demo accounts, so a Hong Kong share can be bought on stage; a registered account
+    has it closed and sees the prices only."""
+    return ctx.user.email.endswith(DEMO_DOMAIN)
+
+
+def can_trade(ctx: Ctx, instrument: market.Instrument) -> bool:
+    return instrument.kind != "index" and (instrument.market != "hk" or hk_open(ctx))
+
+
+def limit_pct(instrument: market.Instrument) -> int | None:
+    """An A-share's daily price limit (涨跌幅限制): ±20% on ChiNext (300, 301) and STAR (688), ±10% on the main boards and
+    for listed funds; other markets have none."""
+    if instrument.market != "cn" or instrument.kind == "index":
+        return None
+    return 20 if instrument.kind == "stock" and instrument.symbol.startswith(("300", "301", "688")) else 10
+
+
+def lot_words(instrument: market.Instrument) -> tuple[str, str]:
+    hk = instrument.market == "hk"
+    return (f"{'港股' if hk else 'A股和场内基金'}按手买卖，1手={instrument.lot}股。",
+            f"{'Hong Kong shares' if hk else 'A-shares and Shanghai funds'} trade in lots of {instrument.lot}.")
+
+
 US_NOTE = ("真实环境中，内地居民投资美股需通过合规跨境渠道（如 QDII 基金）。",
            "For real, mainland residents invest in US shares through approved cross-border channels such as QDII funds.")
 NAMES_ZH = "英伟达、AMD、苹果、微软、特斯拉、标普500、纳斯达克、腾讯控股、贵州茅台、宁德时代、纳指ETF 等"
@@ -198,17 +228,25 @@ def portfolio_run(ctx: Ctx) -> dict:
     """Everything invested, in one view: the bank's own products and the shares at the partner broker. They stay two
     accounts (a bank in China may not trade shares itself), but the customer sees one total, split by risk level, and
     how much of it sits above their own risk level."""
+    from app import gold as gold_prices
+    from app.agent.actions.gold import positions_run as gold_run
+
     products = holdings_run(ctx, {})
     shares = positions_run(ctx, {})
+    held_gold = gold_run(ctx)
     risk: dict[int, int] = {}
+    if held_gold["value_fen"]:
+        risk[gold_prices.RISK] = held_gold["value_fen"]
     for i in products["items"]:
         risk[i["risk_level"]] = risk.get(i["risk_level"], 0) + i["value_fen"]
     for i in shares["items"]:
         if i["value_fen"] is not None and (instrument := BY_SYMBOL.get(i["symbol"])):
             risk[instrument.risk] = risk.get(instrument.risk, 0) + i["value_fen"]
-    total = products["value_fen"] + shares["value_fen"]
+    total = products["value_fen"] + shares["value_fen"] + held_gold["value_fen"]
     level = products["profile_level"]
-    return {"value_fen": total, "gain_fen": products["gain_fen"] + shares["gain_fen"],
+    return {"value_fen": total, "gain_fen": products["gain_fen"] + shares["gain_fen"] + held_gold["gain_fen"],
+            "gold": {"value_fen": held_gold["value_fen"], "gain_fen": held_gold["gain_fen"], "grams": held_gold["grams"],
+                     "count": len(held_gold["items"])},
             "products": {"value_fen": products["value_fen"], "gain_fen": products["gain_fen"], "count": len(products["items"])},
             "shares": {"value_fen": shares["value_fen"], "gain_fen": shares["gain_fen"], "count": len(shares["items"]),
                        "unpriced": sum(1 for i in shares["items"] if i["value_fen"] is None)},
@@ -282,7 +320,7 @@ def tradable(ctx: Ctx, instrument: market.Instrument) -> None:
         raise Refuse("NOT_TRADABLE", f"{instrument.name}是指数，本身不能买；可以买跟踪它的基金，比如 SPY（标普500ETF）或 513100（纳指ETF）。",
                      f"{instrument.name_en} is an index and can't be bought itself; funds that track it can, such as SPY "
                      "(S&P 500) or 513100 (Nasdaq-100).")
-    if instrument.market == "hk":
+    if instrument.market == "hk" and not hk_open(ctx):
         raise Refuse("HK_CONNECT_NEEDED", f"{instrument.name}是港股。内地买港股要通过港股通，需要另外开通（有资产和经验要求），"
                                           "演示账户还没有开通，可以先看行情。",
                      f"{instrument.name_en} trades in Hong Kong. From the mainland that goes through Stock Connect, which has "
@@ -320,10 +358,10 @@ def buy_resolve(ctx: Ctx, args: BuyArgs) -> dict:
             raise Refuse("BELOW_ONE_LOT", f"按现在的价格，{yuan(to_fen(args.amount_yuan))} 不够买{'一手（100股）' if instrument.lot > 1 else '一股'}。",
                          f"At today's price {yuan(to_fen(args.amount_yuan))} isn't enough for {'one lot of 100' if instrument.lot > 1 else 'one share'}.")
     if shares is None:
-        lot = ctx.t("A股和场内基金按手买，1手=100股。", "A-shares and Shanghai funds trade in lots of 100. ") if instrument.lot > 1 else ""
+        lot = ctx.t(*lot_words(instrument)) if instrument.lot > 1 else ""
         raise Ask("shares", f"买多少股？现在每股约 {money_of(q)}。{lot}", f"How many shares? One is about {money_of(q)} now. {lot}".strip())
     if shares % instrument.lot:
-        raise Refuse("LOT_SIZE", "A股和场内基金按手买，1手=100股，请买100的整数倍。", "A-shares and Shanghai funds trade in lots of 100 shares.")
+        raise Refuse("LOT_SIZE", f"{lot_words(instrument)[0]}请买 {instrument.lot} 的整数倍。", lot_words(instrument)[1])
     cost = round(shares * each_fen)
     charge = fee(cost)
     if ledger.checking(ctx.session, ctx.user.id).balance_fen < cost + charge:
@@ -331,14 +369,21 @@ def buy_resolve(ctx: Ctx, args: BuyArgs) -> dict:
     return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "market": instrument.market,
             "kind": instrument.kind, "currency": q["currency"], "price": q["price"], "fx": q["fx"], "shares": shares,
             "cost_fen": cost, "fee_fen": charge, "fen": cost + charge, "open": q["open"], "at": q["at"],
-            "risk_level": instrument.risk, "level": level, "disclosure_accepted": first}
+            "risk_level": instrument.risk, "level": level, "disclosure_accepted": first,
+            "change_pct": q["change_pct"], "limit_pct": limit_pct(instrument)}
 
 
 def trade_terms(ctx: Ctx, r: dict) -> str:
     q = {"price": r["price"], "currency": r["currency"], "kind": r["kind"]}
     rate = "" if r["currency"] == "CNY" else ctx.t(f"，汇率 {r['fx']:.4f}", f", rate {r['fx']:.4f}")
     closed = "" if r["open"] else ctx.t("；现在休市，演示按最近收盘价成交", "; the market is closed, so the demo fills at the last close")
-    return ctx.t(f"每股 {money_of(q)}{rate}{closed}", f"at {money_of(q)} a share{rate}{closed}")
+    limit = r.get("limit_pct")
+    at_limit = ""
+    if limit and abs(r.get("change_pct") or 0) >= limit - 0.05:
+        up = (r.get("change_pct") or 0) > 0
+        at_limit = ctx.t(f"；今天已{'涨停' if up else '跌停'}（涨跌幅限制 ±{limit}%），真实市场里这个价格可能排队买不到",
+                         f"; it is limit-{'up' if up else 'down'} today (±{limit}% daily limit), and at this price a real order may not fill")
+    return ctx.t(f"每股 {money_of(q)}{rate}{closed}{at_limit}", f"at {money_of(q)} a share{rate}{closed}{at_limit}")
 
 
 def buy_describe(ctx: Ctx, r: dict) -> str:
@@ -386,9 +431,9 @@ register(Action(
          "A-shares). symbol (as the customer said it), shares or amount_yuan. Only when the customer asks to buy a named one.",
     resolve=buy_resolve, run=buy_run, describe=buy_describe,
     reply=lambda ctx, r, res: ctx.t(f"已买入 {r['name']} {r['shares']} 股，扣款 {yuan(res['fen'])}，现共持有 {res['shares']} 股。"
-                                    + STOCK_WARNING[0] + DEMO_NOTE[0] + (US_NOTE[0] if r["market"] == "us" else ""),
+                                    + STOCK_WARNING[0] + DEMO_NOTE[0] + (US_NOTE[0] if r["market"] == "us" else HK_NOTE[0] if r["market"] == "hk" else ""),
                                     f"Bought {r['shares']} shares of {r['name_en']} for {yuan(res['fen'])}; you now hold {res['shares']}. "
-                                    + STOCK_WARNING[1] + " " + DEMO_NOTE[1] + (" " + US_NOTE[1] if r["market"] == "us" else "")),
+                                    + STOCK_WARNING[1] + " " + DEMO_NOTE[1] + (" " + US_NOTE[1] if r["market"] == "us" else " " + HK_NOTE[1] if r["market"] == "hk" else "")),
     rule="R_STOCK_BUY", compensate=buy_compensate,
     examples=["买10股英伟达", "用5000块买纳指ETF", "buy 5 shares of AMD"],
 ))
@@ -408,7 +453,7 @@ def sell_resolve(ctx: Ctx, args: SellArgs) -> dict:
     if shares > row.shares:
         raise Refuse("OVER_POSITION", f"你只持有 {row.shares} 股{instrument.name}。", f"You hold only {row.shares} shares of {instrument.name_en}.")
     if shares % instrument.lot and shares != row.shares:
-        raise Refuse("LOT_SIZE", "A股和场内基金按手卖，1手=100股。", "A-shares and Shanghai funds trade in lots of 100 shares.")
+        raise Refuse("LOT_SIZE", *lot_words(instrument))
     q = live_quote(ctx, instrument, trade=True)
     proceeds = round(shares * q["price"] * q["fx"] * 100)
     charge = min(fee(proceeds), proceeds)
@@ -499,7 +544,7 @@ def analysis_run(ctx: Ctx, r: dict) -> dict:
     result = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(ctx.session, instrument, 92)},
               "move": moved, "profile": profile_now, "rsi": None if rsi is None else round(rsi, 1), "bars": len(bars), "ms": clock_ms,
               "benchmark": benchmark,
-              "fit": None, "tradable": instrument.kind != "index" and instrument.market != "hk", "shares": None, "cost_fen": None}
+              "fit": None, "tradable": can_trade(ctx, instrument), "shares": None, "cost_fen": None}
     t4 = time.perf_counter()
     if result["tradable"] and q["fx"]:
         each = q["price"] * q["fx"] * 100

@@ -46,7 +46,7 @@ export default function Markets() {
   const c: Candles | undefined = candles.data
   const mine = held.data?.items.find((p) => p.symbol === symbol)
 
-  const buy = (name: string, market: string) => ask(market === 'cn' ? tr(`Buy 100 shares of ${name}`, `买100股${name}`) : tr(`Buy 1 share of ${name}`, `买1股${name}`))
+  const buy = (name: string, lot: number) => ask(lot > 1 ? tr(`Buy ${lot} shares of ${name}`, `买${lot}股${name}`) : tr(`Buy 1 share of ${name}`, `买1股${name}`))
   const row = (r: MarketRow) => (
     <li key={r.symbol}>
       <button type="button" onClick={() => choose(r.symbol)} aria-pressed={r.symbol === symbol}
@@ -106,8 +106,10 @@ export default function Markets() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {c.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
+                  {c.lot > 1 && c.tradable ? <Badge tone="grey">{tr(`Lot ${c.lot}`, `1手=${c.lot}股`)}</Badge> : null}
                   {c.tradable
-                    ? <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => buy(c.name, c.market)}>{tr('Buy', '买入')}</button>
+                    ? <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => buy(c.name, c.lot)}>{tr('Buy', '买入')}</button>
                     : <Badge tone="grey">{c.kind === 'index' ? tr('An index: buy a fund that tracks it', '指数：可买跟踪它的基金') : tr('Needs Stock Connect', '需开通港股通')}</Badge>}
                   {mine && <button type="button" className="btn btn-line px-5" disabled={!!pending} onClick={() => ask(tr(`Sell my ${c.name} shares`, `卖掉${c.name}`))}>{tr('Sell', '卖出')}</button>}
                   <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>

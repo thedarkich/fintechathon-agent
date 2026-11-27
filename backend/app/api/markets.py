@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session
 
 from app import charts, clock, indicators, market
-from app.agent.actions.stocks import PERIOD_DAYS, positions_run
+from app.agent.actions.stocks import PERIOD_DAYS, limit_pct, positions_run
 from app.agent.core import Ctx
 from app.api.accounts import throttle
 from app.api.security import problem, require_user
+from app.bank.demo_prune import DEMO_DOMAIN
 from app.models import MarketQuote, MarketSeries, UserAccount
 
 router = APIRouter(prefix="/api/market", dependencies=[Depends(require_user)])
@@ -26,22 +27,51 @@ def spark(session: Session, instrument: market.Instrument) -> list[float]:
     return [round((c - low) / ((high - low) or 1) * 100, 1) for c in closes]
 
 
-def row(session: Session, instrument: market.Instrument, lang: str) -> dict | None:
+def hk_ok(session: Session, user_id: str) -> bool:
+    """港股通 is open on the one-click demo accounts (app/agent/actions/stocks.py hk_open)."""
+    user = session.get(UserAccount, user_id)
+    return bool(user and user.email.endswith(DEMO_DOMAIN))
+
+
+def tradable(instrument: market.Instrument, hk: bool) -> bool:
+    return instrument.kind != "index" and (instrument.market != "hk" or hk)
+
+
+def row(session: Session, instrument: market.Instrument, lang: str, hk: bool = False) -> dict | None:
     q = market.quote(session, instrument)
     if q is None:
         return None
     return {"symbol": q["symbol"], "name": q["name"] if lang == "zh" else q["name_en"], "kind": q["kind"], "market": q["market"],
             "price": market.price_text(q["price"], q["currency"], q["kind"]), "change_pct": q["change_pct"],
             "cap": market.cap_text(q["market_cap"], q["currency"], lang), "open": q["open"], "checked": q["checked"],
-            "at": market.time_text(q["at"], q["market"], lang), "tradable": q["kind"] != "index" and q["market"] != "hk",
+            "at": market.time_text(q["at"], q["market"], lang), "tradable": tradable(instrument, hk), "limit_pct": limit_pct(instrument),
             "risk": q["risk"], "spark": spark(session, instrument)}
+
+
+@router.get("/gold")
+async def gold_view(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
+    from app import gold
+    from app.agent.actions.gold import offers
+    from app.agent.actions.gold import positions_run as gold_positions
+
+    throttle(request, [("market-read", user_id, 60, 120)])
+    with Session(request.app.state.runtime.engine) as session:
+        user = session.get(UserAccount, user_id)
+        ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=lang)
+        q = gold.quote(session)
+        if q is None:
+            return {"quote": None, "offers": [], "held": gold_positions(ctx), "chart": None}
+        card = {"type": "gold", "quote": q, "offers": offers(ctx, q), "series": gold.series_cny(session, 92)}
+        return {"quote": {**q, "time": gold.time_text(q["at"], lang)}, "offers": card["offers"], "held": gold_positions(ctx),
+                "chart": charts.for_card(card, lang), "risk": gold.RISK}
 
 
 @router.get("/watchlist")
 async def watchlist(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
     throttle(request, [("market-read", user_id, 60, 120)])
     with Session(request.app.state.runtime.engine) as session:
-        items = [r for i in market.CATALOGUE if (r := row(session, i, lang))]
+        hk = hk_ok(session, user_id)
+        items = [r for i in market.CATALOGUE if (r := row(session, i, lang, hk))]
         rates = {c: market.fx(session, c) for c in ("USD", "HKD")}
     return {"items": items, "fx": rates, "live": request.app.state.runtime.settings.market_data_enabled}
 
@@ -102,6 +132,7 @@ async def candles(request: Request, symbol: str, lang: Lang = "zh", user_id: str
         row = session.get(MarketQuote, instrument.symbol)
         series = session.get(MarketSeries, instrument.symbol)
         bars = [b for b in (series.points if series else []) if len(b) >= 6]
+        hk = hk_ok(session, user_id)
     if q is None:
         raise problem(503, "Market prices can't be read right now.", "行情暂时读不到。", "MARKET_UNAVAILABLE")
     digits = 3 if q["price"] < 10 else 2
@@ -123,7 +154,7 @@ async def candles(request: Request, symbol: str, lang: Lang = "zh", user_id: str
         "currency": q["currency"], "sign": "" if instrument.kind == "index" else market.SIGN[q["currency"]], "digits": digits,
         "quote": {"price": q["price"], "change": round(q["price"] - q["prev_close"], digits + 1), "change_pct": q["change_pct"],
                   "open": q["open"], "checked": q["checked"], "at": market.time_text(q["at"], q["market"], lang)},
-        "tradable": instrument.kind != "index" and instrument.market != "hk", "risk": instrument.risk, "lot": instrument.lot,
+        "tradable": tradable(instrument, hk), "risk": instrument.risk, "lot": instrument.lot, "limit_pct": limit_pct(instrument),
         "bars": [{"t": b[0], "c": b[1], "o": b[2], "h": b[3], "l": b[4], "v": b[5]} for b in bars],
         "ind": ind, "stats": stats, "notes": indicators.described(ind, last[1], lang) if last and ind else [],
     }

@@ -181,6 +181,10 @@ Rules:
   or sell, and never predict a price. Whether to buy one, or an analysis of it ("英伟达能买吗", "现在买AMD合适吗", "分析一下英伟达",
   "should I buy Nvidia"): market_analysis; the bank sets it against its past and checks whether it fits the customer.
   Watching one ("关注英伟达"): market_watch. A price to be told about ("英伟达跌到140提醒我"): price_alert.
+- Gold: the price and where it can be bought ("金价多少", "黄金多少钱一克"): gold_quote. Buying it ("买10克黄金", "在积存金买5克",
+  "买一根金条"): gold_buy with provider bank (中联积存金) or jeweller (合作金店金条) only when the customer named one, else
+  omit it and the bank asks; grams or amount_yuan. Selling it: gold_sell. The gold ETF ("黄金ETF", 518880) is a fund:
+  stock_buy. Never say whether to buy gold or where the price is going.
 - Finding a place ("附近有什么好吃的", "找家火锅店", "restaurants near me", "武汉大学附近的咖啡", "附近的ATM"): places_search with
   what (the kind of place or a name, in the customer's words) and near when they name a place; party and when if they
   gave them ("明晚7点4个人"). The bank shows real places from map services: never name or invent a place yourself.

@@ -877,6 +877,16 @@ told why it can't go ahead and pointed at index funds (redoing the risk question
 Connect. The Mini Program draws the price chart. The 理财 page's 我的投资 card and the home page's 总资产 count the
 bank's products and the partner-broker shares together, split by risk level.
 
+Gold (app/gold.py, app/agent/actions/gold.py): the real price, London spot gold from Tencent checked against COMEX gold
+on Yahoo (within 2%) and turned into yuan a gram at the checked dollar rate, read with the share prices. The customer
+chooses where to buy, side by side on 理财 and in the chat: 中联积存金 (the bank's gold account, from 1 g, ±0.4% around the
+reference), a partner jeweller's Au99.99 bars (10 g bars, physical pickup or delivery, +1.8% / −1.2%) or the gold ETF
+518880 through the partner broker. '买10克黄金' asks which institution; buying is a red card with the suitability (R3),
+no-promise and risk checks; '卖掉黄金' sells at the buy-back price (a sale below cost needs PIN and code). Gold counts
+in 我的投资 and 总资产 at the buy-back price. Hong Kong shares can be bought on the one-click demo accounts (港股通 open,
+board lots 100 or 200), registered accounts see the prices only; an A-share's daily price limit (±10%, ChiNext/STAR
+±20%) is shown on 行情 and said on the order card when the share is at it.
+
 The 行情 page is a full trading screen of our own (frontend/src/components/PriceChart.tsx, plain SVG, no chart
 library): daily candles or a line over 1 month to 1 year, MA5/10/20/60 or Bollinger bands, volume with its 5-day
 average, MACD, RSI or KDJ underneath, a crosshair that reads out each day, the latest close marked on the axis, rises

@@ -361,12 +361,12 @@ export interface Holding { code: string; name: string; principal_fen: number; va
 /** one row of the 行情 page: real prices, worked out and worded by the bank (app/api/markets.py) */
 export interface MarketRow {
   symbol: string; name: string; kind: 'stock' | 'etf' | 'index'; market: 'us' | 'hk' | 'cn'; price: string; change_pct: number
-  cap: string | null; open: boolean; checked: boolean; at: string; tradable: boolean; risk: number; spark: number[]
+  cap: string | null; open: boolean; checked: boolean; at: string; tradable: boolean; risk: number; spark: number[]; limit_pct?: number | null
 }
 /** one instrument for the full chart (backend app/api/markets.py): daily bars and every indicator, lined up */
 export interface Candles {
   symbol: string; name: string; kind: 'stock' | 'etf' | 'index'; market: 'us' | 'hk' | 'cn'; exchange: string
-  currency: string; sign: string; digits: number; tradable: boolean; risk: number; lot: number
+  currency: string; sign: string; digits: number; tradable: boolean; risk: number; lot: number; limit_pct?: number | null
   quote: { price: number; change: number; change_pct: number; open: boolean; checked: boolean; at: string }
   bars: { t: string; o: number; h: number; l: number; c: number; v: number }[]
   ind: Record<string, (number | null)[]>
@@ -382,9 +382,24 @@ export interface Portfolio {
   gain_fen: number
   products: { value_fen: number; gain_fen: number; count: number }
   shares: { value_fen: number; gain_fen: number; count: number; unpriced: number }
+  gold: { value_fen: number; gain_fen: number; grams: number; count: number }
   by_risk: { level: number; value_fen: number; pct: number }[]
   profile_level: number | null
   above_profile_fen: number
+}
+
+/** Gold: the reference price, each institution's prices, and what the customer holds (app/api/markets.py /gold). */
+export interface GoldOffer {
+  code: 'bank' | 'jeweller' | 'etf'; name: string; kind: 'account' | 'bar' | 'etf'; buy: number; sell: number; spread_pct: number
+  min_g: number | null; step_g: number | null; lot?: number; physical: string; note: string; change_pct?: number
+}
+export interface GoldHeld { provider: string; name: string; name_en: string; grams: number; cost_fen: number; value_fen: number | null; gain_fen: number | null; sell: number | null; kind: string; since: string }
+export interface GoldView {
+  quote: { usd_oz: number; cny_g: number; change_pct: number; open: boolean; checked: boolean; fx: number; time: string } | null
+  offers: GoldOffer[]
+  held: { items: GoldHeld[]; grams: number; value_fen: number; gain_fen: number }
+  chart: ChartSpec | null
+  risk?: number
 }
 
 export interface Wealth {
