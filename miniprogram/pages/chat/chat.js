@@ -4,11 +4,12 @@
 const api = require('../../utils/api')
 const chats = require('../../utils/chats')
 const handoff = require('../../utils/handoff')
+const notices = require('../../utils/notices')
 
 const CHIPS = {
-  zh: ['我还有多少钱', '给妈妈转200', '这个月钱主要花在哪了', '有没有可疑的扣款', '最近有什么需要我安排的吗', '跨行转账多久到账'],
+  zh: ['我还有多少钱', '给妈妈转200', '这个月钱主要花在哪了', '有没有可疑的扣款', '下个月儿子生日，帮我存点钱', '分析我的钱包，推荐能买的股票', '基金公司有哪些', '我的定投'],
   en: ['What is my balance', 'Send 200 to mom', 'Where did my money go this month', 'Any unusual charges',
-    'Anything coming up?', 'How long does an interbank transfer take']
+    'Save for my son’s birthday next month', 'Analyze my wallet and suggest stocks I can buy', 'Show fund managers', 'My regular investments']
 }
 // 长辈模式: fewer, plainer questions, the scam check first
 const SENIOR_CHIPS = {
@@ -237,16 +238,15 @@ Page({
     try { after = wx.getStorageSync('noticeAfter') || '' } catch (e) { after = '' }
     this.noticing = true
     api.notices(after).then((res) => {
-      const items = (res.items || []).slice().reverse()
-      if (after) {
-        for (const n of items) this.add({ from: 'bot', kind: n.kind === 'market' ? 'market' : 'family', title: n.title, text: n.body })
-        if (items.length) {
-          wx.vibrateShort({ type: 'heavy', fail: () => null })
-          setTimeout(() => this.scroll(), 400) // arriving as the page comes back, the first scroll can be lost
-        }
+      const batch = notices.batch(after, res, this.data.items.map((i) => i.noticeId).filter(Boolean))
+      for (const n of batch.items) this.add({
+        from: 'bot', kind: n.kind === 'market' ? 'market' : 'family', noticeId: n.id, title: n.title, text: n.body
+      })
+      if (batch.items.length) {
+        wx.vibrateShort({ type: 'heavy', fail: () => null })
+        setTimeout(() => this.scroll(), 400)
       }
-      const newest = items.length ? items[items.length - 1].at : res.now
-      try { wx.setStorageSync('noticeAfter', newest || after) } catch (e) { /* storage unavailable */ }
+      try { wx.setStorageSync('noticeAfter', batch.cursor) } catch (e) { /* storage unavailable */ }
     }).catch(() => null).then(() => { this.noticing = false })
   },
 
@@ -467,6 +467,14 @@ Page({
     if (!item) return
     try { wx.setStorageSync('confirm', item) } catch (e) { return }
     wx.navigateTo({ url: '/pages/confirm/confirm' })
+  },
+
+  onChartAction(e) {
+    const action = e.detail || {}
+    if (action.say) { this.ask(action.say); return }
+    if (action.url && action.url.indexOf('/#/') === 0) {
+      this.onLink({ currentTarget: { dataset: { url: getApp().globalData.base.replace(/\/$/, '') + action.url } } })
+    }
   },
 
   onLink(e) {

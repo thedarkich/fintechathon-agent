@@ -3,11 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { Candles, FundProfile } from '../api/types'
 import { useLang } from '../i18n'
+import { ActionButton } from '../components/ActionButton'
 import { Badge, EMPTY, LoadError } from '../components/bits'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PriceChart, volumeText } from '../components/PriceChart'
 import { useChat } from '../lib/chat'
-import { MyFunds, Plans, RiskTag, channelAsk, moveTone, pctText } from './Wealth'
+import { MyFunds, Plans, RiskTag, moveTone, pctText } from './Wealth'
 
 function fmt(v: number | null | undefined, digits: number) {
   return v === null || v === undefined ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -86,9 +87,13 @@ export default function FundPage() {
                 <button type="button" className="btn btn-ink px-5" onClick={() => { setMode('buy'); where() }}>{tr('Buy', '买入')}</button>
                 <button type="button" className="btn btn-line px-5" onClick={() => { setMode('plan'); where() }}>{tr('Monthly', '定投')}</button>
               </> : <span className="inv-locked">{tr('Above your risk level', '超出你的风险等级')}</span>}
-              <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${p.symbol}?`, `${p.name_zh}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
-              <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Watch ${p.symbol}`, `关注${p.name_zh}`))}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</button>
+
             </div>
+          </div>
+          <div className="product-secondary-actions">
+              <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${p.symbol}?`, `${p.name_zh}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
+              <ActionButton className="btn btn-line px-4" action="market_watch" args={{ symbol: p.symbol }} title={tr('Price alerts · ', '行情提醒 · ') + p.name}
+                description={tr('Enable alerts on sharp price moves for this fund.', '开启此基金大涨大跌提醒。')}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</ActionButton>
           </div>
         </section>
 
@@ -98,9 +103,9 @@ export default function FundPage() {
             <div className="inv-panel xl:sticky xl:top-[calc(var(--header-h)+16px)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">{mode === 'buy' ? tr('Where to buy', '在哪里买') : tr('Where to invest monthly', '在哪里定投')}</h2>
-                <div className="inv-tabs !inline-flex !shadow-none !bg-[var(--field)]" role="tablist" aria-label={tr('Buy once or monthly', '买入或定投')}>
-                  <button type="button" role="tab" aria-selected={mode === 'buy'} onClick={() => setMode('buy')}>{tr('Buy once', '买入')}</button>
-                  <button type="button" role="tab" aria-selected={mode === 'plan'} onClick={() => setMode('plan')}>{tr('Monthly', '定投')}</button>
+                <div className="inv-tabs !inline-flex !shadow-none !bg-[var(--field)]" role="group" aria-label={tr('Buy once or monthly', '买入或定投')}>
+                  <button type="button" aria-pressed={mode === 'buy'} onClick={() => setMode('buy')}>{tr('Buy once', '买入')}</button>
+                  <button type="button" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}>{tr('Monthly', '定投')}</button>
                 </div>
               </div>
               {!p.suitable ? <p className="inv-warn mt-4">{tr(`This fund is R${p.risk}, above your risk level, so it can't be bought.`, `这只基金风险等级 R${p.risk}，高于你的风险等级，不能购买。`)}</p> : (
@@ -114,14 +119,26 @@ export default function FundPage() {
                         <div><dt className="inv-label">{tr('Fees', '费用')}</dt><dd>{ch.fee}<span className="block text-xs text-ink2">{ch.sell}</span></dd></div>
                         <div><dt className="inv-label">{mode === 'buy' ? tr('How it settles', '成交与确认') : tr('Each month', '定投方式')}</dt><dd className="text-ink2">{mode === 'buy' ? ch.settle : ch.plan}</dd></div>
                       </dl>
-                      <button type="button" className="btn btn-ink mt-3 min-h-10 w-full text-sm" disabled={!!pending}
-                        onClick={() => ask(channelAsk(p, mode, ch.code, tr))}>{mode === 'buy' ? tr(`Buy through ${ch.code === 'bank' ? 'the bank' : 'the broker'}`, `在${ch.code === 'bank' ? '银行代销' : '合作券商'}买入`)
-                          : tr(`Invest monthly through ${ch.code === 'bank' ? 'the bank' : 'the broker'}`, `在${ch.code === 'bank' ? '银行代销' : '合作券商'}定投`)}</button>
+                      <ActionButton className="btn btn-ink mt-3 min-h-11 w-full text-sm"
+                        title={p.name + ' · ' + ch.name}
+                        description={ch.fee + ' · ' + ch.sell + '\n' + (mode === 'plan' ? ch.plan : ch.settle)}
+                        action={mode === 'plan' ? 'invest_plan_create' : 'fund_buy'} args={{ symbol: p.symbol, channel: ch.code }}
+                        fields={mode === 'plan' ? [
+                          { name: 'amount_yuan', label: tr('Monthly amount (CNY)', '每月金额（元）'), type: 'number', min: ch.min_fen / 100, step: 0.01 },
+                          { name: 'day', label: tr('Day of each month (1–31)', '每月扣款日（1–31）'), type: 'number', min: 1, max: 31, step: 1 },
+                          { name: 'first_now', label: tr('Also make the first purchase now', '现在同时进行首笔买入'), type: 'checkbox', value: false },
+                        ] : ch.code === 'bank' ? [
+                          { name: 'amount_yuan', label: tr('Amount (CNY)', '金额（元）'), type: 'number', min: ch.min_fen / 100, step: 0.01 },
+                        ] : [
+                          { name: 'units', label: tr('Units (whole lots of ' + p.lot + ')', '份额（' + p.lot + '份的整数倍）'), type: 'number', min: p.lot, step: p.lot, value: p.lot },
+                        ]}>
+                        {mode === 'buy' ? tr('Buy through this institution', '通过此机构买入') : tr('Set up monthly plan', '设置定投')}
+                      </ActionButton>
                     </div>
                   ))}
                 </div>
               )}
-              <p className="mt-3 text-xs leading-relaxed text-ink2">{shelf.data?.bank_note} {tr('The assistant then shows the order card; nothing is bought until you confirm it.', '选好后助手会给出订单卡片，确认前不会买入。')}</p>
+              <p className="mt-3 text-xs leading-relaxed text-ink2">{shelf.data?.bank_note} {tr('Enter your amount and review the order here. Nothing is bought until you confirm.', '填写金额后在此核对订单，确认前不会买入。')}</p>
             </div>
           </aside>
           <div className="min-w-0 space-y-4 xl:order-1">

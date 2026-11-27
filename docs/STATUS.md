@@ -966,6 +966,38 @@ cut now always keeps the last line. tests/test_market_alerts.py (+3); now 1,187 
 
 tests/test_invest_safety.py (17); now 1,204 tests: 1,192 backend, 12 browser.
 
+### 27 November (evening): 小狐 moves, and two popups that ran off the screen
+
+- **小狐 / Foxy animated** (components/FoxyMascot.tsx, FoxySplash.tsx, foxy.css), drawn in layers traced from the
+  team's 1024 px fox logo. A full-screen splash when the site opens (once per tab: 苏醒, ears spring up) and right
+  after signing in (眨眼问好, with the customer's name); tap or a key skips it. The page-loading fox stays invisible
+  for its first 350 ms, so switching pages never flashes it. In the assistant: an idle fox on the greeting and a
+  thinking pose while a request is worked on. `#/foxy` replays every animation and picks which plays when (kept per
+  browser; 探头 and 接金币 are the alternatives, or off). Reduced motion gets a still fox; automated browsers
+  (`navigator.webdriver`) get no splash, so the browser tests are unaffected.
+- **Two popups were trapped inside the page:** the decision trail (怎么决定的, also opened from History) and the PIN /
+  SMS-code dialog opened from a confirm card. The opening animations (rise-in on the page, msg-in on a chat message)
+  keep a transform, which makes that element the box `position: fixed` measures from, so the popups took its size,
+  slid under the header and, for the PIN dialog, ran off the bottom of the screen. Both are now portalled to
+  `<body>`.
+- Tests unchanged. On Windows the browser test of the analysis sandbox always fails (the worker needs the Unix-only
+  `resource` module); the other 11 pass.
+
+### 27 November (night): the AI view's full report in the assistant
+
+- **完整报告** (Full report) at the foot of 行情's AI view (`AiDesk.tsx`): the bank writes the desk's full report into a new
+  chat and the assistant opens on it (`POST /api/market/desk/{symbol}/report`, `app/desk/report.py`). The report card
+  (`DeskReport.tsx`) has the overseer's verdict, the bank's baseline, the TradingAgents-style team (technical and news
+  analysts, bull and bear researchers), what would change the view and where it can be wrong, then the indicators, the
+  press camps and headlines, the track record and, when one was made that day, the TradingAgents research note, folded.
+  Every figure and word is what the panel already showed; the reply's sentences are written by code, no model is
+  called, and the text carries 不构成投资建议. Same C4+ gate as the panel; audited as `desk_report`; nothing planned.
+  The button waits while the team is still meeting. This changes the earlier choice that the panel never touches the
+  chat, at the user's request.
+- Checked in the browser (Chinese, desktop and phone): the button, the new chat titled 「英伟达 NVDA · AI 研判完整报告」,
+  the card and its folds, 回到行情. 2 more tests in `tests/test_desk.py` (the report and its gate); the full suite was
+  not rerun.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
@@ -1100,3 +1132,11 @@ From the words come only what the customer said: what they already have ('right 
 they'll add each month ('2000 each month', '每月存2000'), the cost and the time. Asking for help or an analysis is the
 permission to look; otherwise one yes/no question. A question about whether to send money ('should I send 200 to my
 mom', '要不要给妈妈转200') is answered from what the account can bear, and never becomes a transfer.
+
+
+Local integration — Market-AI through 8a4d20c (27 November 2026)
+- Integrated the full AI report into a new conversation, Foxy animation states/previews, and viewport-level decision-trail popup.
+- Retained the existing verification portal fix, wrapping research tabs, bounded model retries, stock purchase pages and workspace UX pass.
+- Report export uses the existing AI team result and cannot start/retry model work. Added a regression test for this behavior.
+- Validation: 28 desk tests and 5 chat-sync tests passed; frontend production build passed. Browser verified full report creation, mobile report fit and Foxy intro preview/automatic dismissal.
+- This integration is local; it has not been committed, pushed or deployed.

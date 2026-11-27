@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { ActionButton } from '../components/ActionButton'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
+import { MoreHorizontal, Sparkles } from 'lucide-react'
 import { api } from '../api/client'
 import type { Candles, MarketRow } from '../api/types'
 import { useLang } from '../i18n'
-import { Badge, EMPTY, LoadError } from '../components/bits'
+import { AiDesk } from '../components/AiDesk'
+import { Badge, EMPTY, LoadError, PageHead } from '../components/bits'
 import { ChartSpec } from '../components/ChartSpec'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PriceChart, volumeText } from '../components/PriceChart'
@@ -36,17 +39,33 @@ export default function Markets() {
   const { send, pending } = useChat()
   const [params, setParams] = useSearchParams()
   const symbol = (params.get('s') || 'NVDA').toUpperCase()
-  const choose = (s: string) => { setParams({ s }, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const [tab, setTab] = useState<'us' | 'hk' | 'cn'>('us')
+  const choose = (s: string) => { const next = new URLSearchParams(params); next.set('s', s); next.delete('region'); setParams(next, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  // the ⋯ menu for the less-used actions: closes on a pick, a click elsewhere or Escape
+  const [desk, setDesk] = useState(false)
+  const [tickerPaused, setTickerPaused] = useState(false)
+  const more = useRef<HTMLDetailsElement>(null)
+  const closeMore = () => more.current?.removeAttribute('open')
+  useEffect(() => {
+    const away = (e: Event) => { if (more.current && !more.current.contains(e.target as Node)) closeMore() }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMore() }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [])
   const list = useQuery({ queryKey: ['market', 'watchlist', lang], queryFn: () => api.marketWatchlist(lang), refetchInterval: 30_000 })
   const candles = useQuery({ queryKey: ['market', 'candles', symbol, lang], queryFn: () => api.marketCandles(symbol, lang), refetchInterval: 60_000 })
   const held = useQuery({ queryKey: ['market', 'positions', lang], queryFn: () => api.marketPositions(lang), refetchInterval: 60_000 })
   const ask = (text: string) => void send(text)
   const items = list.data?.items ?? []
+  const search = params.get('q') ?? ''
+
   const c: Candles | undefined = candles.data
+  const region = params.get('region')
+  const tab = region === 'us' || region === 'hk' || region === 'cn' ? region : c?.market ?? 'us'
+  const setTab = (region: string) => { const next = new URLSearchParams(params); next.set('region', region); setParams(next, { replace: true }) }
+  const visible = items.filter((i) => i.market === tab && (!search.trim() || (i.name + ' ' + i.symbol).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
   const mine = held.data?.items.find((p) => p.symbol === symbol)
 
-  const buy = (name: string, lot: number) => ask(lot > 1 ? tr(`Buy ${lot} shares of ${name}`, `买${lot}股${name}`) : tr(`Buy 1 share of ${name}`, `买1股${name}`))
   const row = (r: MarketRow) => (
     <li key={r.symbol}>
       <button type="button" onClick={() => choose(r.symbol)} aria-pressed={r.symbol === symbol}
@@ -66,6 +85,19 @@ export default function Markets() {
 
   return (
     <main tabIndex={-1} className="page-content scope-wealth markets-page">
+      <PageHead title={tr('Markets', '行情')} description={tr('Explore prices and research. Open a product to review a purchase.', '浏览价格与研究，进入产品详情后预览购买。')}
+        right={<Link to="/wealth" className="btn btn-line px-5">{tr('My investments', '我的投资')}</Link>} />
+      <label className="market-picker mb-4">
+        <span>{tr('Viewing', '当前查看')}</span>
+        <select name="instrument" value={symbol} onChange={(event) => choose(event.target.value)}>
+          {!items.some((item) => item.symbol === symbol) && <option value={symbol}>{c?.name ?? symbol}</option>}
+          {MARKETS.map(([region, en, cn]) => <optgroup key={region} label={tr(en, cn)}>{items.filter((item) => item.market === region).map((item) => <option key={item.symbol} value={item.symbol}>{item.name} · {item.symbol}</option>)}</optgroup>)}
+        </select>
+      </label>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-sm font-semibold text-ink2">{tr('Market overview', '市场概览')}</span>
+        <button type="button" className="btn btn-line min-h-11 px-3 text-sm" aria-pressed={tickerPaused} onClick={() => setTickerPaused(!tickerPaused)}>{tickerPaused ? tr('Resume prices', '继续滚动') : tr('Pause prices', '暂停滚动')}</button>
+      </div>
       {/* every index, share and fund, moving past like a trading floor's ticker; it stops while the pointer or the
           keyboard is on it, and stands still for anyone who asked for less motion */}
       {(() => {
@@ -74,7 +106,7 @@ export default function Markets() {
         if (!board.length) return null
         return (
           <div className="ticker -mx-1 mb-5" aria-label={tr('All prices', '全部行情')}>
-            <div className="ticker-track" style={{ animationDuration: `${board.length * 3.2}s` }}>
+            <div className="ticker-track" style={{ animationPlayState: tickerPaused ? 'paused' : undefined, animationDuration: `${board.length * 3.2}s` }}>
               {[...board, ...board].map((i, k) => (
                 <button key={`${i.symbol}-${k}`} type="button" onClick={() => choose(i.symbol)} aria-hidden={k >= board.length || undefined}
                   tabIndex={k >= board.length ? -1 : 0}
@@ -116,16 +148,31 @@ export default function Markets() {
                     <span>{c.quote.checked ? tr('✓ checked with Yahoo Finance', '✓ 已与雅虎财经核对') : tr('not yet confirmed by a second source', '第二数据源未核对')}</span>
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {c.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
-                  {c.lot > 1 && c.tradable ? <Badge tone="grey">{tr(`Lot ${c.lot}`, `1手=${c.lot}股`)}</Badge> : null}
-                  {c.fund && <Link to={`/fund/${c.symbol}`} className="btn btn-line px-4">{tr('Fund page', '基金详情页')}</Link>}
+                <div className="market-product-actions">
+
+
                   {c.tradable
-                    ? <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => buy(c.name, c.lot)}>{tr('Buy', '买入')}</button>
+                    ? <Link className="btn btn-ink px-5" to={c.fund ? "/fund/" + c.symbol + "?mode=buy" : "/stock/" + c.symbol}>{tr('Buy', '买入')}</Link>
                     : <Badge tone="grey">{c.kind === 'index' ? tr('An index: buy a fund that tracks it', '指数：可买跟踪它的基金') : tr('Needs Stock Connect', '需开通港股通')}</Badge>}
-                  {mine && <button type="button" className="btn btn-line px-5" disabled={!!pending} onClick={() => ask(tr(`Sell my ${c.name} shares`, `卖掉${c.name}`))}>{tr('Sell', '卖出')}</button>}
-                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
-                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Watch ${c.symbol}`, `关注${c.name}`))}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</button>
+                  {c.kind !== 'index' && (
+                    <button type="button" className="btn btn-line px-4" onClick={() => setDesk(true)} aria-haspopup="dialog">
+                      <Sparkles size={16} />{tr('AI view', 'AI 研判')}</button>
+                  )}
+                  {mine && <ActionButton className="btn btn-line px-5" action="stock_sell" args={{ symbol: c.symbol }} title={tr('Sell · ', '卖出 · ') + c.name}
+                    fields={[{ name: 'shares', label: tr('Shares', '股数'), type: 'number', min: c.lot, step: c.lot, max: mine.shares }]}>{tr('Sell', '卖出')}</ActionButton>}
+                  <details ref={more} className="relative">
+                    <summary className="fold btn btn-line cursor-pointer px-3" aria-label={tr('More actions', '更多操作')} title={tr('More actions', '更多操作')}>
+                      <MoreHorizontal size={18} /></summary>
+                    <div className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-rule2 bg-card p-1 shadow-lg">
+                      {c.fund && <Link to={`/fund/${c.symbol}`} className="ai-menu-item" onClick={closeMore}>{tr('Fund details', '基金详情')}</Link>}
+                      <button type="button" className="ai-menu-item" disabled={!!pending} onClick={() => { closeMore(); ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`)) }}>{tr('Does it fit me?', '适合我买吗')}</button>
+                      <ActionButton className="ai-menu-item" action="market_watch" args={{ symbol: c.symbol }} title={tr('Price alerts · ', '行情提醒 · ') + c.name}
+                        description={tr('Enable alerts on sharp price moves for this instrument.', '开启此证券大涨大跌提醒。')}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</ActionButton>
+                    </div>
+                  </details>
+
+                  <span className="market-action-meta">{c.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
+                  {c.lot > 1 && c.tradable ? <Badge tone="grey">{tr(`Lot ${c.lot}`, `1手=${c.lot}股`)}</Badge> : null}</span>
                 </div>
               </div>
               <div className="mt-5">
@@ -180,15 +227,21 @@ export default function Markets() {
 
         <aside className="min-w-0 space-y-6">
           <section className="card overflow-hidden">
-            <div className="flex border-b border-[var(--rule)]" role="tablist">
+            <div className="p-4 border-b border-[var(--rule)]">
+              <label htmlFor="market-search" className="block text-sm font-semibold">{tr('Find a stock or fund', '搜索股票或基金')}</label>
+              <input id="market-search" name="market-search" type="search" autoComplete="off" value={search} onChange={(event) => { const next = new URLSearchParams(params); if (event.target.value) next.set('q', event.target.value); else next.delete('q'); setParams(next, { replace: true }) }}
+                placeholder={tr('Name or symbol…', '名称或代码…')} className="mt-2 min-h-11 w-full rounded-xl border border-rule2 bg-card px-3 text-base" />
+            </div>
+            <div className="flex border-b border-[var(--rule)]" role="group" aria-label={tr('Market region', '市场地区')}>
               {MARKETS.map(([key, en, cn]) => (
-                <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+                <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
                   className={`flex-1 px-3 py-2.5 text-sm font-semibold ${tab === key ? 'border-b-2 border-[var(--action)] text-ink' : 'text-ink2'}`}>{tr(en, cn)}</button>
               ))}
             </div>
             {list.isError ? <div className="p-4"><LoadError retry={() => void list.refetch()} /></div> : !list.data ? <div className="h-96 animate-pulse bg-paper2" /> :
               !items.length ? <p className={`${EMPTY} p-4`}>{tr('Market prices are not available on this server.', '这台服务器暂时没有行情数据。')}</p> :
-              <ul className="divide-y divide-[var(--rule)]">{items.filter((i) => i.market === tab).map(row)}</ul>}
+              !visible.length ? <p className="p-4 text-sm text-ink2">{tr('No matches in this market. Try another region or search.', '此市场没有匹配结果，请切换地区或更换搜索词。')}</p> :
+              <ul className="divide-y divide-[var(--rule)]">{visible.map(row)}</ul>}
           </section>
 
           <section className="card p-4">
@@ -218,6 +271,7 @@ export default function Markets() {
           </p>
         </aside>
       </div>
+      {desk && c && <AiDesk data={c} onClose={() => setDesk(false)} tone={tone} />}
     </main>
   )
 }

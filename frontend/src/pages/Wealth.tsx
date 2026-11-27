@@ -1,10 +1,12 @@
+import { ActionButton } from '../components/ActionButton'
 import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { Fund, FundShelf, GoldOffer, HeldFund, Holding, InvestPlans, Portfolio, Product } from '../api/types'
+import type { Fund, FundShelf, HeldFund, Holding, InvestPlans, Portfolio, Product } from '../api/types'
 import { useLang } from '../i18n'
 import { LoadError, PageHead } from '../components/bits'
+import { SavingsSection } from '../components/Savings'
 import { ChartSpec } from '../components/ChartSpec'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
@@ -131,7 +133,7 @@ export function Cell({ label, children, className = '', lg = false }: { label: s
   return <div className={`min-w-0 ${className}`}><span className={`inv-label ${lg ? 'lg:hidden' : 'md:hidden'}`}>{label}</span>{children}</div>
 }
 
-function Holdings({ items, products, busy, ask }: { items: Holding[]; products: Product[]; busy: boolean; ask: (t: string) => void }) {
+function Holdings({ items, products, busy }: { items: Holding[]; products: Product[]; busy: boolean; ask: (t: string) => void }) {
   const { tr, lang } = useLang()
   const term = (h: Holding) => {
     if (h.matures_on) {
@@ -166,7 +168,8 @@ function Holdings({ items, products, busy, ask }: { items: Holding[]; products: 
               </Cell>
               <Cell label={tr('Term', '期限')}><p className="text-sm text-ink2">{term(h)}</p></Cell>
               <div className="col-span-2 flex md:col-span-1 md:justify-end">
-                <button type="button" className="btn btn-line min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Redeem 1000 from ${h.name}`, `赎回${h.name}1000元`))}>{tr('Redeem', '赎回')}</button>
+                <ActionButton action="wealth_redeem" args={{ product: h.code }} title={tr('Redeem · ', '赎回 · ') + h.name} disabled={busy}
+                  className="btn btn-line min-h-9 px-4 text-sm" fields={[{ name: 'amount_yuan', label: tr('Amount (CNY)', '金额（元）'), type: 'number', min: 0.01, max: h.value_fen / 100, step: 0.01 }]}>{tr('Redeem', '赎回')}</ActionButton>
               </div>
             </div>
           ))}
@@ -220,7 +223,9 @@ function Shelf({ items, busy, ask }: { items: Product[]; busy: boolean; ask: (t:
               <Cell label={tr('From', '起购')} className="md:text-right"><p className="num text-sm">{yuan(p.min_fen)}</p></Cell>
               <div className="col-span-2 flex md:col-span-1 md:justify-end">
                 {p.suitable
-                  ? <button type="button" className="btn btn-ink min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Buy 5000 of ${p.name}`, `申购${p.name}5000元`))}>{tr('Buy', '申购')}</button>
+                  ? <ActionButton action="wealth_subscribe" args={{ product: p.code }} title={tr('Buy · ', '申购 · ') + p.name} disabled={busy}
+                    description={p.description} className="btn btn-ink min-h-9 px-4 text-sm"
+                    fields={[{ name: 'amount_yuan', label: tr('Amount (CNY)', '金额（元）'), type: 'number', min: p.min_fen / 100, step: 0.01 }]}>{tr('Buy', '申购')}</ActionButton>
                   : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
               </div>
             </div>
@@ -241,15 +246,13 @@ export function moveTone(pct: number, lang: string) {
 
 /** Gold, bought from the institution the customer chooses: the real price, every institution's own buying and
  * buy-back price side by side, and what the customer holds with each. */
-function Gold({ busy, ask }: { busy: boolean; ask: (t: string) => void }) {
+function Gold({ busy }: { busy: boolean; ask: (t: string) => void }) {
   const { tr, lang } = useLang()
   const g = useQuery({ queryKey: ['gold', lang], queryFn: () => api.gold(lang), refetchInterval: 30_000 })
   const d = g.data
   if (!d?.quote) return null
   const q = d.quote
   const line = d.chart ? { ...d.chart, big: null, note: null, parts: d.chart.parts.filter((x) => x.type === 'line') } : null
-  const buyAsk = (o: GoldOffer) => o.code === 'etf' ? tr('Buy 100 units of the gold ETF', '买100股黄金ETF')
-    : o.code === 'bank' ? tr('Buy 10 g of gold in the gold account', '在中联积存金买10克黄金') : tr('Buy a 10 g gold bar', '买10克金条')
   const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_64px_minmax(0,0.8fr)_minmax(0,1.6fr)_88px]'
   return (
     <section aria-labelledby="inv-gold">
@@ -291,7 +294,9 @@ function Gold({ busy, ask }: { busy: boolean; ask: (t: string) => void }) {
                 <Cell label={tr('From', '起购')} className="md:text-right"><p className="num text-sm">{o.kind === 'etf' ? tr(`${o.lot} units`, `${o.lot} 份`) : o.kind === 'bar' ? tr(`${o.min_g} g bar`, `${o.min_g} 克/根`) : tr(`${o.min_g} g`, `${o.min_g} 克`)}</p></Cell>
                 <Cell label={tr('Physical gold', '实物')}><p className="text-sm text-ink2">{o.physical}</p></Cell>
                 <div className="col-span-2 flex md:col-span-1 md:justify-end">
-                  <button type="button" className="btn btn-ink min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(buyAsk(o))}>{tr('Buy', '买入')}</button>
+                  {o.code === 'etf' ? <Link className="btn btn-ink min-h-9 px-4 text-sm" to="/fund/518880?mode=buy">{tr('Buy', '买入')}</Link> :
+                  <ActionButton action="gold_buy" args={{ provider: o.code }} title={o.name} disabled={busy} description={o.note}
+                    className="btn btn-ink min-h-9 px-4 text-sm" fields={[{ name: 'grams', label: tr('Weight (grams)', '克数'), type: 'number', min: o.min_g ?? 1, step: o.step_g ?? 0.01 }]}>{tr('Buy', '买入')}</ActionButton>}
                 </div>
               </div>
             )
@@ -310,7 +315,8 @@ function Gold({ busy, ask }: { busy: boolean; ask: (t: string) => void }) {
               <Cell label={tr('Value at buy-back', '按回购价')} className="md:text-right"><p className="num">{h.value_fen != null ? yuan(h.value_fen) : '—'}</p></Cell>
               <Cell label={tr('Gain', '累计收益')} className="md:text-right"><p className={`num font-semibold ${tone(h.gain_fen ?? 0)}`}>{h.gain_fen != null ? signed(h.gain_fen) : '—'}</p></Cell>
               <div className="col-span-2 flex md:col-span-1 md:justify-end">
-                <button type="button" className="btn btn-line min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Sell my ${h.name_en} gold`, `卖出${h.name}的黄金${h.grams}克`))}>{tr('Sell', '卖出')}</button>
+                <ActionButton action="gold_sell" args={{ provider: h.provider }} title={tr('Sell · ', '卖出 · ') + h.name} disabled={busy}
+                  className="btn btn-line min-h-9 px-4 text-sm" fields={[{ name: 'grams', label: tr('Weight (grams)', '克数'), type: 'number', min: 0.01, max: h.grams, step: 0.01 }]}>{tr('Sell', '卖出')}</ActionButton>
               </div>
             </div>
           ))}
@@ -328,7 +334,7 @@ export const pctText = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+
 export const monthly = (f: Fund) => Math.max(1000, Math.ceil(((f.lot_fen ?? 0) + 500) / 100_000) * 1000)
 
 /** 定投: the customer's monthly plans, what each has bought and what that is worth now. */
-export function Plans({ p, busy, ask }: { p: InvestPlans; busy: boolean; ask: (t: string) => void }) {
+export function Plans({ p, busy }: { p: InvestPlans; busy: boolean; ask: (t: string) => void }) {
   const { tr } = useLang()
   if (!p.items.length) return null
   const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_max-content]'
@@ -361,15 +367,18 @@ export function Plans({ p, busy, ask }: { p: InvestPlans; busy: boolean; ask: (t
             </Cell>
             <div className="col-span-2 flex gap-2 md:col-span-1 md:justify-end">
               {i.status === 'active'
-                ? <button type="button" className="btn btn-line min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Pause the regular investment in ${i.symbol}`, `暂停${i.name}的定投`))}>{tr('Pause', '暂停')}</button>
-                : <button type="button" className="btn btn-ink min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Resume the regular investment in ${i.symbol}`, `恢复${i.name}的定投`))}>{tr('Resume', '恢复')}</button>}
-              <button type="button" className="btn btn-line min-h-9 px-3 text-sm" disabled={busy} onClick={() => ask(tr(`Stop the regular investment in ${i.symbol}`, `停止${i.name}的定投`))}>{tr('Stop', '停止')}</button>
+                ? <ActionButton action="invest_plan_change" args={{ symbol: i.symbol, mode: 'pause' }} title={tr('Pause monthly plan · ', '暂停定投 · ') + i.name} disabled={busy}
+                  className="btn btn-line min-h-9 px-3 text-sm" description={tr('Monthly amount: ', '每期金额：') + yuan(i.amount_fen)}>{tr('Pause', '暂停')}</ActionButton>
+                : <ActionButton action="invest_plan_change" args={{ symbol: i.symbol, mode: 'resume' }} title={tr('Resume monthly plan · ', '恢复定投 · ') + i.name} disabled={busy}
+                  className="btn btn-line min-h-9 px-3 text-sm" description={tr('Monthly amount: ', '每期金额：') + yuan(i.amount_fen)}>{tr('Resume', '恢复')}</ActionButton>}
+              <ActionButton action="invest_plan_change" args={{ symbol: i.symbol, mode: 'stop' }} title={tr('Stop monthly plan · ', '停止定投 · ') + i.name} disabled={busy}
+                  className="btn btn-line min-h-9 px-3 text-sm" description={tr('Monthly amount: ', '每期金额：') + yuan(i.amount_fen)}>{tr('Stop', '停止')}</ActionButton>
             </div>
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-ink2">{tr('Before each purchase the bank checks your risk level and a confirmed price again, buys whole lots for up to the amount and tells you; a month it can’t buy is skipped and told.',
-        '每期扣款前，银行会再查一次你的风险等级和经核对的价格，按整手买入、不超过每期金额，并通知你；买不了的那个月会跳过并告诉你。')}</p>
+      <p className="mt-3 text-xs leading-relaxed text-ink2">{tr('Before each purchase the bank rechecks your risk level and the price. Bank plans buy by amount; broker plans buy whole lots within your budget. If a purchase cannot go ahead, it is skipped and you are notified.',
+        '每期扣款前，银行会重新检查风险等级和价格。银行渠道按金额申购，券商渠道在预算内按整手买入；无法购买时会跳过并通知你。')}</p>
     </section>
   )
 }
@@ -378,31 +387,42 @@ export function Plans({ p, busy, ask }: { p: InvestPlans; busy: boolean; ask: (t
  * bank's, from real prices; buying and 定投 both go through the assistant's card. */
 function Funds({ d }: { d: FundShelf }) {
   const { tr, lang } = useLang()
-  const [manager, setManager] = useState<string | null>(null)
-  const [group, setGroup] = useState<string | null>(null)
-  const [fits, setFits] = useState(false)
-  const rows = d.items.filter((f) => (!manager || f.manager === manager) && (!group || f.group === group) && (!fits || f.suitable))
+  const [params, setParams] = useSearchParams()
+  const manager = params.get('manager') ?? ''
+  const group = params.get('kind') ?? ''
+  const search = params.get('q') ?? ''
+  const fits = params.get('fits') === '1'
+  const filter = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value); else next.delete(key)
+    setParams(next, { replace: true })
+  }
+  const clear = () => { const next = new URLSearchParams(params); ['manager', 'kind', 'q', 'fits'].forEach((key) => next.delete(key)); setParams(next, { replace: true }) }
+  const rows = d.items.filter((f) => (!manager || f.manager === manager) && (!group || f.group === group) && (!fits || f.suitable)
+    && (!search.trim() || [f.name, f.name_zh, f.symbol, f.manager_name].some((value) => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))))
   const cols = 'lg:grid-cols-[minmax(0,2.1fr)_minmax(0,0.9fr)_56px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_max-content]'
-  const chip = (on: boolean, label: string, click: () => void, n?: number) => (
-    <button type="button" className="inv-chip" aria-pressed={on} onClick={click}>{label}{n !== undefined && <span className="n">{n}</span>}</button>
-  )
   return (
     <section aria-labelledby="inv-funds" className="mt-8 first:mt-0">
       <div className="mb-3 flex min-h-10 flex-wrap items-end justify-between gap-2">
-        <h2 id="inv-funds" className="section-title">{tr('Funds · by fund company', '基金 · 按基金公司')}</h2>
+        <h2 id="inv-funds" className="section-title">{tr('Explore funds', '浏览基金')}</h2>
         <span className="text-sm text-ink2">{tr(`${d.items.length} listed funds from ${d.managers.length} companies · real prices`, `${d.managers.length} 家基金公司 · ${d.items.length} 只场内基金 · 真实行情`)}</span>
       </div>
-      <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label={tr('Fund company', '基金公司')}>
-        {chip(!manager, tr('All companies', '全部公司'), () => setManager(null))}
-        {d.managers.map((m) => <span key={m.code}>{chip(manager === m.code, m.name, () => setManager(manager === m.code ? null : m.code), m.count)}</span>)}
+      <div className="fund-toolbar">
+        <label>{tr('Find a fund', '搜索基金')}<input name="fund-search" type="search" autoComplete="off" value={search} onChange={(event) => filter('q', event.target.value)} placeholder={tr('Name, code or company…', '基金名称、代码或公司…')} /></label>
+        <label>{tr('Fund company', '基金公司')}<select name="fund-manager" value={manager} onChange={(event) => filter('manager', event.target.value)}>
+          <option value="">{tr('All companies', '全部公司')}</option>{d.managers.map((m) => <option key={m.code} value={m.code}>{m.name} ({m.count})</option>)}
+        </select></label>
+        <label>{tr('Fund type', '基金类型')}<select name="fund-kind" value={group} onChange={(event) => filter('kind', event.target.value)}>
+          <option value="">{tr('All types', '全部类型')}</option>{d.groups.map((g) => <option key={g.code} value={g.code}>{g.name}</option>)}
+        </select></label>
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label={tr('Kind', '类型')}>
-        {chip(!group, tr('All kinds', '全部类型'), () => setGroup(null))}
-        {d.groups.map((g) => <span key={g.code}>{chip(group === g.code, g.name, () => setGroup(group === g.code ? null : g.code))}</span>)}
-        <label className="ml-auto inline-flex min-h-9 items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-[var(--inv)]" checked={fits} onChange={() => setFits(!fits)} />
-          {tr(`Only what fits ${d.level ? `C${d.level}` : 'me'}`, `只看适合我的${d.level ? `（C${d.level}）` : ''}`)}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink2" role="status">{tr(rows.length + (rows.length === 1 ? ' fund' : ' funds'), rows.length + ' 只基金')}</p>
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-[var(--inv)]" checked={fits} onChange={() => filter('fits', fits ? '' : '1')} />
+          {tr('Only suitable for me', '只看适合我的')}
         </label>
+        {(manager || group || search || fits) && <button type="button" className="btn btn-line px-4 min-h-11 text-sm" onClick={clear}>{tr('Clear filters', '清除筛选')}</button>}
       </div>
       <div className="inv-table">
         <div className={`inv-thead hidden lg:grid ${cols}`}>
@@ -431,8 +451,8 @@ function Funds({ d }: { d: FundShelf }) {
             <Cell lg label={tr('One lot', '一手约')} className="lg:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
             <div className="col-span-2 flex gap-2 lg:col-span-1 lg:justify-end">
               {f.suitable ? <>
-                <Link to={`/fund/${f.symbol}?mode=buy`} className="btn btn-line min-h-9 whitespace-nowrap px-3 text-sm">{tr('Buy', '买入')}</Link>
-                <Link to={`/fund/${f.symbol}?mode=plan`} className="btn btn-ink min-h-9 whitespace-nowrap px-3 text-sm">{tr('Monthly', '定投')}</Link>
+                <Link to={`/fund/${f.symbol}?mode=buy`} className="btn btn-ink min-h-11 whitespace-nowrap px-3 text-sm">{tr('Buy', '买入')}</Link>
+                <Link to={`/fund/${f.symbol}?mode=plan`} className="btn btn-line min-h-11 whitespace-nowrap px-3 text-sm">{tr('Monthly', '定投')}</Link>
               </> : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
             </div>
           </div>
@@ -453,7 +473,7 @@ export function channelAsk(f: Fund, mode: 'buy' | 'plan', code: 'bank' | 'broker
 }
 
 /** The funds the customer holds, through each channel, with a way to sell. */
-export function MyFunds({ items, busy, ask }: { items: HeldFund[]; busy: boolean; ask: (t: string) => void }) {
+export function MyFunds({ items, busy }: { items: HeldFund[]; busy: boolean; ask: (t: string) => void }) {
   const { tr } = useLang()
   if (!items.length) return null
   const cols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_max-content]'
@@ -477,9 +497,8 @@ export function MyFunds({ items, busy, ask }: { items: HeldFund[]; busy: boolean
             <Cell label={tr('Value', '市值')} className="md:text-right"><p className="num font-semibold">{h.value_fen !== null ? yuan(h.value_fen) : '—'}</p></Cell>
             <Cell label={tr('Gain', '累计收益')} className="md:text-right"><p className={`num font-semibold ${tone(h.gain_fen ?? 0)}`}>{h.gain_fen !== null ? signed(h.gain_fen) : '—'}</p></Cell>
             <div className="col-span-2 flex md:col-span-1 md:justify-end">
-              <button type="button" className="btn btn-line min-h-9 whitespace-nowrap px-4 text-sm" disabled={busy}
-                onClick={() => ask(h.channel === 'bank' ? tr(`Sell my ${h.symbol} through the bank`, `赎回银行代销的${h.name}`) : tr(`Sell my ${h.symbol} through the broker`, `卖掉${h.name}，场内券商`))}>
-                {h.channel === 'bank' ? tr('Sell', '赎回') : tr('Sell', '卖出')}</button>
+              <ActionButton action="fund_sell" args={{ symbol: h.symbol, channel: h.channel }} title={tr('Sell · ', '卖出 · ') + h.name}
+                description={tr('Sell the entire holding through the selected institution.', '通过所选机构卖出全部持仓。')} disabled={busy} className="btn btn-line min-h-9 px-3 text-sm">{tr('Sell', '卖出')}</ActionButton>
             </div>
           </div>
         ))}
@@ -488,7 +507,7 @@ export function MyFunds({ items, busy, ask }: { items: HeldFund[]; busy: boolean
   )
 }
 
-type Tab = 'overview' | 'funds' | 'gold' | 'bank'
+type Tab = 'overview' | 'funds' | 'gold' | 'bank' | 'savings'
 
 /** Card 03, wealth operations: everything invested, the customer's risk profile, what they hold and what they may buy. */
 export default function Wealth() {
@@ -499,19 +518,35 @@ export default function Wealth() {
   const d = wealth.data
   const ask = (text: string) => void send(text)
   const [params, setParams] = useSearchParams()
-  const tabs: [Tab, string][] = [['overview', tr('Overview', '总览')], ['funds', tr('Funds', '基金')], ['gold', tr('Gold', '黄金')], ['bank', tr('Bank products', '银行理财')]]
+  const tabs: [Tab, string][] = [['overview', tr('Overview', '总览')], ['savings', tr('Savings', '储蓄')], ['funds', tr('Funds', '基金')], ['gold', tr('Gold', '黄金')], ['bank', tr('Bank products', '银行理财')]]
   const tab = (tabs.find(([k]) => k === params.get('tab'))?.[0] ?? 'overview') as Tab
-  const choose = (k: Tab) => setParams(k === 'overview' ? {} : { tab: k }, { replace: true })
+  const choose = (k: Tab) => {
+    const next = new URLSearchParams(params)
+    if (k === 'overview') next.delete('tab'); else next.set('tab', k)
+    setParams(next)
+  }
+  const fundView = ['holdings', 'plans'].includes(params.get('view') ?? '') ? params.get('view')! : 'explore'
+  const fundViews = [['explore', tr('Explore funds', '浏览基金')], ['holdings', tr('My holdings', '我的持仓')], ['plans', tr('Monthly plans', '定投计划')]]
+  const fundUrl = (view: string) => { const next = new URLSearchParams(params); next.set('tab', 'funds'); next.set('view', view); return '/wealth?' + next.toString() }
+
   return (
     <main tabIndex={-1} className="page-content scope-wealth invest-page">
-      <PageHead title={tr('Invest', '理财')}
+      <PageHead title={tr('Invest', '理财')} description={tr('Manage savings and investments. Use Markets for prices and research.', '管理储蓄与投资；行情页面提供价格、图表和研究。')}
         right={<div className="flex flex-wrap gap-2">
-          <Link to="/markets" className="btn btn-line px-5">{tr('Markets', '行情')}</Link>
-          <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => ask(tr('Recommend a low-risk product', '推荐一个稳健的理财'))}>{tr('Get a suggestion', '让助手推荐')}</button>
+          {tab === 'overview' ? <Link to="/wealth?tab=funds" className="btn btn-ink px-5">{tr('Explore funds', '浏览基金')}</Link>
+            : <Link to="/markets" className="btn btn-line px-5">{tr('Market research', '行情研究')}</Link>}
+          <button type="button" className="btn btn-line px-5" disabled={!!pending} onClick={() => ask(tr('Recommend a low-risk product', '推荐一个稳健的理财'))}>{tr('Get a suggestion', '让助手推荐')}</button>
         </div>} />
       <div role="tablist" aria-label={tr('Invest sections', '理财分类')} className="inv-tabs mb-5">
         {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" id={`inv-tab-${k}`} aria-selected={tab === k} aria-controls="inv-tabpanel" onClick={() => choose(k)}>{label}</button>
+          <button key={k} type="button" role="tab" id={`inv-tab-${k}`} aria-selected={tab === k} aria-controls="inv-tabpanel" tabIndex={tab === k ? 0 : -1} onKeyDown={(event) => {
+            const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+            if (!keys.includes(event.key)) return
+            event.preventDefault()
+            const index = tabs.findIndex(([key]) => key === k)
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+            choose(tabs[next][0]); document.getElementById('inv-tab-' + tabs[next][0])?.focus()
+          }} onClick={() => choose(k)}>{label}</button>
         ))}
       </div>
       <div id="inv-tabpanel" role="tabpanel" aria-labelledby={`inv-tab-${tab}`}>
@@ -521,10 +556,16 @@ export default function Wealth() {
           <Suitability profile={d.profile} busy={!!pending} onRedo={() => ask(tr('Redo my risk assessment', '重新做风险测评'))} />
         </div>}
         {tab === 'funds' && (shelf.data ? <>
-          <MyFunds items={shelf.data.held ?? []} busy={!!pending} ask={ask} />
-          <Plans p={shelf.data.plans} busy={!!pending} ask={ask} />
-          <Funds d={shelf.data} />
+          <nav className="fund-views" aria-label={tr('Fund views', '基金视图')}>
+            {fundViews.map(([key, label]) => <Link key={key} to={fundUrl(key)} aria-current={fundView === key ? 'page' : undefined}>{label}</Link>)}
+          </nav>
+          {fundView === 'explore' && <Funds d={shelf.data} />}
+          {fundView === 'holdings' && ((shelf.data.held ?? []).length ? <MyFunds items={shelf.data.held ?? []} busy={!!pending} ask={ask} />
+            : <div className="inv-panel"><h2 className="font-semibold">{tr('No fund holdings yet', '暂未持有基金')}</h2><p className="mt-2 text-sm text-ink2">{tr('Explore funds to see their details and purchase options.', '浏览基金，查看详情和购买渠道。')}</p><Link to={fundUrl('explore')} className="btn btn-ink mt-4 px-5">{tr('Explore funds', '浏览基金')}</Link></div>)}
+          {fundView === 'plans' && (shelf.data.plans.items.length ? <Plans p={shelf.data.plans} busy={!!pending} ask={ask} />
+            : <div className="inv-panel"><h2 className="font-semibold">{tr('No monthly plans yet', '暂无定投计划')}</h2><p className="mt-2 text-sm text-ink2">{tr('Choose a fund, then select Monthly to review a plan.', '选择基金后点击“定投”，预览定投计划。')}</p><Link to={fundUrl('explore')} className="btn btn-ink mt-4 px-5">{tr('Choose a fund', '选择基金')}</Link></div>)}
         </> : shelf.isError ? <LoadError retry={() => void shelf.refetch()} /> : <div className="h-64 animate-pulse rounded-box bg-paper2" />)}
+        {tab === 'savings' && <SavingsSection />}
         {tab === 'gold' && <Gold busy={!!pending} ask={ask} />}
         {tab === 'bank' && <>
           <Holdings items={d.holdings.items} products={d.products.items} busy={!!pending} ask={ask} />

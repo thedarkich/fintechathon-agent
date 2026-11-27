@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { PlanRow } from '../api/types'
@@ -99,8 +100,10 @@ export function RequestModal({ planId, row, onClose }: { planId: string; row?: P
     .filter((s) => s.key !== 'other' || s.items.length)
   const dialog = useRef<HTMLDivElement>(null)
   useModal(dialog, onClose)
-  return (
-    <div className="fade-in fixed inset-0 z-40 flex justify-center bg-black/50 sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+  // drawn into <body>: inside a page, the page's opening animation (a transform) made it the box `fixed` measures
+  // from, so the dialog took the page's size and slid under the header
+  return createPortal(
+    <div className="fade-in fixed inset-0 z-50 flex justify-center bg-black/50 sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-label={tr('What happened', '办理详情')} tabIndex={-1} className="modal-in flex h-full w-full flex-col overflow-hidden bg-card outline-none sm:h-auto sm:max-h-[92dvh] sm:max-w-5xl sm:rounded-box sm:border sm:border-rule2">
         <div className="flex items-start justify-between gap-3 border-b border-rule px-4 py-3">
           <div className="min-w-0">
@@ -153,6 +156,7 @@ export function RequestModal({ planId, row, onClose }: { planId: string; row?: P
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

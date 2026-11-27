@@ -28,7 +28,13 @@ def engine(request: Request):
 
 
 class ScreenPlanIn(BaseModel):
-    action: Literal["transfer", "phone_transfer", "book_table"]
+    action: Literal[
+        "transfer", "phone_transfer", "book_table",
+        "stock_buy", "stock_sell", "fund_buy", "fund_sell", "invest_plan_create", "invest_plan_change",
+        "wealth_subscribe", "wealth_redeem", "gold_buy", "gold_sell",
+        "deposit_open", "deposit_topup", "deposit_withdraw",
+        "card_apply", "card_freeze", "card_unfreeze", "card_restrict", "card_limit", "card_report_lost", "market_watch", "assistant_limits",
+    ]
     args: dict[str, Any] = Field(max_length=8)
     lang: Lang = "zh"
 

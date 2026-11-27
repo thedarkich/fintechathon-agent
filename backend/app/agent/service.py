@@ -121,6 +121,29 @@ def screens_conversation(session: Session, user: UserAccount, kind: str = "scree
 # what History calls a screen request that never got as far as its details
 SCREEN_LABELS = {"transfer": ("转账", "Transfer"), "phone_transfer": ("手机号转账", "Transfer by phone number"),
                  "book_table": ("订座", "Book a table")}
+SCREEN_LABELS.update({
+    'stock_buy': ('买入股票', 'Buy shares'),
+    'stock_sell': ('卖出股票', 'Sell shares'),
+    'fund_buy': ('买入基金', 'Buy fund'),
+    'fund_sell': ('卖出基金', 'Sell fund'),
+    'invest_plan_create': ('设置定投', 'Set up monthly plan'),
+    'invest_plan_change': ('管理定投', 'Manage monthly plan'),
+    'wealth_subscribe': ('申购理财', 'Buy bank product'),
+    'wealth_redeem': ('赎回理财', 'Redeem bank product'),
+    'gold_buy': ('买入黄金', 'Buy gold'),
+    'gold_sell': ('卖出黄金', 'Sell gold'),
+    'deposit_open': ('开立存款', 'Open deposit'),
+    'deposit_topup': ('存入', 'Top up deposit'),
+    'deposit_withdraw': ('取出', 'Withdraw deposit'),
+    'card_apply': ('申请银行卡', 'Apply for card'),
+    'card_freeze': ('冻结银行卡', 'Freeze card'),
+    'card_unfreeze': ('解冻银行卡', 'Unfreeze card'),
+    'card_restrict': ('支付设置', 'Payment settings'),
+    'card_limit': ('调整限额', 'Change card limit'),
+    'card_report_lost': ('挂失', 'Report card lost'),
+    'market_watch': ('行情提醒', 'Price alerts'),
+    'assistant_limits': ('助手付款权限', 'Assistant payment limits'),
+})
 
 
 class ScreenError(Exception):
@@ -291,6 +314,8 @@ async def plan_with_models(session: Session, user_id: str, planner: Planner, tex
             return quick, "ai", route
         route = router.Route(router.SMART, [*route.why, *more], escalated=True)
         audit.append(session, user_id, "route_escalated", {"why": more})
+    # Escalation writes audit rows. Release that write lock before another network call.
+    session.commit()
     try:
         return await planner.plan_with_model(text, earlier, today, versions, model=planner.model), "ai", route
     except ModelUnavailable as exc:
@@ -301,7 +326,8 @@ async def plan_with_models(session: Session, user_id: str, planner: Planner, tex
             versions["planner"] = quick_name or planner.fast_model
             return quick, "ai", router.Route(router.QUICK, [*route.why, "smart_unavailable"])
         if not route.escalated and "flagged" not in route.why:
-            # the smart model is busy (its rate limit, say): the quick one plans rather than the built-in rules
+            # The failure audit must not lock the bank while the fallback model is thinking.
+            session.commit()
             try:
                 plan = await planner.plan_with_model(text, earlier, today, versions, model=planner.fast_model)
                 return plan, "ai", router.Route(router.QUICK, [*route.why, "smart_unavailable"])
@@ -560,6 +586,32 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         proposed, source = offline.plan(clean, ctx.today, suspicious=bool(flags),
                                         attachment=attachment.id if attachment else None), "offline_fallback"
         errors = validate(proposed, planner_text)
+    if source == "ai" and not errors and not attachment and not flags and not proposed.suspicious:
+        savings = offline.stated_savings_goal(clean, ctx.today)
+        if savings is not None:
+            expected = savings.steps[0].args
+            step = proposed.steps[0] if len(proposed.steps) == 1 else None
+            if step is None or step.action != "savings_plan" or step.args.get("intent", "goal") != "goal" or any(
+                expected.get(key) is not None and step.args.get(key) != expected[key]
+                for key in ("months", "have_yuan", "monthly_yuan")
+            ):
+                audit.append(session, user.id, "plan_overridden", {
+                    "model_plan": [s.action for s in proposed.steps], "rules_plan": ["savings_plan"],
+                    "why": "the customer gave a savings goal and contributions",
+                })
+                proposed, source = savings, "rules"
+    if source == "ai" and not errors and not flags and not attachment and not proposed.suspicious:
+        selection = offline.stock_selection(clean)
+        if selection is not None:
+            actions = {s.action for s in proposed.steps}
+            required = {s.action for s in selection.steps}
+            budget = selection.steps[0].args.get("budget_yuan")
+            wrong_budget = any(s.action == "stock_shortlist" and budget is not None and s.args.get("budget_yuan") != budget for s in proposed.steps)
+            trade_requested_by_model = bool(actions & {"stock_buy", "stock_sell"})
+            if not required.issubset(actions) or wrong_budget or trade_requested_by_model:
+                audit.append(session, user.id, "plan_overridden", {"model_plan": sorted(actions), "rules_plan": sorted(required),
+                                                                   "why": "the requested stock screen or wallet report was missing"})
+                proposed, source = selection, "rules"
     planned = source_card(source, versions.get("planner"), started, route)
     audit.append(session, user.id, "plan_proposed", {"source": source, "model": versions.get("planner"),
                                                      "plan": proposed.model_dump(exclude={"say"}), "errors": errors, "ms": planned["ms"],

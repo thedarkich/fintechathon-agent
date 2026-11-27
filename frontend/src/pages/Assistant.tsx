@@ -7,6 +7,7 @@ import type { Card, UploadResult } from '../api/types'
 import { useLang } from '../i18n'
 import { Icon, type IconName } from '../components/Icon'
 import { FOXY, Foxy } from '../components/Foxy'
+import { FoxyMascot, FoxyThinking } from '../components/FoxyMascot'
 import { Result } from '../components/Results'
 import { ChatHistory } from '../components/ChatHistory'
 import { ReplyText } from '../components/ReplyText'
@@ -30,7 +31,7 @@ const SUGGESTIONS: [IconName, string, string][] = [
 ]
 
 /** Answers whose card holds the details: the chat shows only the reply's first line, its headline. */
-const DATA_CARDS = new Set(['balances', 'transactions', 'spending', 'report', 'anomalies', 'subscriptions', 'cards', 'holdings', 'products', 'compare', 'analysis', 'reservations', 'safe_to_spend', 'subscription_review', 'upcoming'])
+const DATA_CARDS = new Set(['balances', 'transactions', 'spending', 'report', 'anomalies', 'subscriptions', 'cards', 'holdings', 'products', 'compare', 'analysis', 'reservations', 'safe_to_spend', 'stock_shortlist', 'subscription_review', 'upcoming'])
 
 /** In small type under a reply: who understood the message and how long planning took (a confirm card says it itself). */
 function SourceNote({ cards }: { cards: Card[] }) {
@@ -269,7 +270,7 @@ export default function Assistant() {
           {messages.length === 0 && !pending && (
             <div className="pt-6">
               <div className="foxy-greeting flex items-center gap-4">
-                <Foxy size={56} />
+                <FoxyMascot variant="idle" size={56} className="shrink-0" />
                 <h1 className="cond keep text-[2rem] font-semibold leading-tight">{name ? tr(`Hi ${name}, I'm ${FOXY.en}. What can I do for you?`, `${name}，你好，我是${FOXY.zh}。今天想办点什么？`) : tr(`I'm ${FOXY.en}. What can I do for you?`, `我是${FOXY.zh}，今天想办点什么？`)}</h1>
               </div>
               {tips.length > 0 && (
@@ -304,13 +305,18 @@ export default function Assistant() {
               )
             }
             if (m.role === 'system') return <p key={m.id} data-msg={m.id} className="msg-in mx-auto max-w-[90%] text-center text-xs text-ink2">{m.text}</p>
+            const resultCards = m.cards.filter(card => card.type !== 'receipt')
+            const shortlist = resultCards.find(card => card.type === 'stock_shortlist')
+            const orderedCards = shortlist ? [shortlist, ...resultCards.filter(card => card !== shortlist)] : resultCards
+            const savingsOnly = m.cards.some(c => c.type === 'savings_plan') &&
+              m.cards.every(c => ['savings_plan', 'receipt', 'source'].includes(c.type))
             return (
               <div key={m.id} data-msg={m.id} className="msg-in flex gap-2.5" title={stamp(m.at)}>
                 <span className="mt-0.5 shrink-0">{m.role === 'operator' ? <span className="agent-avatar !h-7 !w-7"><Icon name="users" size={14} /></span> : <Foxy size={28} />}</span>
                 <div className="min-w-0 flex-1 space-y-2.5">
                   {m.role === 'operator' && <p className="text-xs font-semibold text-ink2">{tr('Bank staff', '人工客服')}</p>}
-                  {m.text && <div className="bot-bubble card w-fit max-w-full !rounded-tile !rounded-tl-md px-4 py-2.5"><ReplyText text={m.cards.some((c) => DATA_CARDS.has(c.type)) ? m.text.split('\n')[0].replace(/[:：]\s*$/, '') : m.text} /></div>}
-                  {m.cards.filter((card) => card.type !== 'receipt').map((card, i) => <Result key={`${m.id}-${i}`} card={card} />)}
+                  {m.text && !savingsOnly && <div className="bot-bubble card w-fit max-w-full !rounded-tile !rounded-tl-md px-4 py-2.5"><ReplyText text={m.cards.some((c) => DATA_CARDS.has(c.type)) ? m.text.split('\n')[0].replace(/[:：]\s*$/, '') : m.text} /></div>}
+                  {orderedCards.map((card, i) => <Result key={`${m.id}-${i}`} card={card} explanation={savingsOnly ? m.text : undefined} />)}
                   <SourceNote cards={m.cards} />
                   {m.role === 'assistant' && m.plan_id && (
                     <button type="button" className="text-[11px] font-semibold text-ink2 underline decoration-dotted underline-offset-2 hover:text-ink"
@@ -327,7 +333,7 @@ export default function Assistant() {
           })}
           {pending && <>
             <p className="msg-in-user keep ml-auto w-fit max-w-[85%] rounded-tile rounded-br-md bg-[var(--action)] px-4 py-2.5 text-body text-[var(--action-ink)] opacity-70">{pending}</p>
-            <p className="msg-in flex items-center gap-2.5 text-sm text-ink2" role="status"><span className="typing-dots" aria-hidden><i /><i /><i /></span>{tr('Working on it…', '正在处理…')}</p>
+            <FoxyThinking />
           </>}
           {error && <p role="alert" className="text-sm font-semibold text-cinnabar">{error}</p>}
         </div>

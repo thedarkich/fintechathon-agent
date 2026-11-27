@@ -209,3 +209,7 @@
 .chart-card { flex: 1; min-width: 0; padding: 28rpx; border-top-left-radius: 10rpx; }
 .confirm-chart { background: var(--paper); border-radius: 20rpx; padding: 20rpx 24rpx; }
 .receipt-chart { margin-top: 16rpx; background: var(--paper); border-radius: 20rpx; padding: 20rpx 24rpx; }
+
+.reply-choices { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.reply-choice { margin: 0; padding: 18rpx 24rpx; min-height: 88rpx; font-size: 26rpx; line-height: 1.4; border-radius: 16rpx; color: #176a44; background: #fff; display: flex; align-items: center; }
+.reply-choice::after { border-color: #c7dfd2; }

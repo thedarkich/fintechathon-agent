@@ -291,6 +291,35 @@ def next_step(ctx: Ctx, r: dict) -> dict | None:
     return None
 
 
+def plan_basis(ctx: Ctx, r: dict) -> list[str]:
+    f = r["facts"]
+    lines = [ctx.t(
+        f"账户记录：月工资 {yuan(f['income_fen'])} − 近 {f['months']} 个月平均开销 {yuan(f['spend_fen'])} = 每月结余 {yuan(f['surplus_fen'])}。",
+        f"Your records show {yuan(f['income_fen'])} monthly salary − {yuan(f['spend_fen'])} average spending over {f['months']} months = {yuan(f['surplus_fen'])} left each month.")]
+    if r["intent"] == "goal":
+        reason = {
+            "you": ctx.t("按你指定的金额", "Using the amount you chose"),
+            "needed": ctx.t("按目标差额分摊到剩余月份", "Dividing the remaining target across the months available"),
+            "suggested": ctx.t("建议先存结余的一半，向下取整到百元", "Suggested saving uses half your surplus, rounded down to ¥100"),
+        }[r["monthly_source"]]
+        lines.append(ctx.t(
+            f"{reason}：每月存 {yuan(r['monthly_fen'])}，每月余量 {yuan(r['headroom_fen'])}。",
+            f"{reason}. Saving {yuan(r['monthly_fen'])} leaves {yuan(r['headroom_fen'])} of monthly headroom."))
+    elif r["intent"] == "struggle" and r["kind"] != "gap":
+        lines.append(ctx.t(
+            f"先按结余约三成存 {yuan(r['monthly_fen'])}/月，最低建议 ¥100。",
+            f"Start with about 30% of the surplus, {yuan(r['monthly_fen'])} a month, with a suggested minimum of ¥100."))
+    elif r["intent"] == "idle":
+        lines.append(ctx.t(
+            f"活期和储蓄共 {yuan(f['checking_fen'] + f['savings_fen'])}，扣除应急储备 {yuan(r['reserve_fen'])} 和近期账单 {yuan(f['due_fen'])}，在你的预算内可存 {yuan(r['lockable_fen'])}。",
+            f"Current and savings accounts total {yuan(f['checking_fen'] + f['savings_fen'])}. After {yuan(r['reserve_fen'])} emergency cash and {yuan(f['due_fen'])} upcoming bills, {yuan(r['lockable_fen'])} fits your stated budget."))
+    if r["intent"] != "idle":
+        lines.append(ctx.t(
+            f"现有活期 {yuan(f['checking_fen'])}，储蓄 {yuan(f['savings_fen'])}；发工资前账单 {yuan(f['due_fen'])}。",
+            f"Current account {yuan(f['checking_fen'])}, savings {yuan(f['savings_fen'])}; {yuan(f['due_fen'])} in bills before payday."))
+    return lines
+
+
 def plan_card(ctx: Ctx, r: dict, res: dict) -> dict:
     f = r["facts"]
     bank, you, est = ctx.t("你的账户", "Your account"), ctx.t("你说的", "You said"), ctx.t("估算", "Estimate")
@@ -306,9 +335,9 @@ def plan_card(ctx: Ctx, r: dict, res: dict) -> dict:
         sources.append({"label": ctx.t("每月存", "Each month"), "fen": r["monthly_fen"], "source": you if r["monthly_source"] == "you" else est})
     keep = {k: r.get(k) for k in ("intent", "kind", "goal", "target_fen", "months", "monthly_fen", "headroom_fen", "affordable",
                                    "checking_after_fen", "reserve_fen", "lockable_fen", "interest_fen", "matures_on", "product",
-                                   "fixed_excluded", "longer_months", "have_fen", "reaches_target")}
+                                   "fixed_excluded", "longer_months", "have_fen", "reaches_target", "reserve_ok")}
     return {"type": "savings_plan", **keep, "next": next_step(ctx, r), "earmarked_fen": r.get("have_fen"), "cashflow": "negative" if r.get("kind") == "gap" else None,
-            "sources": sources, "spending_top": f["top"], "projection": r.get("projection"),
+            "basis": plan_basis(ctx, r), "sources": sources, "spending_top": f["top"], "projection": r.get("projection"),
             "assumptions": ctx.t("工资和开销取自你的流水；估算：每月月初存入，利率不变，演示利率", "Salary and spending from your records; estimate: paid in at each month's start, today's rate, simulated rates")}
 
 

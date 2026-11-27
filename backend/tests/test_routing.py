@@ -2,6 +2,7 @@
 to the smart one; a quick plan that turns out to need judgement goes to the smart model after all; a busy smart model
 leaves the quick one (or, for flagged wording, the built-in rules) to plan. Whatever the route, code checks the plan."""
 
+import pytest
 from conftest import CUSTOMER, ORIGIN, Bank, settings
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -142,3 +143,28 @@ def test_whatever_the_route_the_bank_still_decides_the_tier(tmp_path):
     plan = bank.chat("给周凯打800块钱过去")["plan"]
     assert models.calls == [QUICK] and plan["tier"] == "red" and plan["status"] == "awaiting_approval"
     assert PlanOut.model_validate(transfer).steps[0].action == "transfer"
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_switching_models_releases_the_database_for_other_requests(tmp_path, monkeypatch, fallback):
+    import sqlite3
+
+    replies = {QUICK: BALANCE if fallback else TWO_STEPS,
+               SMART: ModelUnavailable("busy", code="MODEL_RATE_LIMITED") if fallback else BALANCE}
+    bank, models = bank_with(tmp_path, replies)
+    original = models.json_response
+    checked = []
+
+    async def with_concurrent_writer(**kwargs):
+        if models.calls:  # the second provider call must not inherit a write lock from the first one's audit
+            with sqlite3.connect(str(bank.runtime.engine.url.database), timeout=0.1) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.rollback()
+            checked.append(True)
+        return await original(**kwargs)
+
+    monkeypatch.setattr(models, "json_response", with_concurrent_writer)
+    body = bank.chat("周末晚上8点后我的余额一般还剩多少" if fallback else PLAIN)
+    assert checked == [True]
+    assert body["plan"]["source"] == "ai" and body["plan"]["status"] == "done"
+    assert models.calls == ([SMART, QUICK] if fallback else [QUICK, SMART])

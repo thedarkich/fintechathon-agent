@@ -23,6 +23,7 @@ from sqlmodel import select
 
 from app import clock, indicators, market, market_alerts, market_analysis
 from app.agent import compliance
+from app.agent.actions.knowledge import safe_run
 from app.agent.actions.wealth import LEVEL, holdings_run, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
@@ -534,6 +535,69 @@ def money_held(ctx: Ctx) -> tuple[int, dict[str, int]]:
     funds = ctx.session.exec(select(Holding).where(Holding.user_id == ctx.user.id))
     shares = {p.symbol: v for p in positions(ctx) if (v := position_view(ctx, p)["value_fen"]) is not None}
     return sum(a.balance_fen for a in accounts) + sum(h.value_fen for h in funds) + sum(shares.values()), shares
+
+
+class ShortlistArgs(Args):
+    budget_yuan: float | None = Field(default=None, gt=0)
+
+
+def shortlist_run(ctx: Ctx, r: dict) -> dict:
+    cash = safe_run(ctx, {})
+    available = max(0, cash["left_fen"] - market_analysis.CASH_FLOOR_FEN)
+    if r.get("budget_fen") is not None:
+        available = min(available, r["budget_fen"])
+    result = {"available_fen": available, "items": [], "reason": ""}
+    investor = profile(ctx)
+    if not investor or (ctx.today - clock.to_date(investor.assessed_at)).days > 365:
+        result["reason"] = ctx.t("请先更新风险测评，再筛选个股。", "Complete or renew your risk assessment to screen individual stocks.")
+        return result
+    result["level"] = investor.level
+    eligible = [i for i in market.CATALOGUE if i.kind == "stock" and can_trade(ctx, i) and i.risk <= investor.level]
+    if not eligible:
+        result["reason"] = ctx.t(f"在售个股均超出你的 C{investor.level} 风险等级。", f"No available individual stocks fit your C{investor.level} risk profile.")
+        return result
+    assets, held = money_held(ctx)
+    priced = 0
+    for instrument in eligible:
+        try:
+            q = live_quote(ctx, instrument, trade=True)
+        except Refuse:
+            continue
+        priced += 1
+        cost = round(instrument.lot * q["price"] * q["fx"] * 100)
+        total = cost + fee(cost)
+        fit = market_analysis.fit(investor.level, instrument.risk, cost, assets, held.get(instrument.symbol, 0), cash["left_fen"] - fee(cost))
+        if total <= available and fit["ok"]:
+            result["items"].append({"symbol": instrument.symbol, "name": name_of(ctx, q), "shares": instrument.lot,
+                                    "total_fen": total, "risk": instrument.risk, "open": q["open"],
+                                    "time": market.time_text(q["at"], instrument.market, ctx.lang)})
+    result["items"].sort(key=lambda item: (item["total_fen"], item["symbol"]))
+    result["items"] = result["items"][:3]
+    if not result["items"]:
+        result["reason"] = (ctx.t("暂时没有已核对的行情，可稍后再查。", "No verified quotes are available yet. Try again shortly.") if not priced else
+                            ctx.t("已核价的个股中，没有一手同时满足预算和持仓集中度要求。", "No verified minimum lot fits both your budget and concentration limit."))
+    return result
+
+
+def shortlist_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    if not res["items"]:
+        return res["reason"]
+    rows = [ctx.t(f"扣除近期账单和备用金后，筛选预算为 {yuan(res['available_fen'])}。", f"After upcoming bills and the cash buffer, your screening budget is {yuan(res['available_fen'])}.")]
+    for item in res["items"]:
+        rows.append(ctx.t(f"{item['name']}（{item['symbol']}）· {item['shares']} 股约 {yuan(item['total_fen'])}，含佣金",
+                          f"{item['name']} ({item['symbol']}) · {item['shares']} shares, about {yuan(item['total_fen'])} including commission"))
+    return "\n".join(rows)
+
+
+register(Action(
+    name="stock_shortlist", args=ShortlistArgs,
+    help="Which individual stocks can I buy with my wallet? Screen the broker catalogue against verified prices, available cash and risk profile. Optional budget_yuan only if explicitly given. Read-only.",
+    resolve=lambda ctx, a: {"budget_fen": to_fen(a.budget_yuan) if a.budget_yuan is not None else None},
+    run=shortlist_run, reply=shortlist_reply,
+    describe=lambda ctx, r: ctx.t("筛选可买个股", "Screen affordable stocks"),
+    card=lambda ctx, r, res: {"type": "stock_shortlist", **res},
+    examples=["按我的余额推荐股票", "suggest stocks I can buy"],
+))
 
 
 def analysis_resolve(ctx: Ctx, args: AnalysisArgs) -> dict:

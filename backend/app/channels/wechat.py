@@ -20,7 +20,8 @@ PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "an
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
          "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home",
          "market": "/markets", "stock_positions": "/markets", "market_analysis": "/markets", "gold": "/wealth", "funds": "/wealth", "invest_plans": "/wealth",
-         "savings_products": "/controls", "savings_plan": "/controls", "deposits": "/controls"}
+         "savings_products": "/wealth?tab=savings", "savings_plan": "/wealth?tab=savings", "deposits": "/wealth?tab=savings",
+         "stock_shortlist": "/markets"}
 # the Mini Program's own pages for the same answers (miniprogram/pages): opened there instead of a link to copy
 MINI_PROGRAM_PAGES = {"balances": "/pages/accounts/accounts", "safe_to_spend": "/pages/accounts/accounts",
                       "spending": "/pages/spending/spending", "report": "/pages/spending/spending",
@@ -91,11 +92,11 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
         confirm = None
         places = None
         places_card = None
-        chart = None
-        chart_type = None
+        drawn = []
+        choices = []
         for card in m.cards or []:
-            if mini_program and chart is None and (built := charts.for_card(card, lang)) is not None:
-                chart, chart_type = built, card.get("type")
+            if mini_program and (built := charts.for_card(card, lang)) is not None:
+                drawn.append((built, card.get("type")))
             if card.get("type") == "approval":
                 confirm = card
             elif card.get("type") == "places":
@@ -109,8 +110,11 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                 text += "\n" + t(lang, "来源：", "Source: ") + t(lang, "；", "; ").join(s["title"] for s in card.get("sources", []))
             elif card.get("type") == "question" and card.get("options"):
                 labels = [o.get("label_zh" if lang == "zh" else "label_en") or str(o.get("value")) for o in card["options"]]
-                text += "\n" + t(lang, "回复数字选择：", "Reply with a number:") + "".join(
-                    f"\n{i + 1}. {mask(label)}" for i, label in enumerate(labels))
+                if mini_program:
+                    choices = [{"label": mask(label), "say": str(i + 1)} for i, label in enumerate(labels)]
+                else:
+                    text += "\n" + t(lang, "回复数字选择：", "Reply with a number:") + "".join(
+                        f"\n{i + 1}. {mask(label)}" for i, label in enumerate(labels))
             elif card.get("type") in PAGES:
                 page = PAGES[card["type"]]
                 own_page = MINI_PROGRAM_PAGES.get(card["type"]) if mini_program else None
@@ -124,18 +128,19 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                         else t(lang, "点一下确认", "one tap to confirm"),
                         "url": f"/#/confirm/{confirm['plan_id']}"})
             continue
-        if chart is not None and chart_type in charts.SHORT and text:
-            # the chart says what the text listed, its headline figure first: the chart takes the text's place (an
-            # analysis keeps how it was computed as the chart's note); without a headline figure, the text's first
-            # line stays as one
+        if len(drawn) == 1 and drawn[0][1] in charts.SHORT and text and not choices:
+            chart, chart_type = drawn[0]
             lines = text.splitlines()
             if chart_type == "analysis" and len(lines) > 1 and lines[-1].startswith(("（", "(")):
                 chart = {**chart, "note": lines[-1].strip("（）()")}
-            text = "" if chart.get("big") else lines[0]
+                drawn[0] = (chart, chart_type)
+            text = "" if chart.get("big") or chart_type in {"savings_products"} else lines[0]
         if text:
             out.append({"kind": "text", "text": text})
-        if chart is not None:
+        for chart, _ in drawn:
             out.append({"kind": "chart", **masked(chart)})
+        if choices:
+            out.append({"kind": "choices", "options": choices})
         if places and places_card is not None:
             # the Mini Program runs the search itself (its own location, its own token) and shows the places inline
             out.append({"kind": "places", "bookable": bookable(places_card.get("what") or ""),

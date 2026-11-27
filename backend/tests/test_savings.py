@@ -328,3 +328,52 @@ def test_saving_for_a_gift_is_a_plan_not_a_contact_lookup(bank):
     card = card_of(body, "savings_plan")  # their own figures invite the analysis: no question first
     assert body["plan"]["status"] == "done" and card["goal"] == "Gift for son" and card["have_fen"] == 400_000
     assert card["next"] and "contacts" not in texts(body)
+
+
+def test_a_birthday_with_amounts_to_save_and_nothing_to_order_is_a_plan(bank):
+    from app.agent import offline
+
+    for text in ("the next month son has birthday, save 3000 from my account rn and 2000 the next month",
+                 "下个月儿子生日，现在先存3000，下个月再存2000"):
+        step = offline.plan(text, date(2026, 11, 27)).steps[0]
+        assert step.action == "savings_plan" and (step.args["have_yuan"], step.args["monthly_yuan"]) == (3000, 2000), text
+    for text in ("下个月老婆生日，帮我预留1000，提前两天订花和蛋糕", "妈妈下周生日，留300买个礼物"):  # the birthday errand stays
+        assert offline.plan(text, date(2026, 11, 27)).steps[0].action == "contact_lookup", text
+
+
+def test_the_model_s_wrong_turns_fall_back_to_code(tmp_path):
+    """A model that looks up a contact for a saving with nothing to order, or returns nothing at all: code answers."""
+    from test_model_planner import bank_with
+
+    text = "the next month son has birthday, save 3000 from my account rn and 2000 the next month"
+    contact = {"id": "s1", "action": "contact_lookup", "args": {"who": "son"}}
+    correct = {"id": "s1", "action": "savings_plan", "args": {
+        "intent": "goal", "months": 1, "goal": "Son's birthday", "have_yuan": 3000, "monthly_yuan": 2000,
+    }}
+    bank, gateway = bank_with(tmp_path, {"steps": [correct]})
+    before = txn_count(bank)
+    for steps in ([contact], [], [contact, {"id": "s2", "action": "transfer",
+                                            "args": {"payee": "son", "amount_yuan": 3000}}],
+                  [contact, {"id": "s2", "action": "merchant_order", "args": {"merchant": "bakery"}}],
+                  [{"id": "s1", "action": "deposit_open", "args": {"product": "FL01", "amount_yuan": 3000}}],
+                  [{**correct, "args": {**correct["args"], "monthly_yuan": 3000}}], [correct]):
+        gateway.reply = {"steps": steps}
+        body = bank.chat(text, lang="en")
+        card = card_of(body, "savings_plan")
+        assert card and (card["months"], card["have_fen"], card["monthly_fen"]) == (1, 300_000, 200_000)
+        assert card["next"] and [s["action"] for s in body["plan"]["steps"]] == ["savings_plan"]
+        assert body["plan"]["status"] == "done" and txn_count(bank) == before
+        assert body["plan"]["source"] == ("ai" if steps == [correct] else "rules")
+
+
+def test_birthday_timing_already_stated_is_not_asked_again(tmp_path):
+    from test_model_planner import bank_with
+
+    wrong = {"steps": [{"id": "s1", "action": "savings_plan",
+                       "args": {"intent": "goal", "goal": "Birthday", "asked": True}}]}
+    bank, gateway = bank_with(tmp_path, wrong)
+    for text in ("my sons birthday is next month, save money for it", "下个月儿子生日，帮我存点钱"):
+        body = bank.chat(text)
+        card = card_of(body, "savings_plan")
+        assert body["plan"]["status"] == "done" and card["months"] == 1
+        assert card["next"]

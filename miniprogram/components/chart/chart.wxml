@@ -10,7 +10,7 @@
     <view wx:if="{{spec.big.sub}}" class="big-sub">{{spec.big.sub}}</view>
   </view>
 
-  <view wx:for="{{spec.parts}}" wx:for-item="p" wx:for-index="pi" wx:key="pi" class="part">
+  <view wx:for="{{parts}}" wx:for-item="p" wx:for-index="pi" wx:key="pi" class="part">
     <view wx:if="{{p.title}}" class="part-title">{{p.title}}</view>
 
     <!-- money over time: a column per day or month, the highest one marked -->
@@ -58,10 +58,9 @@
     <!-- a price over time: each column's top is the day's close, between the period's low and high -->
     <block wx:elif="{{p.type === 'line'}}">
       <view class="line-high">{{p.high}}</view>
-      <view class="spark {{p.color ? (p.color === 'red' ? 'down' : 'up') : (p.up ? 'up' : 'down')}}" aria-hidden="true">
-        <view wx:for="{{p.points}}" wx:for-item="d" wx:for-index="di" wx:key="di" class="spark-slot">
-          <view class="spark-bar" style="height: {{d.y < 3 ? 3 : d.y}}%"></view>
-        </view>
+      <view class="line-plot {{p.color ? (p.color === 'red' ? 'down' : 'up') : (p.up ? 'up' : 'down')}}" aria-hidden="true">
+        <view wx:for="{{p.segments}}" wx:for-item="segment" wx:for-index="si" wx:key="si" class="line-segment"
+          style="left: {{segment.x}}%; top: {{segment.y}}%; width: {{segment.width}}%; transform: rotate({{segment.angle}}deg);"></view>
       </view>
       <view class="axis"><text>{{p.from}}</text><text>{{p.low}}</text><text>{{p.to}}</text></view>
     </block>
@@ -75,6 +74,19 @@
       </view>
     </block>
 
+    <block wx:elif="{{p.type === 'offers'}}">
+      <view wx:for="{{p.rows}}" wx:for-item="offer" wx:for-index="oi" wx:key="oi" class="offer">
+        <view class="offer-title">{{offer.label}}</view>
+        <view class="offer-value">{{offer.value}}</view>
+        <view wx:if="{{offer.detail}}" class="offer-detail">{{offer.detail}}</view>
+        <view wx:if="{{offer.hint}}" class="note">{{offer.hint}}</view>
+        <view class="chart-actions" wx:if="{{offer.actions.length}}">
+          <button wx:for="{{offer.actions}}" wx:for-item="action" wx:for-index="ai" wx:key="ai"
+            class="chart-action secondary" data-action="{{action}}" bindtap="onAction">{{action.label}}</button>
+        </view>
+      </view>
+    </block>
+
     <!-- how far towards a target -->
     <block wx:elif="{{p.type === 'progress'}}">
       <view class="prog-head"><text>{{p.left}}</text><text class="prog-right">{{p.right}}</text></view>
@@ -84,5 +96,9 @@
     <view wx:if="{{p.note}}" class="note">{{p.note}}</view>
   </view>
 
+  <view wx:if="{{spec.actions.length}}" class="chart-actions">
+    <button wx:for="{{spec.actions}}" wx:for-item="action" wx:for-index="ai" wx:key="ai"
+      class="chart-action" data-action="{{action}}" bindtap="onAction">{{action.label}}</button>
+  </view>
   <view wx:if="{{spec.note}}" class="note">{{spec.note}}</view>
 </view>

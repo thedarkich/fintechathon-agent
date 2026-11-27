@@ -325,3 +325,31 @@ def test_a_slow_source_never_holds_the_database(bank):
     finally:
         gate.set()
         worker.join(15)
+
+
+def test_wallet_report_and_stock_shortlist_survive_an_incomplete_model_reply(tmp_path):
+    from test_model_planner import bank_with
+
+    from app.models import RiskProfile
+
+    bank, gateway = bank_with(tmp_path, {"steps": [{"id": "s1", "action": "report", "args": {"offset": 0}}]})
+    with Session(bank.runtime.engine) as session:
+        investor = session.exec(select(RiskProfile)).one()
+        investor.level = 4
+        session.add(investor)
+        session.commit()
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=50, series=50)
+    text = "make a full analyzes of my wallet, suggest me stocks that i can buy"
+    for reply_action in ("report", "stock_buy"):
+        gateway.reply = {"steps": [{"id": "s1", "action": reply_action,
+                                    "args": {} if reply_action == "report" else {"symbol": "NVDA", "shares": 1}}]}
+        result = bank.chat(text, lang="en")
+        assert {s["action"] for s in result["plan"]["steps"]} == {"report", "stock_shortlist"}
+        cards = {c["type"]: c for m in result["messages"] for c in m["cards"]}
+        assert "report" in cards
+        items = cards["stock_shortlist"]["items"]
+        assert [item["symbol"] for item in items] == ["NVDA", "AMD"]
+        assert all(item["total_fen"] <= cards["stock_shortlist"]["available_fen"] for item in items)
+    capped = bank.chat("分析我的钱包，推荐预算100元能买的股票")
+    card = next(c for m in capped["messages"] for c in m["cards"] if c["type"] == "stock_shortlist")
+    assert not card["items"] and card["available_fen"] == 10000 and card["reason"]

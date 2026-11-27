@@ -134,3 +134,142 @@
 }
 .lp-hero-copy h1 { color: #104736; }
 :root[data-theme="dark"] .lp-hero-copy h1 { color: inherit; }
+
+/* ======================================================================================
+   AI 研判 on 行情: the button, its ⋯ neighbour, and the panel that slides over the page. */
+.ai-btn {
+  gap: .4rem;
+  color: #fff;
+  background: linear-gradient(100deg, #104736, #2f7a5f);
+  box-shadow: inset 0 0 0 1px rgb(203 230 172 / 40%);
+}
+.ai-btn svg { color: #cbe6ac; }
+.ai-btn:hover { filter: brightness(1.12); }
+.ai-menu-item {
+  display: block; width: 100%; padding: .6rem .75rem; border-radius: 9px;
+  text-align: left; font-size: .875rem; font-weight: 600;
+}
+.ai-menu-item:hover { background: var(--field); }
+.ai-menu-item:disabled { opacity: .5; }
+.ai-desk-head, .desk-report-head { background: linear-gradient(140deg, #0e3f30, #1f5a46); }
+.desk-fold > summary::-webkit-details-marker { display: none; }
+.ai-desk-tab {
+  display: inline-flex; align-items: center; gap: .3rem; flex-shrink: 0;
+  padding: .4rem .7rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: rgb(255 255 255 / 72%);
+}
+.ai-desk-tab:hover { color: #fff; background: rgb(255 255 255 / 10%); }
+.ai-desk-tab.is-on { color: #104736; background: #fff; }
+.ai-agent-card {
+  display: block; width: 100%; padding: .75rem; border-radius: 12px;
+  border: 1px solid var(--rule); background: var(--card); transition: border-color .15s ease;
+}
+.ai-agent-card:hover { border-color: var(--action); }
+.ai-desk { border-radius: 18px 18px 0 0; }
+@media (min-width: 640px) { .ai-desk { height: 100dvh; border-radius: 0; } }
+@keyframes ai-desk-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ai-desk-left { from { transform: translateX(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ai-desk { animation: ai-desk-up .28s var(--ease-out) both; }
+  .ai-tab-in { animation: fold-in .22s var(--ease-out) both; }
+  .ai-bar { transform-origin: left center; animation: bar-grow .6s var(--ease-out) both; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 640px) { .ai-desk { animation-name: ai-desk-left; } }
+
+/* Workspace hierarchy: one place for core tasks, one grouped service directory. */
+.site-mainnav .workspace-more {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  color: #e6f2ea; font-size: 15px; border-radius: 8px; padding: 8px 12px;
+}
+.site-mainnav .workspace-more:hover, .site-mainnav .workspace-more.is-active { color: white; background: rgb(255 255 255 / 12%); }
+.services-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; }
+.services-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / 42%); }
+.services-dialog { position: relative; width: min(880px, 100%); max-height: calc(100dvh - 48px); overflow-y: auto; overscroll-behavior: contain; border-radius: 24px; background: var(--card); color: var(--ink); box-shadow: 0 20px 70px rgb(0 0 0 / 25%); }
+.services-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 24px 24px 16px; border-bottom: 1px solid var(--rule); }
+.services-heading h2 { font-size: 22px; font-weight: 650; }
+.services-heading p { margin-top: 4px; color: var(--ink2); font-size: 14px; }
+.services-close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--field); flex-shrink: 0; }
+.services-groups { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 20px; padding: 24px; }
+.services-groups h3 { color: var(--ink2); font-size: 13px; font-weight: 600; padding: 0 10px 10px; }
+.services-groups a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px; border-radius: 12px; }
+.services-groups a:hover, .services-groups a[aria-current="page"] { background: var(--field); }
+.services-groups a[aria-current="page"] { box-shadow: inset 3px 0 var(--action); }
+.services-groups strong { display: block; font-size: 15px; font-weight: 600; }
+.services-groups small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--ink2); }
+.services-groups svg { flex-shrink: 0; color: var(--ink2); }
+.services-footer { padding: 16px 24px 24px; border-top: 1px solid var(--rule); }
+.fund-toolbar { display: grid; grid-template-columns: minmax(0,1.4fr) repeat(2,minmax(0,1fr)); gap: 12px; padding: 16px; background: var(--card); border: 1px solid var(--rule); border-radius: 16px; margin-bottom: 12px; }
+.fund-toolbar label { display: grid; gap: 6px; font-size: 13px; color: var(--ink2); }
+.fund-toolbar :is(input,select) { min-width: 0; width: 100%; min-height: 44px; background: var(--field); color: var(--ink); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 12px; font-size: 16px; }
+.fund-views { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.fund-views a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 10px; color: var(--ink2); border: 1px solid var(--rule); background: var(--card); font-size: 14px; }
+.fund-views a[aria-current="page"] { color: var(--inv); border-color: var(--inv); font-weight: 650; background: var(--inv-wash); }
+.fund-views a:hover { background: var(--field); }
+.product-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.product-secondary-actions .btn { min-height: 44px; }
+.invest-page .inv-tabs { flex-wrap: wrap; }
+.invest-page .inv-tabs button { min-height: 44px; }
+@media (max-width: 639px) {
+  .services-overlay { padding: 0; align-items: end; }
+  .services-dialog { max-height: calc(100dvh - 24px); border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .services-heading { padding: 16px; }
+  .services-groups { grid-template-columns: 1fr; padding: 16px; gap: 20px; }
+  .services-groups section + section { border-top: 1px solid var(--rule); padding-top: 16px; }
+  .services-footer { padding: 16px; }
+  .fund-toolbar { grid-template-columns: 1fr; }
+}
+
+.services-heading { position: sticky; top: 0; z-index: 1; background: var(--card); }
+.market-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--ink2); font-size: 14px; }
+.market-picker select { max-width: 100%; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); padding: 10px 36px 10px 12px; font-size: 16px; }
+.inv-tabs button[aria-pressed="true"] { background: var(--inv); color: white; }
+
+/* 完整报告: the AI view's one way into the assistant */
+.desk-report-button { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-bottom: 10px;
+  border-radius: 12px; background: var(--action); color: var(--action-ink); font-size: 14px; font-weight: 600; transition: filter .15s ease; }
+.desk-report-button:hover:not(:disabled) { filter: brightness(1.08); }
+.desk-report-button:disabled { background: var(--paper-2); color: var(--ink-2); cursor: not-allowed; }
+
+/* Card management: select once, then edit one card with stable action locations. */
+.scope-cards > .page-heading, .invest-page > .page-heading, .markets-page > .page-heading {
+  padding: 0; border: 0; box-shadow: none; background: none; margin-bottom: 24px;
+}
+.card-manager { display: grid; grid-template-columns: 300px minmax(0,1fr); align-items: start; gap: 24px; }
+.card-picker { min-width: 0; position: sticky; top: calc(var(--header-h) + 20px); }
+.card-picker h2 { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+.card-picker-list { display: grid; gap: 10px; }
+.card-choice { display: flex; align-items: center; width: 100%; gap: 12px; padding: 14px; border: 1px solid var(--rule); border-radius: 16px; background: var(--card); }
+.card-choice:hover { border-color: var(--action); }
+.card-choice[aria-pressed="true"] { border-color: var(--action); box-shadow: inset 3px 0 var(--action); background: var(--accent-wash); }
+.card-choice .payment-card-face { width: 80px; height: 54px; padding: 7px; border-radius: 8px; }
+.card-choice .payment-card-face > span:first-child { font-size: 7px; }
+.card-choice .payment-card-face > span:last-child { font-size: 10px; }
+.card-choice strong { font-size: 14px; font-weight: 600; }
+.card-detail { min-width: 0; padding: 24px; }
+.card-detail-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 12px; }
+.card-quick-actions, .card-limit-row, .card-loss-area { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.card-quick-actions { padding: 16px; margin: 24px 0 0; background: var(--field); border-radius: 12px; }
+.card-quick-actions .btn, .card-limit-row .btn, .card-loss-area .btn { flex-shrink: 0; min-height: 44px; }
+.card-limit-row { padding: 24px 0; border-bottom: 1px solid var(--rule); margin-bottom: 24px; }
+.card-settings { margin-top: 8px; }
+.card-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.card-setting-row:last-child { border-bottom: 0; }
+.card-setting-row .btn { flex-shrink: 0; min-height: 44px; min-width: 90px; }
+.card-setting-state { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: var(--field); color: var(--ink2); font-size: 11px; }
+.card-setting-state.is-on { background: var(--accent-wash); color: var(--jade); }
+.card-loss-area { border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 20px; }
+.market-product-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--rule); padding-top: 14px; }
+.market-product-actions > .btn, .market-product-actions summary { min-height: 44px; }
+.market-action-meta { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 899px) {
+  .card-manager { grid-template-columns: minmax(0,1fr); gap: 20px; }
+  .card-picker { position: static; }
+  .card-picker-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 639px) {
+  .card-picker-list { grid-template-columns: minmax(0,1fr); }
+  .card-detail { padding: 16px; }
+  .card-quick-actions, .card-loss-area { flex-wrap: wrap; }
+  .card-quick-actions .btn, .card-loss-area .btn { width: 100%; }
+  .market-product-actions > .btn { flex: 1 1 auto; justify-content: center; }
+  .market-action-meta { width: 100%; margin-left: 0; }
+}

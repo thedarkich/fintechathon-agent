@@ -11,6 +11,7 @@ import { category, categoryColor, clock, stamp, yuan } from '../lib/format'
 import { CategoryIcon } from './Icon'
 import { Badge, ComplianceChecks, LIST, LoadError, Pager } from './bits'
 import { ConfirmCard } from './PlanView'
+import { DeskReport, type DeskReportCard } from './DeskReport'
 import { PlacesCard, ReservationCard, ReservationsCard } from './Places'
 import { SealMark } from './Seal'
 import { DepositCards, DepositHoldings, SavingsPlanCard } from './Savings'
@@ -330,10 +331,34 @@ function Upcoming({ card }: { card: Card }) {
   )
 }
 
-export function Result({ card }: { card: Card }) {
+function StockShortlist({ card }: { card: Card }) {
+  const { tr } = useLang()
+  const { send, pending } = useChat()
+  return <section className="card p-4">
+    <h3 className="font-semibold">{tr('Stocks that fit your wallet', '符合你账户条件的个股')}</h3>
+    <p className="mt-1 text-sm text-ink2">{tr('After upcoming bills and the cash buffer', '扣除近期账单和备用金后')} · {yuan(card.available_fen)}{card.level && ' · C' + card.level}</p>
+    {card.reason ? <p className="mt-3 text-sm">{card.reason}</p> : <>
+      <p className="mt-3 text-xs text-ink2">{tr('Lowest minimum order cost first, commission included', '按最低买入金额排序，含佣金')}</p>
+      <ul className="divide-y divide-[var(--rule)]">
+        {card.items.map((item: {symbol: string; name: string; shares: number; total_fen: number; risk: number; open: boolean; time: string}) =>
+          <li key={item.symbol} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div><p className="font-semibold">{item.name} · {item.symbol}</p>
+              <p className="text-xs text-ink2">R{item.risk} · {item.shares} {tr(item.shares === 1 ? 'share' : 'shares', '股')} · {yuan(item.total_fen)}</p>
+              <p className="text-xs text-ink2">{item.open ? tr('Quote', '行情') : tr('Last close', '最近收盘')} · {item.time}</p>
+            </div>
+            <button className="btn btn-line min-h-9 px-3 text-sm" disabled={!!pending} onClick={() => void send(tr('Analyse ' + item.symbol, '分析一下' + item.symbol))}>{tr('Analyse', '分析')}</button>
+          </li>)}
+      </ul>
+    </>}
+  </section>
+}
+
+export function Result({ card, explanation }: { card: Card; explanation?: string | null }) {
   const { lang, tr } = useLang()
   const navigate = useNavigate()
   switch (card.type) {
+    case 'desk_report':
+      return <DeskReport card={card as DeskReportCard} />
     case 'subscription_review':
       return <SubscriptionReview card={card} />
     case 'upcoming':
@@ -481,8 +506,10 @@ export function Result({ card }: { card: Card }) {
       return <div className="space-y-3"><DepositCards products={card.products} />{card.held?.length > 0 && <DepositHoldings held={card.held} />}</div>
     case 'deposits':
       return <DepositHoldings held={card.held ?? []} />
+    case 'stock_shortlist':
+      return <StockShortlist card={card} />
     case 'savings_plan':
-      return <SavingsPlanCard card={card as never} />
+      return <SavingsPlanCard card={card as never} explanation={explanation} />
     case 'invest_plans': {
       type P = { id: string; symbol: string; name: string; amount_fen: number; day: number; next_on: string; status: string; runs: number; invested_fen: number; units: number; value_fen: number | null }
       const status: Record<string, string> = { active: tr('active', '进行中'), paused: tr('paused', '已暂停'), stopped: tr('stopped', '已停止') }

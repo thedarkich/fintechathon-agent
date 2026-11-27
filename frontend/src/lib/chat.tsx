@@ -21,7 +21,7 @@ type Chat = {
 }
 const ChatContext = createContext<Chat | null>(null)
 
-const BANK_QUERIES = ['conversations', 'bills', 'transfers', 'overview', 'transactions', 'report', 'cards', 'subscriptions', 'wealth', 'scheduled', 'notifications', 'audit', 'phone', 'locks', 'plans', 'payees', 'anomalies', 'clock', 'funds', 'gold', 'deposits']
+const BANK_QUERIES = ['conversations', 'bills', 'transfers', 'overview', 'transactions', 'report', 'cards', 'subscriptions', 'wealth', 'scheduled', 'notifications', 'audit', 'phone', 'locks', 'plans', 'payees', 'anomalies', 'clock', 'funds', 'gold', 'deposits', 'market', 'fund', 'assistant-limits']
 
 /** One conversation shared by every workspace page, so a button on Controls can ask the assistant and land here. */
 export function ChatProvider({ children }: { children: ReactNode }) {
@@ -55,7 +55,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [lang, qc])
 
   const reload = useCallback(async () => {
+    const seen = changes.current
     const body = await api.conversation(conversationId)
+    if (seen !== changes.current || starting.current || sending.current) return
+    onScreen.current = body.conversation_id
     setConversationId(body.conversation_id)
     setMessages(body.messages)
     setEscalated(body.escalated)
@@ -107,8 +110,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     navigate('/assistant')
     try {
       // a message typed straight after "New chat" belongs to the new chat, not the one on screen before it
-      const target = starting.current ? await starting.current.catch(() => conversationId) : conversationId
+      const target = starting.current ? await starting.current : onScreen.current
       const body = await api.chat(message, target, lang, attachmentId)
+      onScreen.current = body.conversation_id
       setConversationId(body.conversation_id)
       setEscalated(body.escalated)
       setMessages((current) => [...current, ...body.messages])
@@ -138,20 +142,26 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [lang, qc, refreshBank, showPlan])
 
   const newConversation = useCallback(async () => {
+    if (starting.current || sending.current) return
     changes.current += 1
-    chosenEmpty.current = true
-    setMessages([])
-    setEscalated(false)
-    setPlanId(null)
     setError('')
     const started = api.newConversation().then((body) => body.conversation_id)
     starting.current = started
     try {
-      setConversationId(await started)
+      const id = await started
+      // Only replace the visible conversation after the server has created it.
+      chosenEmpty.current = true
+      onScreen.current = id
+      setConversationId(id)
+      setMessages([])
+      setEscalated(false)
+      setPlanId(null)
+    } catch (err) {
+      setError(errorText(err, lang))
     } finally {
       if (starting.current === started) starting.current = null
     }
-  }, [])
+  }, [lang])
 
   /** A chat from the history list: its messages come back as they were, cards and all. */
   const openConversation = useCallback(async (id: string) => {
@@ -160,6 +170,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     try {
       const body = await api.conversation(id)
       if (changes.current !== mine) return  // something else was opened or sent meanwhile
+      onScreen.current = body.conversation_id
       setConversationId(body.conversation_id)
       setMessages(body.messages)
       setEscalated(body.escalated)

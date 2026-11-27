@@ -85,7 +85,7 @@
           </view>
           <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this" class="line"><view class="dot"></view><text>{{line}}</text></view>
           <view wx:if="{{!item.closed}}" wx:for="{{item.charts}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="confirm-chart">
-            <chart spec="{{c}}" senior="{{senior}}" />
+            <chart spec="{{c}}" senior="{{senior}}" bind:action="onChartAction" />
           </view>
           <block wx:if="{{!item.closed}}">
             <view class="needs">{{item.needs}}</view>
@@ -115,7 +115,7 @@
             <view wx:for="{{r.lines}}" wx:for-item="line" wx:key="*this" class="receipt-row">
               <view class="dot"></view><text user-select>{{line}}</text>
             </view>
-            <view wx:if="{{r.chart}}" class="receipt-chart"><chart spec="{{r.chart}}" senior="{{senior}}" /></view>
+            <view wx:if="{{r.chart}}" class="receipt-chart"><chart spec="{{r.chart}}" senior="{{senior}}" bind:action="onChartAction" /></view>
             <view wx:if="{{r.say}}" class="receipt-actions">
               <view class="pick ink" data-text="{{r.say}}" bindtap="onChip" aria-role="button">{{t.cancelThese}}</view>
             </view>
@@ -124,9 +124,15 @@
       </view>
 
       <!-- an answer's figures as a chart (backend/app/charts.py works out every number) -->
+      <view wx:elif="{{item.kind === 'choices'}}" class="row bot">
+        <view class="reply-choices">
+          <button wx:for="{{item.options}}" wx:for-item="option" wx:key="say" class="reply-choice"
+            disabled="{{busy}}" data-text="{{option.say}}" bindtap="onChip">{{option.label}}</button>
+        </view>
+      </view>
       <view wx:elif="{{item.kind === 'chart'}}" class="row bot">
         <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
-        <view class="card chart-card"><chart spec="{{item}}" senior="{{senior}}" /></view>
+        <view class="card chart-card"><chart spec="{{item}}" senior="{{senior}}" bind:action="onChartAction" /></view>
       </view>
 
       <view wx:elif="{{item.kind === 'link'}}" class="row bot">

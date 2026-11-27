@@ -46,13 +46,21 @@
 .legend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .legend-value { font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
-/* line: an area under the day's closes, its edge the price */
-.line-high { color: #5f6672; font-size: 22rpx; margin-bottom: 6rpx; font-variant-numeric: tabular-nums; }
-.spark { display: flex; align-items: flex-end; height: 200rpx; border-bottom: 2rpx solid #eceef2; }
-.spark-slot { flex: 1; height: 100%; display: flex; align-items: flex-end; }
-.spark-bar { width: 100%; background: rgba(26, 127, 79, 0.14); border-top: 4rpx solid #1a7f4f; }
-.spark.down .spark-bar { background: rgba(198, 40, 40, 0.10); border-top-color: #c62828; }
-.senior .spark { height: 260rpx; }
+/* Responsive connected line, same 3:1 ratio used in plot.js. */
+.line-high { color: #5f6672; font-size: 22rpx; margin-bottom: 12rpx; }
+.line-plot { position: relative; height: 0; padding-bottom: 33.333333%; margin: 8rpx 4rpx; border-bottom: 2rpx solid #eceef2; background: linear-gradient(to top, #f1f8f4, #ffffff); }
+.line-segment { position: absolute; height: 4rpx; background: #1a7f4f; transform-origin: 0 0; border-radius: 4rpx; }
+.line-plot.down .line-segment { background: #c62828; }
+.offer { padding: 20rpx 0; border-top: 2rpx solid #eceef2; }
+.offer:first-child { border-top: 0; padding-top: 0; }
+.offer-title { font-weight: 650; overflow-wrap: anywhere; }
+.offer-value { font-size: 30rpx; font-weight: 700; margin: 6rpx 0; }
+.offer-detail { color: #5f6672; font-size: 24rpx; }
+.chart-actions { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 20rpx; }
+.chart-action { margin: 0; padding: 18rpx 24rpx; min-height: 88rpx; display: flex; align-items: center; justify-content: center; background: #1a7f4f; color: white; border-radius: 16rpx; font-size: 26rpx; line-height: 1.4; white-space: normal; text-align: left; }
+.chart-action.secondary { color: #176a44; background: #edf6f1; }
+.chart-action::after { border: 0; }
+.senior .offer-detail, .senior .chart-action { font-size: 30rpx; }
 
 /* facts */
 .fact { display: flex; align-items: flex-start; gap: 10rpx; margin-top: 10rpx; font-size: 25rpx; line-height: 1.45; }

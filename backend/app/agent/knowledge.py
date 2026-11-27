@@ -210,10 +210,10 @@ ENTRIES: tuple[Entry, ...] = (
     Entry(
         "risk_levels", ("理财风险等级", "Investment risk levels"),
         ("理财产品按风险从低到高分级，中联银行用 R1 到 R5。买理财前要做风险测评，银行只能卖给你风险等级不高于你测评结果的产品，这叫适当性管理；"
-         "中联银行在你购买时会自动核对。想重新测评，跟我说“重新评估风险等级”。",
+         "中联银行在你购买时会自动核对。客户等级用 C1 到 C5：保守、稳健、平衡、成长、进取。C4 是成长型，本演示银行允许购买 R1–R4 产品，不能购买 R5；这不代表不会亏损。想重新测评，跟我说“重新评估风险等级”。",
          "Investment products are graded by risk from low to high; this bank uses R1 to R5. Before you invest you take a "
          "risk assessment, and a bank may only sell you products at or below your result (suitability); this bank checks "
-         "it when you buy. To take the assessment again, say “reassess my risk level”."),
+         "it when you buy. Customer levels C1–C5 mean Conservative, Cautious, Balanced, Growth and Aggressive. C4 means Growth: this demo bank allows R1–R4 products, but not R5. Losses are still possible. To take the assessment again, say “reassess my risk level”."),
         (WEALTH, RULES),
         (r"(风险等级|r[1-5]|pr[1-5]).{0,6}(是什么|什么意思|啥意思|怎么分|指什么)", r"为什么.{0,8}(不能|买不了|不让我)买", r"适当性",
          r"risk (level|rating)s?.{0,12}(mean|what)", r"why can'?t i buy"),

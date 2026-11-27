@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { clearAdminToken, getAdminToken } from '../api/client'
@@ -7,6 +7,7 @@ import { isOperator, useAuth } from '../lib/auth'
 import { useLang } from '../i18n'
 import { BrandMark } from './Seal'
 import { LangSwitch, ThemeSwitch } from './Toggles'
+import { workspaceSection } from '../lib/navigation'
 
 /** Signing out from the header or from the phone's More sheet. */
 export function useSignOut() {
@@ -36,7 +37,7 @@ export function useWorkspaceLinks(): [string, string][] {
   return ([
     ['/home', tr('Home', '首页')], ['/send', tr('Transfers', '转账')], ['/bills', tr('Spending', '账单')],
     ['/wealth', tr('Invest', '理财')], ['/markets', tr('Markets', '行情')], ['/controls', tr('Cards', '卡片')], ['/subscriptions', tr('Subscriptions', '自动续费')],
-    ['/assistant', tr('Assistant', '助手')], ['/wechat', tr('WeChat (simulated)', '微信助手（模拟）')], ['/ledger', tr('History', '记录')], ['/operator', tr('Staff', '客服')],
+    ['/assistant', tr('Assistant', '助手')], ['/wechat', tr('WeChat', '微信')], ['/ledger', tr('History', '记录')], ['/operator', tr('Staff', '客服')],
   ] as [string, string][]).filter(([to]) => to !== '/operator' || isOperator(user))
 }
 
@@ -115,14 +116,18 @@ export function SiteHeader({ workspace = false, status, extra }: { workspace?: b
   const signedIn = !!user || !!getAdminToken()
   const home = user ? '/home' : getAdminToken() ? '/operator' : '/login'
   const links: [string, string][] = workspace
-    ? workspaceLinks.filter(([to]) => user || to === '/operator')
+    ? workspaceLinks.filter(([to]) => !!user || to === '/operator')
     : [['/?section=scenarios', tr('What it does', '能做什么')], ['/how', tr('How it stays safe', '安全原理')]]
 
   return <header ref={bar} className={`site-header ${workspace ? 'is-workspace' : 'is-public'} ${scrolled ? 'is-scrolled' : ''}`}>
     <div className="site-header-inner">
       <Link to={workspace && user ? '/home' : '/'} className="site-brand" aria-label={tr('Central Union Bank home', '中联银行首页')}><BrandMark size={34} /><span>{tr(t.brand_en, t.brand)}</span></Link>
       <nav ref={nav} className="site-mainnav" aria-label={tr('Main navigation', '主导航')}>
-        {links.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => (isActive || (to === '/wealth' && pathname.startsWith('/fund/'))) && (workspace || to === '/how') ? 'is-active' : ''}>{label}</NavLink>)}
+        {links.map(([to, label]) => {
+          const active = workspace ? workspaceSection(pathname) === to : to === '/how' && pathname === '/how'
+          return <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'is-active' : ''}>{label}</Link>
+        })}
+
       </nav>
       <div className="site-actions">
         <LangSwitch /><ThemeSwitch />

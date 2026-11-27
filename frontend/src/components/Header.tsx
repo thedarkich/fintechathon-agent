@@ -9,6 +9,8 @@ import { SiteHeader } from './SiteChrome'
 const PAGE_TITLES: Record<string, [string, string]> = {
   home: ['Home', '首页'], send: ['Transfers', '转账'], bills: ['Spending', '账单'], wealth: ['Invest', '理财'],
   controls: ['Cards', '卡片'], subscriptions: ['Subscriptions', '自动续费'], assistant: ['Assistant', '助手'],
+  markets: ['Markets', '行情'], stock: ['Stock details', '股票详情'], fund: ['Fund details', '基金详情'],
+  confirm: ['Review action', '确认操作'], wechat: ['WeChat', '微信助手'],
   ledger: ['History', '记录'], operator: ['Staff', '客服'],
 }
 
@@ -19,7 +21,7 @@ export function Header({ compact = false, extra }: { compact?: boolean; extra?: 
   const loc = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
   useEffect(() => {
-    const page = PAGE_TITLES[loc.pathname.slice(1)]
+    const page = PAGE_TITLES[loc.pathname.split('/')[1]]
     document.title = tr('Central Union Bank', '中联银行') + (page ? ' · ' + tr(page[0], page[1]) : '')
   }, [loc.pathname, tr])
   // after a page change, keyboard and screen-reader users start on the new page's content, not back at the menu

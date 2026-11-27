@@ -124,10 +124,10 @@ export function Notice({ tone = 'info', title, children, icon, action, className
 }
 
 /** The page title, with the page's own controls on the right. No intro text: the page shows what it is. */
-export function PageHead({ title, right }: { title: string; right?: ReactNode }) {
+export function PageHead({ title, description, right }: { title: string; description?: string; right?: ReactNode }) {
   return (
     <div className="page-heading mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1>{title}</h1>
+      <div className="min-w-0"><h1>{title}</h1>{description && <p className="mt-2 max-w-2xl text-sm text-ink2">{description}</p>}</div>
       {right}
     </div>
   )

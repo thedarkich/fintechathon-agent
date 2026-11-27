@@ -4,6 +4,7 @@ import { clearAdminToken, getAdminToken } from '../api/client'
 import type { User } from '../api/types'
 import { useLang } from '../i18n'
 import { getDeviceId } from './device'
+import { playSplash } from '../components/FoxySplash'
 
 export type { User }
 type AuthResult = { response: { ok: boolean; status: number }; result: { user?: User; code?: string; message_en?: string; message_zh?: string } }
@@ -36,6 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const revision = useRef(0)
   const signedInRef = useRef(false)
   const setAccount = useCallback((next: User | null) => {
+    // signing in (a form or a demo account, never a page load): Foxy says hello
+    if (next && !signedInRef.current) playSplash('welcome', { name: next.name })
     revision.current++
     signedInRef.current = !!next
     void qc.cancelQueries()

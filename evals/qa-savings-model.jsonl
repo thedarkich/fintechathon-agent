@@ -1,0 +1,7 @@
+{"id": "qa-fixed-zh", "category": "savings", "text": "存一万元定期存款", "expect": {"actions": ["deposit_open"], "status": "awaiting_approval"}}
+{"id": "qa-fixed-en", "category": "savings", "text": "put 5000 in a fixed deposit", "expect": {"actions": ["deposit_open"], "status": "awaiting_approval"}}
+{"id": "qa-emergency-en", "category": "savings", "text": "Help me build an emergency fund based on my income and expenses", "expect": {"actions": ["savings_plan"], "status": "clarifying"}}
+{"id": "qa-emergency-zh", "category": "savings", "text": "帮我根据收入和支出规划应急金", "expect": {"actions": ["savings_plan"], "status": "clarifying"}}
+{"id": "qa-birthday-time", "category": "savings", "text": "my sons birthday is next month, save money for it", "expect": {"actions": ["savings_plan"], "status": "done"}}
+{"id": "qa-deposit-compare", "category": "savings", "text": "What is the difference between a fixed and flexible deposit?", "expect": {"actions": ["savings_products"], "status": "done"}}
+{"id": "qa-fund-code", "category": "funds", "text": "每月10号通过银行定投1000元标普500ETF 513500，今天不要扣款", "expect": {"actions": ["invest_plan_create"], "status_any": ["clarifying", "awaiting_approval"]}}

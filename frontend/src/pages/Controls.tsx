@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Lock } from 'lucide-react'
+import { Lock, Snowflake, SlidersHorizontal, ShieldAlert, ChevronRight, Plus } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { BankCard } from '../api/types'
+import { ActionButton } from '../components/ActionButton'
 import { useLang } from '../i18n'
 import { Badge, EMPTY, LIST, LoadError, Notice, PageHead, PageTabs, Section, useTab } from '../components/bits'
 import { usePhone } from '../components/Verify'
@@ -12,7 +13,6 @@ import { useOverview } from '../lib/bank'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
 import { createPasskey, passkeysSupported } from '../lib/passkey'
-import { SavingsSection } from '../components/Savings'
 
 type Status = { tone: 'ok' | 'err' | 'wait'; text: string } | null
 
@@ -21,33 +21,49 @@ export default function Controls() {
   const [params] = useSearchParams()
   // subscriptions have their own page now; an older link still lands there
   if (params.get('tab') === 'subscriptions') return <Navigate to="/subscriptions" replace />
+  if (params.get('tab') === 'savings') return <Navigate to="/wealth?tab=savings" replace />
   return <CardsPage />
 }
 
 function CardsPage() {
   const { tr, lang } = useLang()
   const overview = useOverview()
-  const { send, pending } = useChat()
+  const { pending } = useChat()
   const [tab, setTab] = useTab(['cards', 'security'] as const, 'cards')
   const [status, setStatus] = useState<Status>(null)
+  const [params, setParams] = useSearchParams()
+  const selected = overview.data?.cards.find((card) => card.id === params.get('card')) ?? overview.data?.cards[0]
+  const chooseCard = (id: string) => { const next = new URLSearchParams(params); next.set('card', id); setParams(next, { replace: true }) }
   const d = overview.data
-  const ask = (text: string) => void send(text)
   const locked = (d?.locks ?? []).length > 0
 
   return (
     <main tabIndex={-1} className="page-content scope-cards">
-      <PageHead title={tr('Cards', '卡片')} />
+      <PageHead title={tr('Cards', '卡片')} description={tr('Choose a card to manage payments, limits and protection.', '选择银行卡，管理支付方式、限额与安全。')}
+        right={tab === 'cards' ? <ActionButton className="btn btn-line px-4" title={tr('New virtual card', '申请虚拟卡')} action="card_apply" args={{ kind: 'virtual' }}
+          description={tr('Online payments only. Set a daily limit up to ¥2,000.', '仅用于网上支付，日限额最高为2,000元。')}
+          fields={[{ name: 'purpose', label: tr('Card label (optional)', '用途（可选）'), optional: true }, { name: 'daily_limit_yuan', label: tr('Daily limit (CNY)', '日限额（元）'), type: 'number', min: 0.01, max: 2000, step: 0.01, value: 2000 }]}><Plus size={16} aria-hidden />{tr('New virtual card', '申请虚拟卡')}</ActionButton> : undefined} />
       <PageTabs label={tr('Cards', '卡片')} value={tab} onChange={setTab}
         options={[['cards', tr('Cards', '银行卡')], ['security', locked ? tr('Security (locked)', '安全（已锁定）') : tr('Security', '安全')]] as const} />
       {!d ? (overview.isError ? <LoadError retry={() => void overview.refetch()} /> : <div className="h-64 animate-pulse rounded-box bg-paper2" />) : <>
-        {tab === 'cards' && <Section title={tr('Your cards', '你的银行卡')}
-          aside={<button type="button" className="btn btn-line px-4 text-sm" disabled={!!pending} onClick={() => ask(tr('Apply for a virtual card for online shopping', '申请一张网购用的虚拟卡'))}>{tr('New virtual card', '申请虚拟卡')}</button>}>
-          <p className="mb-4 max-w-2xl text-sm text-ink2">{tr('Tap a switch to turn it on or off. Making a card safer needs your OK; making it riskier also needs your PIN and a code.', '点开关即可开启或关闭。让卡更安全只需确认；让卡风险更高还需要交易密码和验证码。')}</p>
-          <div className="grid gap-4 md:grid-cols-2">
-            {d.cards.map((c) => <CardTile key={c.id} card={c} ask={ask} busy={!!pending} />)}
-          </div>
-        </Section>}
-        {tab === 'cards' && <SavingsSection />}
+        {tab === 'cards' && <>
+          {!d.cards.length ? <p className={EMPTY}>{tr('No cards yet. Apply for a virtual card to get started.', '暂无银行卡，可以先申请一张虚拟卡。')}</p> : <div className="card-manager">
+            <aside className="card-picker" aria-label={tr('Choose a card', '选择银行卡')}>
+              <h2>{tr('Your cards', '我的银行卡')} <span className="text-ink2">{d.cards.length}</span></h2>
+              <div className="card-picker-list">
+                {d.cards.map((card) => <button key={card.id} type="button" className="card-choice" aria-pressed={selected?.id === card.id}
+                  onClick={() => chooseCard(card.id)} aria-controls="selected-card">
+                  <CardFace card={card} />
+                  <span className="min-w-0 flex-1 text-left"><strong className="block">{card.name}</strong><span className="block text-sm text-ink2">•••• {card.last4}</span></span>
+                  <ChevronRight size={18} aria-hidden className="shrink-0 text-ink2" />
+                </button>)}
+              </div>
+              <p className="mt-4 text-xs leading-5 text-ink2">{tr('Review and confirm changes here. Your settings stay as shown until you confirm.', '在此核对并确认修改，确认前保持当前设置。')}</p>
+              <Link className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-jade hover:underline" to="/wealth?tab=savings">{tr('Looking for deposits? Go to Savings', '查看存款？前往储蓄')}</Link>
+            </aside>
+            {selected && <CardTile key={selected.id} card={selected} busy={!!pending} />}
+          </div>}
+        </>}
 
         {tab === 'security' && <div className="grid items-start gap-8 lg:grid-cols-2">
           <LockPanel />
@@ -83,50 +99,62 @@ function CardFace({ card: c }: { card: BankCard }) {
   )
 }
 
-/** One card: its state and limit, the four switches (tap to change), and what you can do with it. */
-function CardTile({ card: c, ask, busy }: { card: BankCard; ask: (t: string) => void; busy: boolean }) {
+function CardTile({ card: c, busy }: { card: BankCard; busy: boolean }) {
   const { tr } = useLang()
-  const id = c.last4
   const lost = c.status === 'lost'
+  const available = c.status === 'active' || c.status === 'frozen'
   const switches = [
-    ['online', c.online, tr('Online', '网上支付'), tr('online payments', '网上支付')],
-    ['overseas', c.overseas, tr('Overseas', '境外支付'), tr('overseas payments', '境外支付')],
-    ['atm', c.atm, 'ATM', tr('ATM withdrawals', 'ATM 取现')],
-    ['contactless', c.contactless, tr('Contactless', '闪付'), tr('contactless', '闪付')],
+    ['online', c.online, tr('Online payments', '网上支付'), tr('Shopping on websites and in apps', '在网站和应用中付款'), tr('online payments', '网上支付')],
+    ['overseas', c.overseas, tr('Overseas payments', '境外支付'), tr('Payments outside the mainland', '在中国内地以外地区付款'), tr('overseas payments', '境外支付')],
+    ['atm', c.atm, tr('ATM withdrawals', 'ATM 取现'), tr('Withdraw cash from an ATM', '使用自动柜员机提取现金'), tr('ATM withdrawals', 'ATM 取现')],
+    ['contactless', c.contactless, tr('Contactless payments', '闪付'), tr('Tap the card to pay', '感应银行卡付款'), tr('contactless', '闪付')],
   ] as const
   const state = { active: tr('Active', '正常'), frozen: tr('Frozen', '已冻结'), lost: tr('Reported lost', '已挂失'), pending: tr('On its way', '寄送中') }[c.status]
   return (
-    <div className={`card p-5 max-sm:p-4 ${lost ? 'opacity-60' : ''}`}>
-      <div className="flex items-start gap-4">
-        <CardFace card={c} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-            <p className="font-semibold">{c.name} <span className="font-mono text-body font-normal text-ink2">{c.last4}</span></p>
-            <Badge tone={c.status === 'active' ? 'green' : c.status === 'frozen' || lost ? 'red' : 'grey'}>{state}</Badge>
+    <section id="selected-card" aria-label={tr('Selected card', '当前银行卡')} className="card card-detail">
+      <header className="card-detail-heading">
+        <div><p className="text-sm text-ink2">{tr('Managing card', '正在管理')}</p><h2 className="mt-1 text-xl font-semibold">{c.name} <span className="num font-normal text-ink2">•••• {c.last4}</span></h2>
+          <p className="mt-1 text-sm text-ink2">{tr('Expires ', '有效期 ')}{c.expires}</p></div>
+        <Badge tone={c.status === 'active' ? 'green' : c.status === 'frozen' || lost ? 'red' : 'grey'}>{state}</Badge>
+      </header>
+      {available && <>
+        <div className="card-quick-actions">
+          <div><p className="text-sm font-semibold">{c.status === 'frozen' ? tr('Card frozen', '银行卡已冻结') : tr('Temporarily stop this card', '临时停用此卡')}</p>
+            <p className="mt-1 text-xs text-ink2">{tr('Use freeze if the card is misplaced; you can unfreeze it later.', '暂时找不到卡时可先冻结，之后可以解冻。')}</p></div>
+          <ActionButton className="btn btn-line px-4" disabled={busy} action={c.status === 'active' ? 'card_freeze' : 'card_unfreeze'} args={{ card: c.last4 }}
+            title={c.name + ' · ' + (c.status === 'active' ? tr('Freeze card', '冻结银行卡') : tr('Unfreeze card', '解冻银行卡'))}
+            description={tr('Review the selected card before confirming this change.', '请核对所选银行卡后再确认操作。')}>
+            <Snowflake size={16} aria-hidden />{c.status === 'active' ? tr('Freeze card', '冻结银行卡') : tr('Unfreeze card', '解冻银行卡')}</ActionButton>
+        </div>
+        <div className="card-limit-row">
+          <div><p className="text-sm text-ink2">{tr('Daily spending limit', '每日支付限额')}</p><p className="num mt-1 text-2xl font-semibold">{yuan(c.daily_limit_fen)}</p></div>
+          <ActionButton disabled={busy} action="card_limit" args={{ card: c.last4 }} title={c.name + ' · ' + tr('Change limit', '调整限额')}
+            fields={[{ name: 'daily_limit_yuan', label: tr('Daily limit (CNY)', '日限额（元）'), type: 'number', min: 0.01, step: 0.01, value: c.daily_limit_fen / 100 }]}><SlidersHorizontal size={16} aria-hidden />{tr('Change limit', '调整限额')}</ActionButton>
+        </div>
+        <section aria-label={tr('Payment settings', '支付设置')}>
+          <h3 className="mb-1 text-base font-semibold">{tr('Payment settings', '支付设置')}</h3>
+          {c.status === 'frozen' && <p className="mb-2 text-xs text-ink2">{tr('Saved settings are shown below. The card remains frozen until you unfreeze it.', '以下为已保存设置，解冻前银行卡仍处于冻结状态。')}</p>}
+          <div className="card-settings">
+            {switches.map(([key, on, label, description]) => <div key={key} className="card-setting-row">
+              <div className="min-w-0"><p className="font-medium">{label} <span className={'card-setting-state ' + (on ? 'is-on' : '')}>{on ? tr('On', '已开') : tr('Off', '已关')}</span></p><p className="mt-1 text-xs text-ink2">{description}</p></div>
+              <ActionButton className="btn btn-line px-4 text-sm" disabled={busy} action="card_restrict" args={{ card: c.last4, [key]: !on }}
+                ariaLabel={(on ? tr('Turn off ', '关闭') : tr('Turn on ', '开启')) + label} title={c.name + ' · ' + label} description={on ? tr('Turn off this payment method?', '关闭此支付方式？') : tr('Turn on this payment method? Strong verification is required.', '开启此支付方式需要强验证。')}>
+                {on ? tr('Turn off', '关闭') : tr('Turn on', '开启')}</ActionButton>
+            </div>)}
           </div>
-          <p className="mt-1 text-xs text-ink2">{tr(`Daily limit ${yuan(c.daily_limit_fen)}`, `日限额 ${yuan(c.daily_limit_fen)}`)}</p>
-          <p className="text-xs text-ink2">{tr(`Expires ${c.expires}`, `有效期 ${c.expires}`)}</p>
-        </div>
-      </div>
-      {!lost && <>
-        <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-          {switches.map(([key, on, label, word]) => (
-            <button key={key} type="button" disabled={busy} aria-pressed={on}
-              className={`flex min-h-11 flex-col items-center justify-center rounded-box px-2 py-1.5 text-cap font-semibold leading-tight ${on ? 'bg-[var(--accent-wash)] text-jade' : 'bg-[var(--field)] text-ink2'}`}
-              onClick={() => ask(on ? tr(`Turn off ${word} on card ${id}`, `关闭尾号${id}的卡的${word}`) : tr(`Turn on ${word} on card ${id}`, `开通尾号${id}的卡的${word}`))}>
-              <span>{label}</span><span className="text-xs font-semibold">{on ? tr('On', '已开') : tr('Off', '已关')}</span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-rule pt-4">
-          {c.status === 'active'
-            ? <button type="button" className="btn btn-line px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Freeze card ${id}`, `冻结尾号${id}的卡`))}>{tr('Freeze', '冻结')}</button>
-            : <button type="button" className="btn btn-line px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Unfreeze card ${id}`, `解冻尾号${id}的卡`))}>{tr('Unfreeze', '解冻')}</button>}
-          <button type="button" className="btn btn-line px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Change the daily limit of card ${id}`, `调整尾号${id}的卡的限额`))}>{tr('Limit', '限额')}</button>
-          <button type="button" className="btn btn-cinnabar ml-auto px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Report card ${id} lost`, `挂失尾号${id}的卡`))}>{tr('Report lost', '挂失')}</button>
+        </section>
+        <div className="card-loss-area">
+          <div><h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldAlert size={17} aria-hidden />{tr('Lost or stolen?', '银行卡丢失或被盗？')}</h3>
+            <p className="mt-1 text-xs text-ink2">{tr('Report a card that is permanently missing and choose whether to replace it.', '确认卡片丢失时可申请挂失，并选择是否补办。')}</p></div>
+          <ActionButton className="btn btn-line px-4 text-sm text-cinnabar" disabled={busy} action="card_report_lost" args={{ card: c.last4 }}
+            title={c.name + ' · ' + tr('Report lost', '挂失')}
+            description={tr('Reporting lost permanently disables this card. If it is only misplaced, use Freeze instead.', '挂失将永久停用此卡。如只是暂时找不到，请使用冻结。')}
+            fields={[{ name: 'reissue', label: tr('Request a replacement card', '申请补办新卡'), type: 'checkbox', value: true }]}>
+            {tr('Report lost', '挂失')}</ActionButton>
         </div>
       </>}
-    </div>
+      {!available && <p className="mt-6 rounded-xl bg-paper2 p-4 text-sm text-ink2">{lost ? tr('This card has been reported lost. Payment controls are unavailable.', '此卡已挂失，无法调整支付设置。') : tr('This card is on its way. Controls will be available when it is active.', '此卡正在寄送中，启用后可管理支付设置。')}</p>}
+    </section>
   )
 }
 
@@ -134,11 +162,8 @@ function CardTile({ card: c, ask, busy }: { card: BankCard; ask: (t: string) => 
  * through the chat like any other: tightening is a tap, loosening needs the PIN and a code. */
 function AssistantLimitsPanel() {
   const { tr } = useLang()
-  const { send, pending } = useChat()
   const limits = useQuery({ queryKey: ['assistant-limits'], queryFn: api.assistantLimits })
-  const [amount, setAmount] = useState('')
   const l = limits.data
-  const cap = Number(amount)
   return (
     <Section title={tr('What Foxy may pay', '小狐的付款权限')}>
       <div className="card space-y-3 p-4 text-sm" data-testid="assistant-limits">
@@ -151,21 +176,17 @@ function AssistantLimitsPanel() {
             <dd className="font-semibold">{l.known_payees_only ? tr('Only payees saved at least a day', '只付给保存满一天的收款人') : tr('Allowed, by the bank’s rules', '允许（按银行规则）')}</dd>
           </dl>
         )}
-        <form className="flex flex-wrap gap-2" onSubmit={(e) => {
-          e.preventDefault()
-          if (cap > 0) void send(tr(`You may pay at most ${cap} a day for me`, `小狐每天最多帮我付${cap}`))
-        }}>
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
-                 placeholder={tr('Daily cap, ¥', '每日上限（元）')} aria-label={tr('Daily cap in yuan', '每日上限（元）')} className="field w-40" />
-          <button className="btn btn-line" disabled={!!pending || !(cap > 0)}>{tr('Set the cap', '设上限')}</button>
-          {l?.daily_fen !== null && l?.daily_fen !== undefined && (
-            <button type="button" className="btn btn-line" disabled={!!pending} onClick={() => void send(tr('Remove the assistant’s daily cap', '取消小狐的每日上限'))}>{tr('Remove my cap', '取消上限')}</button>
-          )}
-        </form>
-        <button type="button" className="btn btn-line" disabled={!!pending || !l}
-                onClick={() => void send(l?.known_payees_only ? tr('Let the assistant pay new payees', '允许小狐给新收款人付款') : tr('Only pay payees I’ve saved', '只能给保存过的收款人转账'))}>
-          {l?.known_payees_only ? tr('Allow new payees again', '重新允许新收款人') : tr('Only payees I’ve saved', '只付给保存过的收款人')}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <ActionButton action="assistant_limits" title={tr('Set Foxy’s daily cap', '设置小狐每日限额')} disabled={!l}
+            fields={[{ name: 'daily_yuan', label: tr('Daily cap (CNY)', '每日上限（元）'), type: 'number', min: 0.01, max: 50000, step: 0.01, value: l?.daily_fen ? l.daily_fen / 100 : '' }]}>{tr('Set the cap', '设上限')}</ActionButton>
+          {l?.daily_fen != null && <ActionButton action="assistant_limits" args={{ daily_yuan: 0 }} title={tr('Remove my cap', '取消上限')}
+            description={tr('The bank’s limits still apply. Removing your cap requires strong verification.', '银行限额仍然生效，取消个人上限需要强验证。')}>{tr('Remove my cap', '取消上限')}</ActionButton>}
+          <ActionButton action="assistant_limits" args={{ known_payees_only: !l?.known_payees_only }} disabled={!l}
+            title={l?.known_payees_only ? tr('Allow new payees again', '重新允许新收款人') : tr('Only payees I’ve saved', '只付给保存过的收款人')}
+            description={tr('Review the change to Foxy’s payment permissions.', '核对小狐付款权限的变更。')}>
+            {l?.known_payees_only ? tr('Allow new payees again', '重新允许新收款人') : tr('Only payees I’ve saved', '只付给保存过的收款人')}
+          </ActionButton>
+        </div>
       </div>
     </Section>
   )
@@ -253,7 +274,7 @@ function PasskeyPanel({ setStatus }: { setStatus: (s: Status) => void }) {
   }
   return (
     <Section title={tr('Passkeys', '通行密钥')}
-      aside={<button type="button" className="btn btn-line px-4 text-sm" disabled={adding || !passkeysSupported()} onClick={() => void add()}>{adding ? tr('Adding…', '添加中…') : tr('Add', '添加')}</button>}>
+      aside={<button type="button" className="btn btn-line px-4 text-sm" disabled={adding || !passkeysSupported()} onClick={() => void add()}>{adding ? tr('Adding…', '添加中…') : tr('Add passkey', '添加通行密钥')}</button>}>
       {keys.isError && !keys.data ? <LoadError retry={() => void keys.refetch()} /> : keys.data?.items.length
         ? <ul className={LIST}>{keys.data.items.map((k) => <li key={k.id} className="flex justify-between px-4 py-3 text-sm"><span>{k.label || tr('Device', '设备')}</span><span className="font-mono text-xs text-ink2">{k.created_at.slice(0, 10)}</span></li>)}</ul>
         : <p className={EMPTY}>{passkeysSupported() ? tr('Use face or fingerprint unlock instead of an SMS code.', '用面容或指纹代替短信验证码。') : tr('Needs HTTPS and a supported browser.', '需要 HTTPS 和支持的浏览器。')}</p>}

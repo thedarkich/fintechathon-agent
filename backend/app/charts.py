@@ -35,7 +35,7 @@ MAX_ROWS = 6
 
 # answers whose chart says everything the text said (its headline figure, the rows it listed): the chat shows the
 # chart in place of the text
-SHORT = {"report", "spending", "analysis", "balances", "safe_to_spend", "market"}
+SHORT = {"savings_plan", "stock_shortlist", "funds", "invest_plans", "savings_products", "deposits", "report", "spending", "analysis", "balances", "safe_to_spend", "market"}
 # the answers 'show it as a chart' can draw again: reads only, never a step that needs a yes
 REDRAW = {"report", "spending", "transactions", "analyze", "balance", "safe_to_spend", "upcoming", "collections",
           "wealth_holdings", "wealth_products", "wealth_compare", "wealth_recommend", "market_quote", "stock_positions"}
@@ -546,12 +546,118 @@ def gold_chart(card: dict, lang: str) -> dict | None:
                  aria=t(lang, f"参考金价每克{q['cny_g']:.2f}元", f"Reference gold ¥{q['cny_g']:.2f} a gram"))
 
 
+
+def savings_plan_chart(card: dict, lang: str) -> dict:
+    projection = card.get("projection") or {}
+    rows = projection.get("rows") or []
+    parts = []
+    if rows:
+        points = [[t(lang, "现在", "Now"), card.get("have_fen") or 0]]
+        points += [[t(lang, f"第 {r['month']} 月", f"Month {r['month']}"), r["balance_fen"]] for r in rows]
+        drawn = line(t(lang, "预计存款余额", "Projected savings balance"), points, lang, show=money)
+        # These labels are months, not ISO dates; keep their complete, localized words.
+        drawn.update({"from": points[0][0], "to": points[-1][0], "color": "green"})
+        parts.append(drawn)
+    basis = card.get("basis") or [f"{s['label']}: {money(s['fen'])}" for s in card.get("sources", [])[:3]]
+    parts.append(facts(t(lang, "怎么算的 · 你的账户", "How it adds up · your account"),
+                       [{"mark": "=", "text": x} for x in basis[:3]]))
+    warnings = []
+    if card.get("affordable") is False:
+        warnings.append(t(lang, "每月存款超出结余，可降低金额或延长时间。", "The monthly amount exceeds your surplus. Reduce it or allow more time."))
+    if card.get("reserve_ok") is False:
+        warnings.append(t(lang, "存入后应急资金不足，请先保留应急钱。", "This would leave too little emergency cash. Keep that reserve first."))
+    if card.get("fixed_excluded"):
+        warnings.append(t(lang, "一年内要用钱，选择可随时取出的灵活存款。", "Needed within a year: use a flexible deposit with access any time."))
+    if card.get("kind") == "gap":
+        warnings.append(t(lang, "目前收支不足，不建议锁定资金。", "Your cash flow is short; no lock-up is suggested."))
+    parts.append(facts(None, [{"mark": "!", "text": w, "color": AMBER} for w in warnings]))
+    idle = card.get("intent") == "idle"
+    amount = card.get("lockable_fen") if idle else card.get("monthly_fen")
+    title = card.get("goal") or t(lang, "存钱计划", "Savings plan")
+    sub = (t(lang, f"期末约 {money(projection['balance_fen'])} · 利息约 {money(projection['interest_fen'])}",
+             f"At the end ≈ {money(projection['balance_fen'])} · interest ≈ {money(projection['interest_fen'])}") if projection else
+           t(lang, "先保留应急钱和近期账单", "Keep emergency cash and upcoming bills first"))
+    built = chart(title, parts, big={"label": t(lang, "可存入" if idle else "每月存", "Available to save" if idle else "Each month"),
+                  "value": money(amount or 0), "sub": sub},
+                  note=t(lang, "只读估算，不会自动扣款。", "Read-only estimate; no automatic debit. ") + (card.get("assumptions") or ""),
+                  aria=title + " · " + money(amount or 0) + " · " + sub)
+    if card.get("next"):
+        built["actions"] = [card["next"]]
+    return built
+
+
+def shortlist_chart(card: dict, lang: str) -> dict:
+    items = card.get("items") or []
+    rows = []
+    for i in items:
+        rows.append({"label": f"{i['name']} · {i['symbol']}", "value": money(i["total_fen"]),
+                     "detail": t(lang, f"{i['shares']} 股 · 含佣金 · R{i['risk']}", f"{i['shares']} shares · includes commission · R{i['risk']}"),
+                     "hint": i.get("time"),
+                     "actions": [{"label": t(lang, "分析这只股票", "Analyze"),
+                                  "say": t(lang, f"分析{i['symbol']}", f"analyze {i['symbol']}")},
+                                 {"label": t(lang, "详情与买入", "Details & buy"), "url": f"/#/stock/{i['symbol']}"}]})
+    return chart(t(lang, "符合预算的个股", "Stocks within your budget"),
+                 [{"type": "offers", "rows": rows}] if rows else [facts(None, [{"mark": "!", "text": card.get("reason") or t(lang, "暂无匹配", "No matches")}])],
+                 big={"label": t(lang, "扣除近期账单和备用金后的筛选预算", "Screening budget after bills and cash buffer"),
+                      "value": money(card["available_fen"])},
+                 note=t(lang, "按风险等级、最低买入量及持仓集中度筛选，不代表收益预测。股票可能亏损；演示交易。",
+                        "Screened by risk, minimum lot and concentration, not predicted returns. Stocks can lose value; demo trades."))
+
+
+def funds_chart(card: dict, lang: str) -> dict:
+    items = card.get("items") or []
+    rows = []
+    for i in items:
+        moved = i.get("change_pct")
+        rows.append({"label": f"{i['name']} · {i['symbol']}", "value": i["price_text"],
+                     "detail": f"{i['manager_name']} · R{i['risk']} · " + (f"{moved:+.2f}%" if moved is not None else t(lang, "暂无涨跌数据", "Change unavailable")),
+                     "hint": (t(lang, "超出你的风险等级", "Above your risk level") if not i["suitable"] else
+                              t(lang, f"一手约 {money(i['lot_fen'])}", f"One lot ≈ {money(i['lot_fen'])}") if i.get("lot_fen") else t(lang, "暂无报价", "Quote unavailable")),
+                     "actions": [{"label": t(lang, "机构、详情与定投", "Providers, details & monthly"), "url": f"/#/fund/{i['symbol']}"}]})
+    return chart(t(lang, "基金与管理人", "Funds & managers"),
+                 [{"type": "offers", "rows": rows}] if rows else [facts(None, [{"mark": "—", "text": t(lang, "没有符合条件的基金", "No matching funds")}])],
+                 big={"label": t(lang, "符合筛选条件", "Matching your filters"), "value": str(len(items))},
+                 note=t(lang, "基金有风险，历史表现不代表未来收益。", "Funds carry risk. Past performance does not predict future returns."))
+
+
+def invest_plans_chart(card: dict, lang: str) -> dict:
+    status = {"active": t(lang, "进行中", "Active"), "paused": t(lang, "已暂停", "Paused"), "stopped": t(lang, "已停止", "Stopped")}
+    rows = [{"label": i["name"], "value": money(i["amount_fen"]) + t(lang, "/月", "/month"),
+             "detail": f"{i['channel_name']} · {status.get(i['status'], i['status'])}",
+             "hint": t(lang, f"已投入 {money(i['invested_fen'])}", f"Invested {money(i['invested_fen'])}") +
+                     (t(lang, f" · 下次 {i['next_on']}", f" · next {i['next_on']}") if i["status"] == "active" else "")}
+            for i in card.get("items") or []]
+    return chart(t(lang, "我的定投", "Regular investments"), [{"type": "offers", "rows": rows}] if rows else [],
+                 big={"label": t(lang, "每月计划金额", "Planned each month"), "value": money(card["monthly_fen"])},
+                 note=t(lang, "投资有风险。余额或适当性检查不通过时跳过该期。" if rows else "还没有定投，可先查看基金。",
+                        "Investments carry risk. A payment is skipped if funds or suitability checks fail." if rows else "No plans yet. Explore funds first."))
+
+
+def savings_products_chart(card: dict, lang: str) -> dict:
+    rows = [{"label": p["name"], "value": p["rate"], "detail": p["term"] + " · " + p["access"],
+             "hint": p["example"],
+             "actions": [{"label": t(lang, "查看与开立", "Details & open"), "url": "/#/wealth?tab=savings"}]}
+            for p in card.get("products") or []]
+    return chart(t(lang, "存款选择", "Deposit options"), [{"type": "offers", "rows": rows}],
+                 note=t(lang, "演示利率。开立须在银行 App 确认。", "Simulated rates. Opening requires confirmation in the bank app."))
+
+
+def deposits_chart(card: dict, lang: str) -> dict:
+    held = card.get("held") or []
+    rows = [{"label": h["name"], "value": money(h["balance_fen"]),
+             "detail": h["rate"], "hint": t(lang, f"到期 {h['matures_on']}", f"Matures {h['matures_on']}") if h.get("matures_on") else t(lang, "随时存取", "Access any time")}
+            for h in held]
+    return chart(t(lang, "我的存款", "Your deposits"), [{"type": "offers", "rows": rows}] if rows else [],
+                 big={"label": t(lang, "存款余额", "Deposit balance"), "value": money(sum(h["balance_fen"] for h in held))},
+                 note=t(lang, "演示利率。", "Simulated rates."))
+
 BUILDERS = {"report": report, "spending": spending, "analysis": analysis, "balances": balances,
             "safe_to_spend": safe_to_spend, "month_budget": month_budget, "savings_goal": savings_goal,
             "holdings": holdings, "compare": compare, "products": products, "subscriptions": subscriptions,
             "upcoming": upcoming, "collections": collections, "transactions": transactions,
             "market": market_chart, "stock_positions": stock_positions_chart, "market_analysis": market_analysis_chart,
-            "gold": gold_chart}
+            "gold": gold_chart, "savings_plan": savings_plan_chart, "stock_shortlist": shortlist_chart,
+            "funds": funds_chart, "invest_plans": invest_plans_chart, "savings_products": savings_products_chart, "deposits": deposits_chart}
 
 
 def for_card(card: dict | None, lang: str) -> dict | None:

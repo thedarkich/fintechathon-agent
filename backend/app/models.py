@@ -791,3 +791,71 @@ class DepositPosting(SQLModel, table=True):
     amount_fen: int
     txn_id: str | None = None
     created_at: str = Field(default_factory=now_iso)
+
+
+class DeskHistory(SQLModel, table=True):
+    """About five years of daily bars for one instrument, for the AI desk's backtests (app/desk): read on demand, at
+    most a few times a day, and kept apart from MarketSeries so the chart and the alerts keep their one year."""
+
+    symbol: str = Field(primary_key=True)
+    points: list = json_list()  # [day, close, open, high, low, volume], oldest first
+    fetched_at: int
+
+
+class DeskForecast(SQLModel, table=True):
+    """One forecast of the AI desk's overseer: made once per instrument per session, the same for every customer,
+    scored by code once the horizon has passed. Each row carries the hash of the one before it (per instrument), so a
+    forecast can't be changed or dropped after the fact without the chain showing it."""
+
+    __table_args__ = (UniqueConstraint("symbol", "day"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    symbol: str = Field(index=True)
+    day: str  # the session the forecast was made after (its last bar)
+    made_at: str = Field(default_factory=now_iso)
+    horizon: int = 5
+    lean: str  # up | down | flat
+    prob_up: float
+    tech_score: int
+    news_score: int | None = None
+    close: float  # the close it was made at
+    outcome_pct: float | None = None  # the move `horizon` sessions later, once known
+    right: bool | None = None  # None for a flat lean or while waiting
+    scored_at: str | None = None
+    prev_hash: str = ""
+    hash: str = ""
+
+
+class DeskResearch(SQLModel, table=True):
+    """A TradingAgents research note for one instrument, at most one a day: run in the background on Qwen, its text
+    checked by the bank's compliance rules before anyone sees it (app/desk/research.py)."""
+
+    __table_args__ = (UniqueConstraint("symbol", "day", "lang"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    symbol: str = Field(index=True)
+    day: str
+    lang: str
+    status: str = "running"  # running | done | failed
+    text: str = ""
+    sources: list = json_list()
+    removed: list = json_list()  # sentences the compliance check took out
+    error: str | None = None
+    started_at: str = Field(default_factory=now_iso)
+    finished_at: str | None = None
+
+
+class DeskAgents(SQLModel, table=True):
+    """The AI desk's agent team for one instrument, one session, one language (app/desk/agents.py): the technical and
+    news analysts' reports, the bull and bear researchers' cases and the overseer's view, written by Qwen from data
+    the bank's code gathered, checked by the compliance rules, kept for the day so each team meets once."""
+
+    __table_args__ = (UniqueConstraint("symbol", "day", "lang"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    symbol: str = Field(index=True)
+    day: str  # the session the team read (its last bar)
+    lang: str
+    status: str = "running"  # running | done | failed
+    stage: str = "analysts"  # analysts | debate | overseer | done
+    payload: dict = json_dict()
+    error: str | None = None
+    started_at: str = Field(default_factory=now_iso)
+    finished_at: str | None = None
