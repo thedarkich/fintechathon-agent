@@ -398,6 +398,13 @@ html, body { background: var(--bg); }
 .risk-tag > i { width: 8px; height: 8px; border-radius: 2px; }
 .inv-locked { display: inline-flex; min-height: 36px; align-items: center; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .invest-page .btn-ink { background: var(--inv); color: var(--card); }
+/* 行情: the ticker of every price, moving left on a loop; it pauses under the pointer or keyboard focus */
+.ticker { overflow: hidden; padding: 4px; -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.ticker-track { display: flex; gap: 8px; padding-right: 8px; width: max-content; animation: ticker-move linear infinite; }
+.ticker:hover .ticker-track, .ticker:focus-within .ticker-track { animation-play-state: paused; }
+@keyframes ticker-move { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .ticker { overflow-x: auto; } .ticker-track { animation: none; } }
 /* the Invest page's sections, as tabs */
 .inv-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--card); box-shadow: var(--card-shadow); overflow-x: auto; scrollbar-width: none; }
 .inv-tabs button { flex: 1 0 auto; min-height: 40px; padding: 0 18px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }

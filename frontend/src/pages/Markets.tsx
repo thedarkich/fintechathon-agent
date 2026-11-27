@@ -66,17 +66,28 @@ export default function Markets() {
 
   return (
     <main tabIndex={-1} className="page-content scope-wealth markets-page">
-      {/* the world's main indices, like a trading floor's board */}
-      <div className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1" role="list" aria-label={tr('Indices', '主要指数')}>
-        {INDICES.map((s) => items.find((i) => i.symbol === s)).filter((i): i is MarketRow => !!i).map((i) => (
-          <button key={i.symbol} type="button" role="listitem" onClick={() => choose(i.symbol)}
-            className={`card shrink-0 px-3.5 py-2 text-left ${i.symbol === symbol ? 'ring-2 ring-[var(--action)]' : ''}`}>
-            <span className="block text-[11px] text-ink2">{i.name}</span>
-            <span className="num block text-sm font-semibold">{i.price}</span>
-            <span className="num block text-xs font-semibold" style={{ color: tone(i.change_pct) }}>{i.change_pct > 0 ? '+' : ''}{i.change_pct.toFixed(2)}%</span>
-          </button>
-        ))}
-      </div>
+      {/* every index, share and fund, moving past like a trading floor's ticker; it stops while the pointer or the
+          keyboard is on it, and stands still for anyone who asked for less motion */}
+      {(() => {
+        const board = [...INDICES.map((s) => items.find((i) => i.symbol === s)).filter((i): i is MarketRow => !!i),
+          ...items.filter((i) => !INDICES.includes(i.symbol))]
+        if (!board.length) return null
+        return (
+          <div className="ticker -mx-1 mb-5" aria-label={tr('All prices', '全部行情')}>
+            <div className="ticker-track" style={{ animationDuration: `${board.length * 3.2}s` }}>
+              {[...board, ...board].map((i, k) => (
+                <button key={`${i.symbol}-${k}`} type="button" onClick={() => choose(i.symbol)} aria-hidden={k >= board.length || undefined}
+                  tabIndex={k >= board.length ? -1 : 0}
+                  className={`card shrink-0 px-3.5 py-2 text-left ${i.symbol === symbol ? 'ring-2 ring-[var(--action)]' : ''}`}>
+                  <span className="block max-w-[11rem] truncate text-[11px] text-ink2">{i.name}{i.kind !== 'index' ? ` · ${i.symbol}` : ''}</span>
+                  <span className="num block text-sm font-semibold">{i.price}</span>
+                  <span className="num block text-xs font-semibold" style={{ color: tone(i.change_pct) }}>{i.change_pct > 0 ? '+' : ''}{i.change_pct.toFixed(2)}%</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">

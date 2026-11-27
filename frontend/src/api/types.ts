@@ -411,6 +411,13 @@ export interface Fund {
   r1m: number | null; r3m: number | null; r1y: number | null; max_dd_1y: number | null; days: number
   channels?: FundChannel[]
 }
+/** One fund in full (backend app/funds.py profile): today's trading, its size, its year, its chart and channels. */
+export interface FundProfile extends Fund {
+  tracks: string; prev_close: number; day_open: number | null; day_high: number | null; day_low: number | null
+  volume_lots: number | null; turnover_wan: number | null; turnover_rate: number | null; amplitude: number | null
+  limit_up: number | null; limit_down: number | null; size_yi: number | null; check_price: number | null
+  high_52w: number | null; low_52w: number | null; source: string; chart: ChartSpec | null
+}
 /** One way to buy a fund: the bank (场外, by amount) or the partner broker (场内, whole lots). */
 export interface FundChannel { code: 'bank' | 'broker'; name: string; price: string; price_note: string; min: string; min_fen: number; fee: string; fee_bp: number; sell: string; settle: string; plan: string }
 /** A fund held, through one channel. */

@@ -258,3 +258,25 @@ def test_a_monthly_plan_through_the_bank_buys_by_amount(bank, prices):
 def test_a_plan_asks_where_when_the_customer_didn_t_say(bank, prices):
     body = buy(bank, "每月定投1000元沪深300ETF")
     assert body["plan"]["status"] == "clarifying" and options_of(body) == ["bank", "broker"]
+
+
+def test_a_fund_s_card_has_its_day_its_size_its_year_and_both_channels(bank, prices):
+    page = bank.get("/api/market/fund/510300").json()
+    assert page["tracks"] == "沪深300指数" and page["manager_name"] == "华泰柏瑞基金" and page["prev_close"] == 4.150
+    assert page["high_52w"] >= page["low_52w"] > 0 and page["r1m"] is not None
+    assert [c["code"] for c in page["channels"]] == ["bank", "broker"] and page["chart"]
+    assert "已与雅虎财经核对" in page["source"]
+    assert bank.get("/api/market/fund/NVDA").status_code == 404  # a share is not a fund on the shelf
+
+
+def test_the_source_s_day_figures_are_kept_for_china_listed_funds():
+    from app import market as m
+
+    fields = ["1", "沪深300ETF华泰柏瑞", "510300", "4.162", "3.959", "3.973"] + ["0"] * 24 + ["20261127161500"] + ["0"] * 2 \
+        + ["4.162", "3.958", "4.162/30280345/1", "30280345", "1236993", "5.40", "", "", "4.162", "3.958", "5.15", "2335.00",
+           "2335.00", "0.00", "4.355", "3.563"]
+    raw = f'v_sh510300="{"~".join(fields)}";'.encode("gbk")
+    q = m.fetch_quotes(lambda url: raw)["510300"]
+    assert q["market_cap"] == 2335.0
+    assert q["day"]["limit_up"] == 4.355 and q["day"]["limit_down"] == 3.563 and q["day"]["turnover_wan"] == 1236993
+    assert q["day"]["day_high"] == 4.162 and q["day"]["turnover_rate"] == 5.40 and q["day"]["amplitude"] == 5.15

@@ -1061,3 +1061,10 @@ choice offered is the channel and its real costs, not made-up prices. In the cha
 bond fund can be bought monthly with ¥300 (one lot at the broker is about ¥14,000). Funds held through the bank count in
 the combined total and by risk level. 理财 is split into tabs (总览 / 基金 / 黄金 / 银行理财); the gold ETF row left the gold
 table, since it is on the fund shelf with its channels.
+
+Each fund's card (app/funds.py profile, /api/market/fund/{symbol}): opening a fund (its name, 买入 or 定投) shows what it
+follows, who runs it, today's trading from the source (open, high, low, previous close, turnover, volume, turnover
+rate, range, today's limit prices), its size on the exchange (Tencent's market value of the units on issue), the
+52-week range, the 1-month, 3-month and 1-year change and largest fall from the real closes, and a three-month line,
+above the two channels. 行情's top board is a ticker of every index, share and fund, moving on a loop; it stops under
+the pointer or keyboard focus and stands still for anyone who asked for less motion.

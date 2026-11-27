@@ -289,11 +289,17 @@ def fetch_quotes(get: Fetch) -> dict[str, dict]:
         if not f or not price or price <= 0:
             continue
         prev = number(f[4]) or price
-        cap = number(f[45]) if len(f) > 45 and instrument.kind == "stock" else None
+        # a share's market cap; for a China-listed fund the same field is the value of its units on issue (its size)
+        cap = number(f[45]) if len(f) > 45 and (instrument.kind == "stock" or (instrument.kind == "etf" and instrument.market == "cn")) else None
+        day = {}
+        if instrument.market == "cn" and len(f) > 48:
+            day = {"day_open": number(f[5]), "day_high": number(f[33]), "day_low": number(f[34]), "volume_lots": number(f[36]),
+                   "turnover_wan": number(f[37]), "turnover_rate": number(f[38]), "amplitude": number(f[43]),
+                   "limit_up": number(f[47]), "limit_down": number(f[48])}
         at = source_time(instrument.market, f[30] if len(f) > 30 else "")
         out[instrument.symbol] = {"price": price, "prev_close": prev, "change_pct": round((price - prev) / prev * 100, 2) if prev else 0.0,
                                   "market_cap": cap if cap and cap > 0 else None, "full_code": f[2] if len(f) > 2 else None,
-                                  "at": at.isoformat() if at else None}
+                                  "at": at.isoformat() if at else None, "day": day}
     for currency, (code, _) in FX.items():
         f = fields.get(code)
         price = number(f[3]) if f else None
@@ -362,6 +368,8 @@ def refresh(engine, get: Fetch = default_fetch, now: float | None = None, *, che
             moved = row.check_price and abs(q["price"] - row.check_price) / row.check_price > AGREE / 2
             row.price, row.prev_close, row.change_pct = q["price"], q["prev_close"], q["change_pct"]
             row.market_cap, row.full_code, row.at, row.fetched_at = q["market_cap"], q["full_code"] or row.full_code, q["at"], int(now)
+            for key, value in (q.get("day") or {}).items():
+                setattr(row, key, value)
             if moved:
                 row.checked = None  # the price moved since it was checked: check it again before trusting it
             session.add(row)

@@ -18,6 +18,18 @@ from app import market
 from app.market import FUND_GROUPS, MANAGERS
 
 SHELF: tuple[market.Instrument, ...] = tuple(i for i in market.CATALOGUE if i.manager)
+# the index or asset each fund follows
+TRACKS = {
+    "510300": ("沪深300指数", "CSI 300 Index"), "159919": ("沪深300指数", "CSI 300 Index"), "510050": ("上证50指数", "SSE 50 Index"),
+    "510500": ("中证500指数", "CSI 500 Index"), "159845": ("中证1000指数", "CSI 1000 Index"), "159915": ("创业板指数", "ChiNext Index"),
+    "588000": ("上证科创板50成份指数", "STAR 50 Index"), "510880": ("上证红利指数", "SSE Dividend Index"),
+    "515080": ("中证红利指数", "CSI Dividend Index"), "511010": ("上证5年期国债指数", "SSE 5-year Treasury Index"),
+    "511260": ("上证10年期国债指数", "SSE 10-year Treasury Index"), "511880": ("货币市场工具（货币基金）", "Money market instruments"),
+    "513500": ("标普500指数", "S&P 500"), "159941": ("纳斯达克100指数", "Nasdaq-100"), "513100": ("纳斯达克100指数", "Nasdaq-100"),
+    "159920": ("恒生指数", "Hang Seng Index"), "513180": ("恒生科技指数", "Hang Seng TECH Index"),
+    "513050": ("中证海外中国互联网50指数", "CSI Overseas China Internet 50"), "512880": ("中证全指证券公司指数", "CSI All Share Securities Index"),
+    "518880": ("上海金交所黄金现货（Au99.99）", "Shanghai Gold Exchange spot gold (Au99.99)"),
+}
 NOTE = ("近期涨跌按场内收盘价计算，未含分红；过往表现不代表未来。风险等级为合作券商（演示）评级。",
         "Past changes are from closing prices, dividends not added back; past performance doesn't predict the future. "
         "Risk ratings are the demo partner broker's.")
@@ -153,3 +165,27 @@ def channels(instrument: market.Instrument, q: dict, lang: str) -> list[dict]:
          "settle": "交易时间内按实时价成交" if zh else "Fills at the live price in trading hours",
          "plan": "定投按整手" if zh else "Monthly in whole lots"},
     ]
+
+
+def profile(session: Session, instrument: market.Instrument, lang: str, level: int | None) -> dict | None:
+    """Everything about one fund on one card: what it follows and who runs it, today's trading, its size on the
+    exchange, the 52-week range and its past changes, all from the real source and the real closes."""
+    from app.models import MarketQuote
+
+    row = view(session, instrument, lang, level)
+    q = session.get(MarketQuote, instrument.symbol)
+    if row is None or q is None:
+        return None
+    year = market.series(session, instrument, 366)
+    closes = [p[1] for p in year]
+    highs = [p[3] if len(p) > 3 else p[1] for p in year]
+    lows = [p[4] if len(p) > 4 else p[1] for p in year]
+    zh = lang == "zh"
+    return {**row, "tracks": TRACKS.get(instrument.symbol, ("", ""))[0 if zh else 1],
+            "prev_close": q.prev_close, "day_open": q.day_open, "day_high": q.day_high, "day_low": q.day_low,
+            "volume_lots": q.volume_lots, "turnover_wan": q.turnover_wan, "turnover_rate": q.turnover_rate, "amplitude": q.amplitude,
+            "limit_up": q.limit_up, "limit_down": q.limit_down, "size_yi": q.market_cap, "check_price": q.check_price,
+            "high_52w": max(highs) if highs else None, "low_52w": min(lows) if lows else None,
+            "first_close": closes[0] if closes else None, "first_day": year[0][0] if year else None,
+            "source": ("腾讯证券，已与雅虎财经核对" if q.checked else "腾讯证券，第二数据源暂未核对") if zh else
+            ("Tencent Securities, checked against Yahoo Finance" if q.checked else "Tencent Securities, not yet confirmed by a second source")}

@@ -574,6 +574,16 @@ class MarketQuote(SQLModel, table=True):
     checked: bool | None = None  # a second source agreed within 1% (None: not checked since the price moved)
     checked_at: int | None = None
     check_price: float | None = None
+    # the day's trading, as the source gives it for China-listed shares and funds (None elsewhere)
+    day_open: float | None = None
+    day_high: float | None = None
+    day_low: float | None = None
+    volume_lots: float | None = None  # in lots (手) of 100
+    turnover_wan: float | None = None  # in 万 (10,000) yuan
+    turnover_rate: float | None = None  # % of the units on issue that changed hands
+    amplitude: float | None = None  # % between the day's high and low, against the previous close
+    limit_up: float | None = None
+    limit_down: float | None = None
 
 
 class MarketSeries(SQLModel, table=True):

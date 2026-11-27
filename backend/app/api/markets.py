@@ -96,6 +96,28 @@ async def fund_shelf(request: Request, lang: Lang = "zh", user_id: str = Depends
                 "warning": WARNING[0 if lang == "zh" else 1]}
 
 
+@router.get("/fund/{symbol}")
+async def fund_profile(request: Request, symbol: str, lang: Lang = "zh", user_id: str = Depends(require_user)):
+    """One fund in full (app/funds.py profile), its three-month chart and its two channels."""
+    from app import funds
+    from app.agent.actions.wealth import profile
+
+    throttle(request, [("market-read", user_id, 60, 120)])
+    instrument = market.BY_SYMBOL.get(symbol.upper()) if len(symbol) <= 12 else None
+    if instrument is None or instrument.manager is None:
+        raise problem(404, "No such fund.", "没有这只基金。", "SYMBOL_NOT_FOUND")
+    with Session(request.app.state.runtime.engine) as session:
+        user = session.get(UserAccount, user_id)
+        ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=lang)
+        p = profile(ctx)
+        data = funds.profile(session, instrument, lang, p.level if p else None)
+        q = market.quote(session, instrument)
+        if data is None or q is None:
+            raise problem(503, "Market prices can't be read right now.", "行情暂时读不到。", "MARKET_UNAVAILABLE")
+        card = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(session, instrument, PERIOD_DAYS["3m"])}}
+        return {**data, "chart": charts.market_chart(card, lang), "channels": funds.channels(instrument, q, lang)}
+
+
 @router.get("/watchlist")
 async def watchlist(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
     throttle(request, [("market-read", user_id, 60, 120)])

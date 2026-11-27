@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { Fund, FundShelf, GoldOffer, HeldFund, Holding, InvestPlans, Portfolio, Product } from '../api/types'
+import type { Fund, FundProfile, FundShelf, GoldOffer, HeldFund, Holding, InvestPlans, Portfolio, Product } from '../api/types'
 import { useLang } from '../i18n'
 import { LoadError, PageHead } from '../components/bits'
 import { ChartSpec } from '../components/ChartSpec'
@@ -416,7 +416,7 @@ function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string)
         {rows.map((f) => (
           <div key={f.symbol} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols} ${f.suitable ? '' : 'inv-row-off'}`}>
             <div className="col-span-2 min-w-0 lg:col-span-1">
-              <Link to={`/markets?s=${f.symbol}`} className="font-semibold hover:underline">{f.name}</Link>
+              <button type="button" className="text-left font-semibold hover:underline" onClick={() => setPick({ f, mode: 'buy' })}>{f.name}</button>
               <p className="text-xs text-ink2">{f.symbol} · {f.manager_name}</p>
             </div>
             <Cell lg label={tr('Kind', '类型')}><p className="text-sm">{f.group_name}</p></Cell>
@@ -474,7 +474,9 @@ function ChannelPicker({ f, mode, note, busy, close, ask }: { f: Fund; mode: 'bu
           </div>
           <button type="button" className="btn btn-line min-h-9 px-3 text-sm" onClick={close} autoFocus>{tr('Close', '关闭')}</button>
         </div>
-        <div className="inv-table mt-4">
+        <FundFacts symbol={f.symbol} />
+        <h3 className="inv-label mt-5">{mode === 'buy' ? tr('Where to buy', '在哪里买') : tr('Where to invest monthly', '在哪里定投')}</h3>
+        <div className="inv-table mt-2">
           <div className={`inv-thead hidden md:grid ${cols}`}>
             <span>{tr('Where', '渠道')}</span><span className="text-right">{tr('Price', '价格')}</span><span>{tr('Minimum', '起购')}</span>
             <span>{tr('Fees', '费用')}</span><span>{mode === 'buy' ? tr('How it settles', '成交与确认') : tr('Each month', '定投方式')}</span><span />
@@ -496,6 +498,66 @@ function ChannelPicker({ f, mode, note, busy, close, ask }: { f: Fund; mode: 'bu
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** One fund in full: what it follows, today's trading, its size on the exchange, its year and its three-month line.
+ * Every figure is the source's or worked out by the bank from the real closes. */
+function FundFacts({ symbol }: { symbol: string }) {
+  const { tr, lang } = useLang()
+  const zh = lang === 'zh'
+  const q = useQuery({ queryKey: ['fund', symbol, lang], queryFn: () => api.fund(symbol, lang), refetchInterval: 30_000 })
+  const p: FundProfile | undefined = q.data
+  if (!p) return <div className="mt-4 h-40 animate-pulse rounded-box bg-paper2" />
+  const px = (v: number | null) => (v === null ? '—' : `¥${v.toFixed(p.price < 10 ? 3 : 2)}`)
+  const money = (wan: number | null) => {
+    if (wan === null) return '—'
+    if (zh) return wan >= 10_000 ? `${(wan / 10_000).toFixed(2)} 亿` : `${wan.toFixed(0)} 万`
+    const y = wan * 10_000
+    return y >= 1e9 ? `¥${(y / 1e9).toFixed(2)} bn` : `¥${(y / 1e6).toFixed(1)} m`
+  }
+  const size = (yi: number | null) => (yi === null ? '—' : zh ? `${yi.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} 亿` : `¥${(yi / 10).toFixed(1)} bn`)
+  const lots = (l: number | null) => (l === null ? '—' : zh ? `${(l / 10_000).toFixed(1)} 万手` : `${((l * 100) / 1e6).toFixed(1)}m units`)
+  const line = p.chart ? { ...p.chart, big: null, note: null, parts: p.chart.parts.filter((x) => x.type === 'line') } : null
+  const facts: [string, string, string?][] = [
+    [tr('Open · previous close', '今开 · 昨收'), `${px(p.day_open)} · ${px(p.prev_close)}`],
+    [tr('Day high · low', '最高 · 最低'), `${px(p.day_high)} · ${px(p.day_low)}`],
+    [tr('Turnover · volume', '成交额 · 成交量'), money(p.turnover_wan), lots(p.volume_lots)],
+    [tr('Turnover rate · range', '换手率 · 振幅'), `${p.turnover_rate === null ? '—' : p.turnover_rate.toFixed(2) + '%'} · ${p.amplitude === null ? '—' : p.amplitude.toFixed(2) + '%'}`],
+    [tr('Size on the exchange', '场内规模'), size(p.size_yi), tr('units on issue × price', '场内份额 × 价格')],
+    [tr('52-week range', '52周区间'), `${px(p.low_52w)} – ${px(p.high_52w)}`],
+    [tr('1 month · 3 months · 1 year', '近1月 · 近3月 · 近1年'), `${pctText(p.r1m)} · ${pctText(p.r3m)} · ${pctText(p.r1y)}`, tr('closing prices, dividends not added', '按收盘价，未含分红')],
+    [tr("Largest fall in a year · today's limits", '近一年最大回撤 · 涨跌停'), `${p.max_dd_1y === null ? '—' : '−' + p.max_dd_1y.toFixed(1) + '%'}`, `${px(p.limit_down)} – ${px(p.limit_up)}`],
+  ]
+  return (
+    <div className="mt-4">
+      <div className="grid gap-x-8 gap-y-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="num text-[30px] font-bold leading-tight">{p.price_text}</span>
+            <span className={`num text-base font-semibold ${moveTone(p.change_pct, lang)}`}>{pctText(p.change_pct)}</span>
+          </div>
+          <p className="mt-1 text-xs text-ink2">{p.at} · {p.open ? tr('trading', '交易中') : tr('closed, last price', '休市 · 最近价格')}</p>
+          <dl className="mt-3 space-y-1.5 text-sm">
+            <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink2">{tr('Follows', '跟踪')}</dt><dd className="min-w-0">{p.tracks}</dd></div>
+            <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink2">{tr('Run by', '基金管理人')}</dt><dd className="min-w-0">{p.manager_name}</dd></div>
+            <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink2">{tr('Kind · risk', '类型 · 风险')}</dt><dd className="flex min-w-0 items-center gap-2">{p.group_name} · <RiskTag level={p.risk} /></dd></div>
+          </dl>
+          <p className="mt-3 text-xs text-ink2">{p.source}</p>
+        </div>
+        {line && line.parts.length > 0 && <div className="min-w-0"><ChartSpec spec={line} /></div>}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-[var(--inv-rule)] bg-[var(--inv-rule)] md:grid-cols-4">
+        {facts.map(([label, value, sub]) => (
+          <div key={label} className="min-w-0 bg-[var(--card)] px-3.5 py-2.5">
+            <span className="inv-label">{label}</span>
+            <span className="num mt-1 block text-sm font-semibold">{value}</span>
+            {sub && <span className="num block text-xs text-ink2">{sub}</span>}
+          </div>
+        ))}
+      </div>
+      <Link to={`/markets?s=${p.symbol}`} className="mt-3 inline-flex min-h-9 items-center text-sm font-semibold text-[var(--inv)]">{tr('Candles and indicators →', 'K线与技术指标 →')}</Link>
+    </div>
   )
 }
 
