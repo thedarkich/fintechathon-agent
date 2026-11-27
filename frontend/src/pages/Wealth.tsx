@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
+import type { Portfolio } from '../api/types'
 import { useLang } from '../i18n'
-import { Badge, EMPTY, IconDot, LIST, LoadError, PageHead, RatingPills, Section, StatTile } from '../components/bits'
+import { Badge, EMPTY, IconDot, LIST, LoadError, PageHead, RatingPills, Section } from '../components/bits'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
 
@@ -14,6 +15,69 @@ const KIND: Record<string, [string, string]> = { money_market: ['货币基金', 
 function Risk({ level }: { level: number }) {
   const { tr } = useLang()
   return <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-ink2">{tr('Risk', '风险')} <RatingPills value={level} tone={level <= 2 ? 'scope' : 'amber'} label={tr('Risk level', '风险等级')} showValue={false} /><b className="num text-ink">R{level}</b></span>
+}
+
+const RISK_COLOR: Record<number, string> = {
+  1: 'var(--jade)', 2: 'color-mix(in srgb, var(--jade) 50%, var(--amber-pill))', 3: 'var(--amber-pill)',
+  4: 'color-mix(in srgb, var(--amber) 45%, var(--cinnabar))', 5: 'var(--cinnabar)',
+}
+const RISK_NAME: Record<number, [string, string]> = { 1: ['低风险', 'low'], 2: ['中低风险', 'low-medium'], 3: ['中风险', 'medium'], 4: ['中高风险', 'medium-high'], 5: ['高风险', 'high'] }
+
+/** Everything invested, in one place: the bank's own products and the shares at the partner broker. They stay two
+ * accounts (a bank in China may not trade shares itself), so the card shows one total, where each part sits, and
+ * how the whole is split by risk level. */
+function Invested({ p, toHoldings }: { p: Portfolio; toHoldings: () => void }) {
+  const { tr } = useLang()
+  const signed = (fen: number) => `${fen > 0 ? '+' : ''}${yuan(fen)}`
+  const tone = (fen: number) => (fen < 0 ? 'text-cinnabar' : 'text-jade')
+  const split = p.by_risk.map((r) => tr(`R${r.level} ${r.pct}%`, `R${r.level} 占 ${r.pct}%`)).join(tr(', ', '，'))
+  return (
+    <section aria-labelledby="invested-title" className="card min-w-0 p-5 max-sm:p-4 sm:col-span-2">
+      <div className="flex items-center gap-3">
+        <IconDot icon="wallet" size={40} />
+        <span id="invested-title" className="stat-label min-w-0 flex-1">{tr('All my investments', '我的投资')}</span>
+        <span className={`num text-sm font-semibold ${tone(p.gain_fen)}`}>{signed(p.gain_fen)}</span>
+      </div>
+      <p className="stat-value num mt-3">{yuan(p.value_fen)}</p>
+      <p className="mt-1 text-sm text-ink2">{tr('Bank products and partner-broker shares together, at the latest prices', '银行理财加合作券商的股票和基金，按最新价格合计')}</p>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <button type="button" onClick={toHoldings} className="tile flex min-w-0 flex-col items-start p-3 text-left hover:bg-[var(--paper-2)]">
+          <span className="text-sm text-ink2">{tr(`Bank products · ${p.products.count}`, `银行理财 · ${p.products.count} 只`)}</span>
+          <b className="num mt-0.5 text-lg">{yuan(p.products.value_fen)}</b>
+          <span className={`num text-xs font-semibold ${tone(p.products.gain_fen)}`}>{signed(p.products.gain_fen)}</span>
+        </button>
+        <Link to="/markets" className="tile flex min-w-0 flex-col items-start p-3 hover:bg-[var(--paper-2)]">
+          <span className="flex w-full items-center gap-1 text-sm text-ink2">
+            <span className="min-w-0 flex-1">{tr(`Shares and funds · partner broker · ${p.shares.count}`, `股票与场内基金 · 合作券商 · ${p.shares.count} 只`)}</span>
+            <span aria-hidden>→</span>
+          </span>
+          <b className="num mt-0.5 text-lg">{yuan(p.shares.value_fen)}</b>
+          {p.shares.count
+            ? <span className={`num text-xs font-semibold ${tone(p.shares.gain_fen)}`}>{signed(p.shares.gain_fen)}</span>
+            : <span className="text-xs text-ink2">{tr('Real prices: Nvidia, the S&P 500, Moutai…', '真实行情：英伟达、标普500、茅台…')}</span>}
+        </Link>
+      </div>
+      {p.value_fen > 0 && <>
+        <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-[var(--field)]" role="img" aria-label={tr(`By risk level: ${split}`, `按风险等级：${split}`)}>
+          {p.by_risk.map((r) => <span key={r.level} style={{ width: `${(r.value_fen / p.value_fen) * 100}%`, background: RISK_COLOR[r.level] }} />)}
+        </div>
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink2" aria-hidden>
+          {p.by_risk.map((r) => (
+            <li key={r.level} className="flex items-center gap-1.5">
+              <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: RISK_COLOR[r.level] }} />
+              <b className="num text-ink">R{r.level}</b>{tr(RISK_NAME[r.level][1], RISK_NAME[r.level][0])}<span className="num">{r.pct}%</span>
+            </li>
+          ))}
+        </ul>
+      </>}
+      {p.above_profile_fen > 0 && p.profile_level && (
+        <p className="mt-3 text-sm font-semibold text-[var(--amber-ink)]">
+          {tr(`${yuan(p.above_profile_fen)} of it is riskier than your profile (C${p.profile_level}).`, `其中 ${yuan(p.above_profile_fen)} 的风险等级高于你的测评（C${p.profile_level}）。`)}
+        </p>
+      )}
+      {p.shares.unpriced > 0 && <p className="mt-2 text-xs text-ink2">{tr(`${p.shares.unpriced} holding(s) have no price right now and aren't counted.`, `${p.shares.unpriced} 只暂无行情，未计入。`)}</p>}
+    </section>
+  )
 }
 
 /** Card 03, wealth operations: what you hold, your risk level, and the products you may buy. */
@@ -29,17 +93,11 @@ export default function Wealth() {
   const pick = (name: string) => setPicked((all) => all.includes(name) ? all.filter((n) => n !== name) : [...all, name].slice(-4))
   return (
     <main tabIndex={-1} className="page-content scope-wealth">
-      <Link to="/markets" className="card mb-6 flex items-center gap-3 p-4 hover:bg-[var(--field)]">
-        <span className="min-w-0 flex-1"><b>{tr('Shares and funds · partner broker', '股票与场内基金 · 合作券商')}</b>
-          <span className="block text-sm text-ink2">{tr('Real prices for Nvidia, AMD, the S&P 500, Tencent, Moutai and more; buy and sell through the bank app.', '英伟达、AMD、标普500、腾讯、茅台等的真实行情，在银行 App 里买卖。')}</span></span>
-        <span aria-hidden className="text-xl">→</span>
-      </Link>
       <PageHead title={tr('Invest', '理财')}
         right={<button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => ask(tr('Recommend a low-risk product', '推荐一个稳健的理财'))}>{tr('Get a suggestion', '让助手推荐')}</button>} />
       {!d ? (wealth.isError ? <LoadError retry={() => void wealth.refetch()} /> : <div className="h-64 animate-pulse rounded-box bg-paper2" />) : <>
-        <div className="stat-grid grid gap-4 max-sm:gap-3 sm:grid-cols-3">
-          <StatTile icon="wallet" label={tr('Market value', '持仓市值')} value={yuan(d.holdings.value_fen)} sub={tr(`${d.holdings.items.length} holdings`, `${d.holdings.items.length} 只产品`)} />
-          <StatTile icon="trend" label={tr('Total gain', '累计收益')} value={`${d.holdings.gain_fen > 0 ? '+' : ''}${yuan(d.holdings.gain_fen)}`} valueClass="text-jade" />
+        <div className="grid gap-4 max-sm:gap-3 sm:grid-cols-3">
+          <Invested p={d.portfolio} toHoldings={() => document.getElementById('holdings')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
           <div className="card min-w-0 p-5 max-sm:p-4">
             <div className="flex items-center gap-3">
               <IconDot icon="shield" size={40} />
@@ -53,7 +111,7 @@ export default function Wealth() {
           </div>
         </div>
 
-        <Section title={tr('Holdings', '持仓')} className="mt-8">
+        <Section id="holdings" title={tr('Bank products you hold', '理财持仓')} className="mt-8">
           {!d.holdings.items.length ? <p className={EMPTY}>{tr('No holdings.', '没有持仓。')}</p> : (
             <ul className={LIST}>
               {d.holdings.items.map((h) => (

@@ -30,6 +30,7 @@ from app.api.security import (
     session_token,
     session_user_id,
 )
+from app.bank.demo_prune import DEMO_DOMAIN
 from app.bank.seed import remind_now, seed_customer
 from app.models import RateBucket, UserAccount, UserSession
 
@@ -240,11 +241,11 @@ async def demo_start(request: Request, response: Response, body: DemoStart):
     password_hash, pin_hash = await asyncio.gather(asyncio.to_thread(hash_password, secrets.token_urlsafe(24)),
                                                    asyncio.to_thread(hash_password, DEMO_PIN))
     with Session(request.app.state.runtime.engine) as session:
-        user = UserAccount(email=f"demo-{secrets.token_hex(8)}@demo.invalid", name="李明" if body.lang == "zh" else "Li Ming",
+        user = UserAccount(email=f"demo-{secrets.token_hex(8)}{DEMO_DOMAIN}", name="李明" if body.lang == "zh" else "Li Ming",
                            password_hash=password_hash, pin_hash=pin_hash, demo=True)
         session.add(user)
         session.flush()
-        seed_customer(session, user, clock.now(session, user.id))
+        seed_customer(session, user, clock.now(session, user.id), settings.demo_risk_level)
         audit.append(session, user.id, "account_opened", {"seeded": True, "demo": True})
         remind_now(session, user, clock.now(session, user.id))
         session.commit()

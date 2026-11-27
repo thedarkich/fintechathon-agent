@@ -23,7 +23,7 @@ from sqlmodel import select
 
 from app import clock, indicators, market, market_alerts, market_analysis
 from app.agent import compliance
-from app.agent.actions.wealth import LEVEL, profile
+from app.agent.actions.wealth import LEVEL, holdings_run, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
 from app.market import BY_SYMBOL, CHECKER, GROUPS, MARKET, SOURCE
@@ -192,6 +192,30 @@ def positions_run(ctx: Ctx, r: dict) -> dict:
     valued = [i for i in items if i["value_fen"] is not None]
     return {"items": items, "value_fen": sum(i["value_fen"] for i in valued), "cost_fen": sum(i["cost_fen"] for i in valued),
             "gain_fen": sum(i["gain_fen"] for i in valued)}
+
+
+def portfolio_run(ctx: Ctx) -> dict:
+    """Everything invested, in one view: the bank's own products and the shares at the partner broker. They stay two
+    accounts (a bank in China may not trade shares itself), but the customer sees one total, split by risk level, and
+    how much of it sits above their own risk level."""
+    products = holdings_run(ctx, {})
+    shares = positions_run(ctx, {})
+    risk: dict[int, int] = {}
+    for i in products["items"]:
+        risk[i["risk_level"]] = risk.get(i["risk_level"], 0) + i["value_fen"]
+    for i in shares["items"]:
+        if i["value_fen"] is not None and (instrument := BY_SYMBOL.get(i["symbol"])):
+            risk[instrument.risk] = risk.get(instrument.risk, 0) + i["value_fen"]
+    total = products["value_fen"] + shares["value_fen"]
+    level = products["profile_level"]
+    return {"value_fen": total, "gain_fen": products["gain_fen"] + shares["gain_fen"],
+            "products": {"value_fen": products["value_fen"], "gain_fen": products["gain_fen"], "count": len(products["items"])},
+            "shares": {"value_fen": shares["value_fen"], "gain_fen": shares["gain_fen"], "count": len(shares["items"]),
+                       "unpriced": sum(1 for i in shares["items"] if i["value_fen"] is None)},
+            "by_risk": [{"level": k, "value_fen": v, "pct": round(v / total * 100, 1) if total else 0.0}
+                        for k, v in sorted(risk.items()) if v],
+            "profile_level": level,
+            "above_profile_fen": sum(v for k, v in risk.items() if level and k > level)}
 
 
 def positions_reply(ctx: Ctx, r: dict, res: dict) -> str:

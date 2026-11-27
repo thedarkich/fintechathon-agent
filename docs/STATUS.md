@@ -870,8 +870,12 @@ the server from Tencent Securities and each checked against Yahoo Finance (app/m
 agreed within 0.02%, closed markets to the cent). In the chat: '英伟达股价多少', 'AMD和英伟达今天怎么样', '美股今天怎么样', '标普500最近一年走势' answer
 with the price, the day's move, the market cap and a line chart, saying when the market is closed; '买5股SPY' is one
 red card that moves the money by bank-broker transfer to the partner broker (simulated) and buys at the checked price;
-'我的股票', '卖掉SPY'. A single share is R4, so the demo customer (C3) is told why '买10股英伟达' can't go ahead and is
-pointed at index funds; Hong Kong shares need Stock Connect. The Mini Program draws the price chart.
+'我的股票', '卖掉SPY'. A single share is R4 and needs a growth profile (C4) or above: the one-click demo customer is
+成长型 C4 (DEMO_RISK_LEVEL), so '买1股英伟达' goes through on stage, while a registered customer starts at 平衡型 C3 and is
+told why it can't go ahead and pointed at index funds (redoing the risk questionnaire changes that). The concentration
+(at most 20% of the customer's money in one name) and cash-buffer checks apply to everyone. Hong Kong shares need Stock
+Connect. The Mini Program draws the price chart. The 理财 page's 我的投资 card and the home page's 总资产 count the
+bank's products and the partner-broker shares together, split by risk level.
 
 The 行情 page is a full trading screen of our own (frontend/src/components/PriceChart.tsx, plain SVG, no chart
 library): daily candles or a line over 1 month to 1 year, MA5/10/20/60 or Bollinger bands, volume with its 5-day

@@ -11,6 +11,7 @@ from sqlmodel import Session, delete, select
 
 from app import clock
 from app.bank.categories import categorize
+from app.bank.demo_prune import DEMO_DOMAIN
 from app.clock import CST
 from app.models import (
     BankAccount,
@@ -140,7 +141,7 @@ def ensure_products(session: Session) -> None:
             session.add(WealthProduct(**product))
 
 
-def seed_customer(session: Session, user: UserAccount, now: datetime) -> None:
+def seed_customer(session: Session, user: UserAccount, now: datetime, risk_level: int = 3) -> None:
     rng = random.Random(SEED)
     today = now.astimezone(CST).date()
     start = date(today.year - 1, 1, 1)
@@ -318,7 +319,7 @@ def seed_customer(session: Session, user: UserAccount, now: datetime) -> None:
     session.add(Holding(user_id=user.id, product_code="WX0102", principal_fen=1_000_000,
                         value_fen=1_026_890, since=at(today - timedelta(days=270), 10),
                         updated_at=at(today, 0)))
-    session.add(RiskProfile(user_id=user.id, level=3, assessed_at=at(today - timedelta(days=240), 14),
+    session.add(RiskProfile(user_id=user.id, level=risk_level, assessed_at=at(today - timedelta(days=240), 14),
                             answers=[]))
     seed_shares(session, user)
     session.flush()
@@ -331,6 +332,12 @@ def seed_customer(session: Session, user: UserAccount, now: datetime) -> None:
 
 # two index funds (R3, within the demo customer's C3), bought on a real past session at its real close
 SEED_SHARES = (("SPY", 5, 120), ("513100", 2000, 60))
+
+
+def start_level(user: UserAccount, demo_level: int) -> int:
+    """The risk profile an account starts with, and goes back to on a reset: the demo level for a one-click demo
+    account, 平衡型 C3 for everyone else."""
+    return demo_level if user.email.endswith(DEMO_DOMAIN) else 3
 
 
 def seed_shares(session: Session, user: UserAccount) -> None:

@@ -4,7 +4,7 @@ accept in advance, a move set beside its market, and every new customer starting
 from datetime import date, timedelta
 
 import pytest
-from conftest import ORIGIN
+from conftest import ORIGIN, Bank
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 from test_stocks import FakeMarket, buy, texts
@@ -99,3 +99,30 @@ def test_a_new_customer_starts_with_two_index_funds_bought_at_real_past_closes(b
 
 def held_user(client):
     return client.get("/api/me").json()["user"]["id"]
+
+
+def test_a_one_click_demo_customer_is_a_growth_investor_and_may_buy_a_single_share(bank, prices):
+    """On stage the whole share flow can be shown: the demo customer is 成长型 C4, and the same rules still apply."""
+    demo = Bank(TestClient(bank.client.app), bank.runtime)
+    started = demo.client.post("/api/demo/start", json={}, headers={**ORIGIN, "X-Device-Id": "stage"})
+    assert started.status_code == 201
+    assert demo.get("/api/bank/wealth").json()["profile"]["level"] == 4
+    plan = buy(demo, "买1股英伟达")["plan"]
+    assert plan["status"] == "awaiting_approval" and plan["tier"] == "red"
+    assert {c["code"]: c["ok"] for c in plan["checks"]}["SUITABLE"] is True
+    assert demo.verify(plan, pin=started.json()["user"]["demo_pin"]).status_code == 200
+    with Session(bank.runtime.engine) as session:
+        held = session.exec(select(StockPosition).where(StockPosition.user_id == held_user(demo.client),
+                                                        StockPosition.symbol == "NVDA")).one()
+        assert held.shares == 1
+    # a reset brings back the demo customer as they started, a growth investor
+    assert demo.post("/api/demo/reset").status_code == 200
+    assert demo.get("/api/bank/wealth").json()["profile"]["level"] == 4
+
+
+def test_a_registered_customer_still_starts_balanced_and_a_single_share_is_refused(bank, prices):
+    assert bank.get("/api/bank/wealth").json()["profile"]["level"] == 3
+    assert bank.post("/api/demo/reset").status_code == 200
+    assert bank.get("/api/bank/wealth").json()["profile"]["level"] == 3
+    text = texts(bank.chat("买1股英伟达"))
+    assert "R4" in text and "C3" in text

@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 from app import clock
 from app.agent import audit, locks, policy, screening, verify
 from app.agent.actions.queries import card_view, matching, txn_view
+from app.agent.actions.stocks import portfolio_run
 from app.agent.actions.subscriptions import subscriptions_run
 from app.agent.actions.wealth import holdings_run, products_run
 from app.agent.core import Ctx
@@ -59,7 +60,7 @@ async def overview(request: Request, lang: Lang = "zh", user_id: str = Depends(r
         ctx = ctx_for(request, session, user_id, lang)
         accounts = session.exec(select(BankAccount).where(BankAccount.user_id == user_id, BankAccount.status == "open")
                                 .order_by(BankAccount.created_at)).all()
-        holdings = holdings_run(ctx, {})
+        invested = portfolio_run(ctx)
         month = analysis.spending(session, user_id, *analysis.period_bounds("month", ctx.today, 0))
         unread = len(session.exec(select(Notification.id).where(Notification.user_id == user_id,
                                                                  Notification.read.is_(False))).all())
@@ -67,7 +68,8 @@ async def overview(request: Request, lang: Lang = "zh", user_id: str = Depends(r
             "now": clock.iso(ctx.now), "name": ctx.user.name,
             "accounts": [{"id": a.id, "kind": a.kind, "name": a.name if lang == "zh" else a.name_en, "number": a.number,
                           "fen": a.balance_fen, "release_on": a.release_on} for a in accounts],
-            "cash_fen": sum(a.balance_fen for a in accounts), "invest_fen": holdings["value_fen"],
+            "cash_fen": sum(a.balance_fen for a in accounts), "invest_fen": invested["value_fen"],
+            "products_fen": invested["products"]["value_fen"], "shares_fen": invested["shares"]["value_fen"],
             "month_spend_fen": month["spend_fen"], "month_income_fen": month["income_fen"],
             "cards": [card_view(c, ctx) for c in session.exec(select(Card).where(Card.user_id == user_id))],
             "unread": unread, "locks": lock_views(session, user_id, lang),
@@ -157,6 +159,7 @@ async def wealth(request: Request, lang: Lang = "zh", user_id: str = Depends(req
         ctx = ctx_for(request, session, user_id, lang)
         profile = session.get(RiskProfile, user_id)
         return {"holdings": holdings_run(ctx, {}), "products": products_run(ctx, {"risk_max": None, "kind": None}),
+                "portfolio": portfolio_run(ctx),
                 "profile": {"level": profile.level, "assessed_at": profile.assessed_at} if profile else None}
 
 

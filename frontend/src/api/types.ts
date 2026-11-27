@@ -211,7 +211,10 @@ export interface Overview {
   name: string
   accounts: { id: string; kind: 'checking' | 'savings' | 'reserve'; name: string; number: string; fen: number; release_on: string | null }[]
   cash_fen: number
+  /** bank products and partner-broker shares together */
   invest_fen: number
+  products_fen: number
+  shares_fen: number
   month_spend_fen: number
   month_income_fen: number
   cards: BankCard[]
@@ -373,7 +376,19 @@ export interface Candles {
 }
 export interface StockHolding { symbol: string; name: string; shares: number; cost_fen: number; value_fen: number | null; gain_fen: number | null }
 
+/** Everything invested: the bank's own products and the shares at the partner broker, one total split by risk level. */
+export interface Portfolio {
+  value_fen: number
+  gain_fen: number
+  products: { value_fen: number; gain_fen: number; count: number }
+  shares: { value_fen: number; gain_fen: number; count: number; unpriced: number }
+  by_risk: { level: number; value_fen: number; pct: number }[]
+  profile_level: number | null
+  above_profile_fen: number
+}
+
 export interface Wealth {
+  portfolio: Portfolio
   holdings: { items: Holding[]; value_fen: number; gain_fen: number }
   products: { items: Product[]; level: number | null }
   profile: { level: number; assessed_at: string } | null

@@ -51,13 +51,26 @@ def for_chat(text: str) -> str:
 
 
 def shorten(text: str, lang: str) -> tuple[str, bool]:
-    """A long answer cut for the chat, its last line always kept: that is where the risk warning or the source sits
-    ('不构成投资建议', '理财非存款'), and a cut must never drop it."""
+    """A long answer cut for the chat. Two parts are never cut: the last line, where the risk warning or the source
+    sits ('不构成投资建议', '理财非存款'), and the bank's own check of whether a share suits the customer (its ✓/✗
+    lines, the line that heads them and the verdict after them). The cut comes out of the lines before them."""
     lines = text.splitlines()
     if len(lines) <= MAX_LINES:
         return text, False
-    rest = len(lines) - MAX_LINES
-    return "\n".join(lines[:MAX_LINES - 1] + [f"……还有 {rest} 行" if lang == "zh" else f"… {rest} more lines", lines[-1]]), True
+    keep = {len(lines) - 1}
+    marks = [i for i, line in enumerate(lines[:-1]) if line.startswith(("✓", "✗"))]
+    if marks:
+        keep |= set(range(max(marks[0] - 1, 0), min(marks[-1] + 2, len(lines))))
+    room = max(MAX_LINES - 1 - len(keep), 0)  # one line says how many were left out
+    shown = keep | set([i for i in range(len(lines)) if i not in keep][:room])
+    rest = len(lines) - len(shown)
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if i in shown:
+            out.append(line)
+        elif i == min(set(range(len(lines))) - shown):
+            out.append(f"……还有 {rest} 行" if lang == "zh" else f"… {rest} more lines")
+    return "\n".join(out), True
 
 
 def t(lang: str, zh: str, en: str) -> str:

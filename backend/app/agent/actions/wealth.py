@@ -64,8 +64,15 @@ def holdings_reply(ctx: Ctx, r: dict, res: dict) -> str:
     level = res.get("profile_level")
     risk = ctx.t(f"您的风险测评结果：{LEVEL[level][0]}（{res['assessed_on']} 评估）。", f"Your risk profile: {LEVEL[level][1]}, assessed {res['assessed_on']}.") \
         if level else ctx.t("您还没有做过风险测评。", "You have not taken the risk questionnaire yet.")
+    from app.agent.actions.stocks import PARTNER, positions_run  # stocks builds on this module
+    shares = positions_run(ctx, {})
+    broker = [ctx.t(f"另有{PARTNER[0]}的股票和场内基金，市值 {yuan(shares['value_fen'])}，盈亏 {yuan(shares['gain_fen'])}；"
+                    f"两项合计 {yuan(res['value_fen'] + shares['value_fen'])}。说“我的股票”看明细。",
+                    f"Plus shares and exchange-traded funds at {PARTNER[1]} worth {yuan(shares['value_fen'])} "
+                    f"({yuan(shares['gain_fen'])} gain or loss): {yuan(res['value_fen'] + shares['value_fen'])} invested in all. "
+                    "Say “my shares” for the detail.")] if shares["items"] else []
     if not res["items"]:
-        return ctx.t("您目前没有理财持仓。", "You hold no investments.") + "\n" + risk
+        return "\n".join([ctx.t("您目前没有理财持仓。", "You hold no investments."), *broker, risk])
     lines = [ctx.t(f"理财总市值 {yuan(res['value_fen'])}，累计收益 {yuan(res['gain_fen'])}：",
                    f"Investments worth {yuan(res['value_fen'])}, total gain {yuan(res['gain_fen'])}:")]
     lines += [ctx.t(f"· {i['name']}：本金 {yuan(i['principal_fen'])}，市值 {yuan(i['value_fen'])}，收益 {yuan(i['gain_fen'])}（{i['return_pct']:+.2f}%），{i['since']} 起"
@@ -73,7 +80,7 @@ def holdings_reply(ctx: Ctx, r: dict, res: dict) -> str:
                     f"· {i['name']}: invested {yuan(i['principal_fen'])}, now {yuan(i['value_fen'])}, gain {yuan(i['gain_fen'])} ({i['return_pct']:+.2f}%) since {i['since']}"
                     + (f", matures {i['matures_on']}" if i.get("matures_on") else ""))
               for i in res["items"]]
-    return "\n".join([*lines, risk])
+    return "\n".join([*lines, *broker, risk])
 
 
 register(Action(

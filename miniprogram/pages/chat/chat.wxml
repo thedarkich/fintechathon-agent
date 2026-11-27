@@ -19,7 +19,7 @@
   <view wx:if="{{!linked}}" class="family-link" bindtap="goGuardian" aria-role="link">{{t.imFamily}}</view>
 
   <scroll-view scroll-y class="log" scroll-into-view="{{bottom}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
-    <view wx:if="{{!items.length}}" class="welcome">
+    <view wx:if="{{!items.length}}" id="top" class="welcome">
       <view class="hello-card">
         <image class="hero-fox" src="/images/foxy.png" mode="aspectFit" aria-hidden="true"></image>
         <view class="hello">{{t.helloTitle}}</view>

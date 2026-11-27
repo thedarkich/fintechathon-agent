@@ -414,9 +414,10 @@ Page({
   },
 
   scroll() {
-    // scroll-into-view only moves when the id changes
+    // scroll-into-view only moves when the id changes; an empty chat shows the welcome from its top
+    const to = this.data.items.length ? 'end' : 'top'
     this.setData({ bottom: '' })
-    wx.nextTick(() => this.setData({ bottom: 'end' }))
+    wx.nextTick(() => this.setData({ bottom: to }))
   },
 
   onInput(e) {

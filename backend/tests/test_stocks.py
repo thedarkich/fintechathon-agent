@@ -268,6 +268,49 @@ def test_the_mini_program_gets_the_price_as_a_chart_with_its_source_and_time(ban
     assert not [o for o in out if o["kind"] == "text"]  # the chart says it all, its source and time included
 
 
+def test_the_mini_program_cuts_the_statistics_never_the_bank_s_check_or_its_verdict():
+    from app.channels import wechat
+
+    full = (["英伟达 NVDA：$149.30，日涨跌 -3.91%。", "数据时间：11月25日 16:00（美东时间）。"]
+            + [f"统计 {i}" for i in range(7)]
+            + ["按银行的规则，买 1 股（约 ¥994.82）对你来说：", "✗ 风险等级：产品 R4，你的测评 C3",
+               "✓ 集中度：占你的资产 2%", "✓ 现金缓冲：买完还剩 ¥30,000",
+               "不符合银行的规则，现在不适合你买（打 ✗ 的那一项）。",
+               "以上是对过去价格的统计，不预测未来走势，不构成投资建议。股市有风险，入市需谨慎。"])
+    text, cut = wechat.shorten("\n".join(full), "zh")
+    lines = text.splitlines()
+    assert cut and len(lines) == wechat.MAX_LINES
+    assert full[-6:] == lines[-6:]  # the check, its heading, the verdict and the warning
+    assert lines[:2] == full[:2]  # the price stays first
+    assert lines[-7] == "……还有 4 行"
+    assert wechat.shorten("\n".join(f"第 {i} 行" for i in range(20)), "zh")[0].splitlines()[-2:] == ["……还有 9 行", "第 19 行"]
+
+
+def test_the_invest_page_and_the_home_total_count_the_shares_with_the_bank_s_products(bank, prices):
+    before = bank.get("/api/bank/overview").json()
+    empty = bank.get("/api/bank/wealth").json()["portfolio"]
+    assert empty["shares"]["value_fen"] == 0 and empty["value_fen"] == empty["products"]["value_fen"]
+    assert before["invest_fen"] == empty["value_fen"]
+    plan = buy(bank, "买5股SPY")["plan"]
+    assert bank.verify(plan).status_code == 200
+    spy = round(5 * 716.70 * 6.66 * 100)
+    commission = spy * 3 // 10_000
+    portfolio = bank.get("/api/bank/wealth").json()["portfolio"]
+    assert portfolio["shares"] == {"value_fen": spy, "gain_fen": -commission, "count": 1, "unpriced": 0}
+    assert portfolio["value_fen"] == portfolio["products"]["value_fen"] + spy == empty["value_fen"] + spy
+    after = bank.get("/api/bank/overview").json()
+    assert after["invest_fen"] == portfolio["value_fen"] and after["shares_fen"] == spy
+    assert after["products_fen"] == portfolio["products"]["value_fen"]
+    # the money only moved: the home page's total falls by the commission, not by the price of the shares
+    assert after["cash_fen"] + after["invest_fen"] == before["cash_fen"] + before["invest_fen"] - commission
+    levels = {r["level"]: r["value_fen"] for r in portfolio["by_risk"]}
+    assert sum(levels.values()) == portfolio["value_fen"] and levels[3] >= spy  # SPY is an R3 fund
+    level = portfolio["profile_level"]
+    assert portfolio["above_profile_fen"] == sum(v for k, v in levels.items() if level and k > level)
+    reply = texts(bank.chat("我的理财收益怎么样"))
+    assert "另有合作券商的股票和场内基金" in reply and "两项合计" in reply
+
+
 def test_a_slow_source_never_holds_the_database(bank):
     """The first version flushed a write and then waited on the network inside the same transaction: SQLite's one
     writer was held, and every customer's request waited for it, then failed with 503."""
