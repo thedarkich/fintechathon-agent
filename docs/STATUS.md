@@ -1075,3 +1075,20 @@ exchange, open, high, low, turnover, volume, turnover rate, range, limit prices,
 fall), the indicator notes, where to buy it or invest monthly (the two channels), what the customer holds of it and
 their plan in it, and the funds from the same company or of the same kind. Every fund name on 理财, in the chat's fund
 list and on 行情 (for a shelf fund) leads to it; the buy chooser links to it too.
+
+Smart Savings (Foxy Smart Savings PRD V1.0, 27 Nov; app/deposits.py, app/agent/actions/savings.py,
+frontend/src/components/Savings.tsx). Two simulated deposits, labelled as such: FD01 fixed (5.00% simple a year, one
+contract per placement, 12 calendar months to the anniversary or the month's last day, principal and interest back to
+the current account at the start of the maturity date, no early access, repricing changes new contracts only) and FL01
+flexible (named accounts, 0.10% a month on the sum of each day's closing balance ÷ the month's days, half up to the fen
+once, credited after the month closes). Each simulated business day closes in Asia/Shanghai on the bank's clock;
+missed closes and maturities catch up in order; each posting has a write-once key (holding, business date, event), so
+retries never pay twice. The old 1.00% one-year deposit (DP0012) left the shelf. Conversations: A both deposits
+compared; B an implied goal ('想6个月后买一台8000的电脑') asks first, then for set-aside money, monthly surplus and emergency
+cash, reads the current account only with permission, and shows a read-only plan with each input's source (the PRD's
+laptop example: ¥1,000 a month, ¥8,033.07); C money not needed for a year suggests a fixed amount after the reserve and
+coming payments; D no surplus explains the gap and suggests no lock-up; E a fixed deposit for money needed within 12
+months is blocked, and switching to flexible still needs its own approval (declining posts nothing). Opening a
+flexible deposit is a yellow card, a fixed one red; approval is bound to product, amount, source and terms version
+(changed terms refuse at run). The old savings_goal stays for an explicit '存钱计划'. The 卡片 page has a Savings section
+(lock card, wallet card, your deposits with top-up and withdrawal); the chat shows the same cards.

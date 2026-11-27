@@ -146,7 +146,9 @@ PRODUCT_WORDS = {
 
 
 def find_product(session: Session, text: str) -> Found:
-    products = list(session.exec(select(WealthProduct)))
+    from app.bank.seed import RETIRED
+
+    products = list(session.exec(select(WealthProduct).where(WealthProduct.code.not_in(RETIRED))))
     query = norm(text)
     exact = [p for p in products if query in {norm(p.code), norm(p.name), norm(p.name_en)}]
     if exact:

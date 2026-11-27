@@ -1,4 +1,4 @@
-import type { Candles, ChartSpec, FundProfile, FundShelf, GoldView, MarketRow, StockHolding,
+import type { Candles, ChartSpec, DepositHolding, DepositProduct, FundProfile, FundShelf, GoldView, MarketRow, StockHolding,
   AuditEntry,
   AuditLabels,
   ChatResult,
@@ -218,6 +218,7 @@ export const api = {
   marketCandles: (symbol: string, lang: Lang) => request<Candles>(`/api/market/candles/${encodeURIComponent(symbol)}?lang=${lang}`),
   gold: (lang: Lang) => request<GoldView>(`/api/market/gold?lang=${lang}`),
   fund: (symbol: string, lang: Lang) => request<FundProfile>(`/api/market/fund/${encodeURIComponent(symbol)}?lang=${lang}`),
+  deposits: (lang: Lang) => request<{ products: DepositProduct[]; held: DepositHolding[]; note: string }>(`/api/bank/deposits?lang=${lang}`),
   funds: (lang: Lang) => request<FundShelf>(`/api/market/funds?lang=${lang}`),
   marketPositions: (lang: Lang) => request<{ items: StockHolding[]; value_fen: number; gain_fen: number; chart: ChartSpec | null }>(`/api/market/positions?lang=${lang}`),
   scheduled: () => request<Scheduled>('/api/bank/scheduled'),

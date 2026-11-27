@@ -27,7 +27,10 @@ from app.agent.planner import Planner, PlanOut, StepOut, validate
 from app.llm import ModelUnavailable
 from app.models import Conversation, Message, Payee, Plan, Upload, UserAccount
 
-NUMERIC_FIELDS = {"amount_yuan", "total_yuan", "daily_limit_yuan", "horizon_months"}
+NUMERIC_FIELDS = {"amount_yuan", "total_yuan", "daily_limit_yuan", "horizon_months",
+                  # Smart Savings (actions/savings.py)
+                  "target_yuan", "months", "earmarked_yuan", "surplus_yuan", "reserve_yuan", "commitments_yuan"}
+ZERO_FIELDS = {"earmarked_yuan", "commitments_yuan", "reserve_yuan"}  # questions where "none" is a real answer
 
 
 def detect_lang(text: str, fallback: str) -> str:
@@ -424,6 +427,8 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
             numbers = offline.amounts(clean)
             if len(numbers) == 1 and len(clean) <= 16 and not offline.unclear_amount(clean):
                 answer = numbers[0]
+            elif pending.ask["field"] in ZERO_FIELDS and re.fullmatch(r"\s*(0|零|没有|没|无|一分没有|none|nothing|no|zero)[。.!！\s]*", clean, re.IGNORECASE):
+                answer = 0
         if answer is None and pending.ask["field"] == "when":
             moment, _ = offline.when_from(clean, ctx.today)
             answer = moment

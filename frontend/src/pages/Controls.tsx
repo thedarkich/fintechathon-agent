@@ -12,6 +12,7 @@ import { useOverview } from '../lib/bank'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
 import { createPasskey, passkeysSupported } from '../lib/passkey'
+import { SavingsSection } from '../components/Savings'
 
 type Status = { tone: 'ok' | 'err' | 'wait'; text: string } | null
 
@@ -46,6 +47,7 @@ function CardsPage() {
             {d.cards.map((c) => <CardTile key={c.id} card={c} ask={ask} busy={!!pending} />)}
           </div>
         </Section>}
+        {tab === 'cards' && <SavingsSection />}
 
         {tab === 'security' && <div className="grid items-start gap-8 lg:grid-cols-2">
           <LockPanel />

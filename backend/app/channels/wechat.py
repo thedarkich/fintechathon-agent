@@ -19,7 +19,8 @@ PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "an
          "balances": "/home", "notifications": "/home", "cards": "/controls", "subscriptions": "/subscriptions",
          "holdings": "/wealth", "products": "/wealth", "compare": "/wealth", "scheduled": "/send", "payees": "/send",
          "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home",
-         "market": "/markets", "stock_positions": "/markets", "market_analysis": "/markets", "gold": "/wealth", "funds": "/wealth", "invest_plans": "/wealth"}
+         "market": "/markets", "stock_positions": "/markets", "market_analysis": "/markets", "gold": "/wealth", "funds": "/wealth", "invest_plans": "/wealth",
+         "savings_products": "/controls", "savings_plan": "/controls", "deposits": "/controls"}
 # the Mini Program's own pages for the same answers (miniprogram/pages): opened there instead of a link to copy
 MINI_PROGRAM_PAGES = {"balances": "/pages/accounts/accounts", "safe_to_spend": "/pages/accounts/accounts",
                       "spending": "/pages/spending/spending", "report": "/pages/spending/spending",

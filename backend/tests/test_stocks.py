@@ -9,7 +9,7 @@ import pytest
 from sqlmodel import Session, select
 
 from app import charts, market
-from app.models import Holding, MarketQuote, StockPosition, WealthProduct
+from app.models import MarketQuote, StockPosition
 
 PRICES = {  # symbol: (name, full code, price, previous close, source time, market cap in 亿)
     "NVDA": ("英伟达", "NVDA.OQ", 149.30, 155.38, "2026-11-25 16:00:02", 36051.47),
@@ -220,38 +220,24 @@ def test_the_chart_s_axis_says_the_year_over_a_long_period():
 
 
 def test_the_one_year_products_say_what_they_are_and_promise_nothing(bank):
-    text = texts(bank.chat("定期存款利率多少"))
-    assert "一年期定期存款" in text and "年利率 1.00%" in text and "受存款保险保障" in text
-    assert "稳利一年封闭" in text and "业绩比较基准 3.00%（不代表实际收益）" in text
+    deposit = texts(bank.chat("定期存款利率多少"))  # the Smart Savings fixed deposit (tests/test_savings.py)
+    assert "年利率 5.00%" in deposit and "演示参数" in deposit
+    closed = texts(bank.chat("稳利一年封闭收益多少"))
+    assert "稳利一年封闭" in closed and "业绩比较基准 3.00%（不代表实际收益）" in closed
     for word in ("保本", "保证收益", "稳赚", "无风险"):
-        assert word not in text
+        assert word not in deposit + closed
 
 
-def test_a_closed_product_is_locked_for_a_year_and_a_deposit_can_come_out_early_without_interest(bank):
+def test_a_closed_product_is_locked_for_a_year_and_so_is_a_fixed_deposit(bank):
     closed = bank.chat("买1万稳利一年封闭")["plan"]
     assert "封闭一年" in closed["steps"][0]["text"] and "前不能赎回" in closed["steps"][0]["text"]
     assert bank.verify(closed).status_code == 200
     assert "到期前不能赎回" in texts(bank.chat("赎回稳利一年封闭"))
 
-    deposit = bank.chat("存5000一年定期")["plan"]
-    assert {c["code"]: c["en"] for c in deposit["checks"]}["RISK_WARNING"].startswith("A fixed deposit is covered")
+    deposit = bank.chat("存5000定期")["plan"]
+    assert deposit["tier"] == "red" and "到期前不能支取" in deposit["steps"][0]["text"]
     assert bank.verify(deposit).status_code == 200
-    early = bank.chat("赎回一年期定期存款")["plan"]
-    assert "提前支取，只按活期利率计息" in early["steps"][0]["text"]
-    assert "¥5,000.00" in early["steps"][0]["text"]
-
-
-def test_after_a_year_the_term_pays_its_year(bank):
-    assert bank.verify(bank.chat("存1万一年定期")["plan"]).status_code == 200
-    for _ in range(7):  # the demo clock, 60 days at a time
-        assert bank.post("/api/demo/advance", {"days": 60}).status_code == 200
-    plan = bank.chat("赎回一年期定期存款")["plan"]
-    assert "已到期，含一年利息" in plan["steps"][0]["text"] and "¥10,100.00" in plan["steps"][0]["text"]
-    assert bank.approve(plan).status_code == 200
-    with Session(bank.runtime.engine) as session:
-        product = session.get(WealthProduct, "DP0012")
-        assert product.lock_days == 365
-        assert session.exec(select(Holding).where(Holding.product_code == "DP0012")).first() is None
+    assert "到期前不能支取" in texts(bank.chat("把定期取出来"))
 
 
 def test_the_mini_program_gets_the_price_as_a_chart_with_its_source_and_time(bank, prices):

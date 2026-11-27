@@ -417,3 +417,15 @@ async def passkey_add(request: Request, body: PasskeyIn, user_id: str = Depends(
             raise problem(exc.status, exc.en, exc.zh, exc.code) from None
         session.commit()
         return {"id": key.id[:12], "label": key.label}
+
+
+@router.get("/bank/deposits")
+async def deposits_view(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
+    """Smart Savings on the Cards page: both deposits and what the customer holds (actions/savings.py)."""
+    from app import deposits
+    from app.agent.actions.savings import holdings, product_view
+
+    with Session(request.app.state.runtime.engine) as session:
+        ctx = ctx_for(request, session, user_id, lang)
+        return {"products": [product_view(ctx, p) for p in deposits.CATALOGUE.values()], "held": holdings(ctx),
+                "note": deposits.SIMULATED[0 if lang == "zh" else 1]}

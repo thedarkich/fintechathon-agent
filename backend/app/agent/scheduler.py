@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 
 from sqlmodel import Session, select
 
-from app import clock
+from app import clock, deposits
 from app.agent import audit, executor, policy
 from app.agent.actions import REGISTRY, funds
 from app.agent.core import TIERS, Ctx
@@ -270,6 +270,7 @@ def tick(session: Session, user: UserAccount, lang: str = "zh") -> None:
     release_reserves(ctx)
     savings_plans(ctx)
     funds.run_due(ctx)
+    deposits.settle(session, user.id, ctx.today)
     collections(ctx)
     reminders(ctx)
     session.commit()

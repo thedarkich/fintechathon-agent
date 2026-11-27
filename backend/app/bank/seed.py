@@ -69,12 +69,6 @@ PRODUCTS = [
          description_en="Overseas markets, with currency risk. Redemption takes T+7."),
     # a fixed term: the money stays in for a year. The deposit's rate is a contract (and deposit insurance covers it);
     # the closed-end product only has a benchmark, which is not a promise (资管新规: no guaranteed returns)
-    dict(code="DP0012", name="一年期定期存款", name_en="One-Year Fixed Deposit", kind="deposit",
-         risk_level=1, annual_yield_bp=100, return_1y_bp=100, max_drawdown_bp=0, min_fen=5_000,
-         redeem_days=0, fee_bp=0, lock_days=365,
-         description="年利率 1.00%，到期一次付息；属于存款，受存款保险保障（同一家银行每人最高 50 万元）。可以提前支取，但只按活期利率计息。",
-         description_en="1.00% a year, paid at maturity. A deposit, covered by deposit insurance (up to ¥500,000 per person per "
-                        "bank). It can come out early, but then earns only the demand rate."),
     dict(code="WX0612", name="稳利一年封闭", name_en="Steady One-Year Closed-End", kind="closed",
          risk_level=2, annual_yield_bp=300, return_1y_bp=0, max_drawdown_bp=40, min_fen=1_000_000,
          redeem_days=1, fee_bp=0, lock_days=365,
@@ -127,6 +121,10 @@ def at(day: date, hour: int, minute: int = 0) -> str:
 def reset_customer(session: Session, user_id: str) -> None:
     """Remove the customer's bank and conversation data (the audit log is kept)."""
     from app.models import (
+        DepositClose,
+        DepositContract,
+        DepositPosting,
+        FlexibleDeposit,
         FundHolding,
         FundOrder,
         GoldHolding,
@@ -142,8 +140,14 @@ def reset_customer(session: Session, user_id: str) -> None:
     for table in (Txn, Payee, Card, BankAccount, Subscription, ScheduledTransfer, Collection,
                   Holding, RiskProfile, Order, Plan, Message, Conversation, SmsMessage,
                   Notification, SafetyLock, DemoClock, DemoFault, Transfer, PayeeMessage,
-                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure, GoldHolding, GoldTrade, InvestPlan, FundHolding, FundOrder):
+                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure, GoldHolding, GoldTrade, InvestPlan, FundHolding, FundOrder,
+                  DepositContract, FlexibleDeposit, DepositClose, DepositPosting):
         session.exec(delete(table).where(table.user_id == user_id))
+
+
+# products no longer offered (DP0012, the 1.00% one-year deposit, gave way to FD01 in app/deposits.py); holdings already
+# bought keep their terms, nothing new is sold
+RETIRED = {"DP0012"}
 
 
 def ensure_products(session: Session) -> None:

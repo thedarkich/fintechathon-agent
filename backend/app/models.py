@@ -727,3 +727,67 @@ class FundOrder(SQLModel, table=True):
     fee_fen: int
     at: str
     plan_id: str | None = None
+
+
+# --- Smart Savings: two simulated deposits (app/deposits.py, app/agent/actions/savings.py) ---
+
+
+class DepositContract(SQLModel, table=True):
+    """One FD01 fixed-deposit placement: its own principal, rate and dates, snapshotted at opening."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    product_code: str
+    terms_version: str
+    account_id: str  # the BankAccount (kind fixed) that holds the principal until maturity
+    source_account_id: str
+    principal_fen: int
+    annual_bp: int  # the opening rate; repricing changes new contracts only
+    interest_fen: int  # projected at opening: principal × rate, to the fen
+    opened_on: str
+    matures_on: str
+    status: str = "open"  # open | matured
+    paid_txn_id: str | None = None
+    plan_id: str | None = None
+    created_at: str = Field(default_factory=now_iso)
+
+
+class FlexibleDeposit(SQLModel, table=True):
+    """One named FL01 flexible-deposit account (its money is in the BankAccount of kind flexible)."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    product_code: str
+    terms_version: str
+    account_id: str
+    name: str
+    opened_on: str
+    closed_through: str | None = None  # the last business day closed (its closing balance recorded)
+    status: str = "open"  # open | closed
+    plan_id: str | None = None
+    created_at: str = Field(default_factory=now_iso)
+
+
+class DepositClose(SQLModel, table=True):
+    """A flexible account's balance when a simulated business day closed (Asia/Shanghai)."""
+
+    __table_args__ = (UniqueConstraint("account_id", "day"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    account_id: str = Field(index=True)
+    day: str
+    balance_fen: int
+
+
+class DepositPosting(SQLModel, table=True):
+    """An interest or maturity posting, keyed by holding, business date and event: it can be written once only."""
+
+    __table_args__ = (UniqueConstraint("holding_id", "business_date", "event"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    holding_id: str
+    business_date: str
+    event: str  # interest | maturity
+    amount_fen: int
+    txn_id: str | None = None
+    created_at: str = Field(default_factory=now_iso)

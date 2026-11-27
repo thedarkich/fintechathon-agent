@@ -977,6 +977,83 @@ def stocks(text: str, money: list[float]) -> PlanOut | None:
     return one("market_quote", {"symbols": symbols[:6], "period": stock_period(text)})
 
 
+SAVE_IDLE = re.compile(r"(一年|1年|12个月|十二个月)(内|里|之内)?(都|应该|大概|可能)?(用不[到上着]|不用|不会用|不需要)|"
+                       r"won'?t need .{0,30}(for a year|this year|for 12 months)", re.IGNORECASE)
+SAVE_STRUGGLE = re.compile(r"(存|攒)不(下|住)钱|(存|攒)不下来|总是(存|攒)不|never (seem to )?save|can'?t (seem to )?save|struggl\w* to save", re.IGNORECASE)
+SAVE_SPARE = re.compile(r"闲钱.{0,8}(利息|生息|存)|(想|要).{0,6}(吃|赚|拿)利息|存款(利率|利息)|(定期|活期|灵活)存款.{0,4}(利率|利息|哪个好|区别)|"
+                        r"spare (cash|money).{0,30}(interest|save)|earn (some )?interest|deposit rates?", re.IGNORECASE)
+GOAL_THING = re.compile(r"(买|换|去|办|付|交|准备|置办|装修|旅行|旅游|聚会|婚礼|学费)|\b(buy|get|trip|party|wedding|tuition|laptop|phone)\b", re.IGNORECASE)
+
+
+def months_from(text: str) -> int | None:
+    """'6个月后', '半年', '两个月后', 'in six months', '明年' (12): the months until the money is needed."""
+    low = text.lower()
+    if m := re.search(r"(\d{1,3}|[一二两三四五六七八九十]{1,3})\s*个?月", text):
+        value = int(m.group(1)) if m.group(1).isdigit() else int(cn_number(m.group(1)) or 0)
+        return value or None
+    if "半年" in text:
+        return 6
+    if re.search(r"下个?月", text):
+        return 1
+    if re.search(r"(一|1)\s*年|明年", text):
+        return 12
+    words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+    if m := re.search(r"\b(\d{1,3}|" + "|".join(words) + r")\s+months?\b", low):
+        return int(m.group(1)) if m.group(1).isdigit() else words[m.group(1)]
+    if re.search(r"\bnext month\b", low):
+        return 1
+    if re.search(r"\b(a|one) year\b|\bnext year\b", low):
+        return 12
+    return None
+
+
+def savings(text: str, money: list[float]) -> PlanOut | None:
+    """Smart Savings (actions/savings.py): the two deposits, a goal plan, opening, topping up and withdrawing. A plan is
+    read-only and asks before it reads the account; the old savings_goal stays for an explicit '存钱计划'."""
+    low = text.lower()
+    if has(text, "转账", "转给", "定期转", "还款", "付款", "transfer", "send money", "pay "):
+        return None  # 定期转账 is a scheduled transfer, never a deposit
+    amount = next((m for m in money if m >= 1), None)
+    fixed = has(text, "定期存款", "定期", "定存", "fixed deposit", "term deposit", "fixed saver")
+    flexible = has(text, "灵活存款", "灵活储蓄", "flexible deposit", "flexible saving", "easy access")
+    if has(text, "我的存款", "存款情况", "存款有哪些", "my deposits", "my savings accounts"):
+        return one("deposits_list")
+    if SAVE_SPARE.search(text) or ((fixed or flexible) and has(text, "利率", "利息", "多少", "哪个好", "区别", "rate", "interest", "difference")
+                                    and not amount):
+        return one("savings_products")
+    if (fixed or flexible) and has(text, "取出", "取回", "支取", "取钱", "取", "提前", "withdraw", "take out", "cash out"):
+        name = re.search(r"从(?:灵活存款)?[“\"]?([一-鿿A-Za-z0-9]{1,12}?)[”\"]?(?:里|中)?取", text)
+        return one("deposit_withdraw", {"fixed": fixed and not flexible, "amount_yuan": amount,
+                                        "name": name.group(1) if name and name.group(1) not in ("灵活存款", "灵活") else None})
+    if flexible and amount and has(text, "再存", "追加", "存入", "top up", "add"):
+        return one("deposit_topup", {"amount_yuan": amount})
+    if (fixed or flexible) and amount and has(text, "存", "开", "放", "买", "办", "put", "open", "deposit", "start"):
+        named = re.search(r"叫[“\"]?([一-鿿A-Za-z0-9]{1,12})[”\"]?|called\s+[\"“]?([A-Za-z0-9 ]{1,20}?)[\"”]?(?:\s+with|$|,)", text)
+        need = months_from(text) if fixed and GOAL_THING.search(text) else None
+        return one("deposit_open", {"product": "FD01" if fixed and not flexible else "FL01", "amount_yuan": amount,
+                                    "name": next((g for g in named.groups() if g), None) if named else None, "need_months": need})
+    if (fixed or flexible) and has(text, "开一个", "开个", "开立", "我要存", "想存", "帮我存", "open a", "open one", "start a"):
+        return one("deposit_open", {"product": "FD01" if fixed and not flexible else "FL01"})
+    # a flexible deposit by its own name: '从旅行取500', '往旅行再存1000'
+    if amount and (m := re.search(r"从[“\"]?([\u4e00-\u9fffA-Za-z0-9]{1,12}?)[”\"]?(?:里|中)?(?:取出?|拿)", text)) \
+            and m.group(1) not in ("储蓄", "储蓄账户", "活期", "活期账户", "银行卡", "卡", "ATM", "atm", "账户", "余额宝", "微信", "支付宝"):
+        return one("deposit_withdraw", {"name": m.group(1), "amount_yuan": amount})
+    if amount and (m := re.search(r"往[“\"]?([\u4e00-\u9fffA-Za-z0-9]{1,12}?)[”\"]?(?:里)?(?:再|追加)存", text)) \
+            and m.group(1) not in ("储蓄", "储蓄账户", "活期", "活期账户"):
+        return one("deposit_topup", {"name": m.group(1), "amount_yuan": amount})
+    if SAVE_STRUGGLE.search(text):
+        return one("savings_plan", {"intent": "struggle"})
+    if SAVE_IDLE.search(text) and amount:
+        return one("savings_plan", {"intent": "idle", "target_yuan": amount})
+    # a purchase or an event with an amount and a time, and no banking word: a goal ('想6个月后买一台8000的电脑')
+    months = months_from(text)
+    if amount and months and GOAL_THING.search(text) and not has(text, "转", "付给", "给", "还款", "send", "pay ", "transfer") \
+            and not GOAL.search(text) and has(text, "想", "要", "打算", "准备", "计划", "want", "need", "plan", "going to", "hope"):
+        thing = re.search(r"(电脑|笔记本|手机|相机|旅行|旅游|聚会|婚礼|学费|房租|车|laptop|phone|camera|trip|party|wedding|tuition|car)", low)
+        return one("savings_plan", {"intent": "goal", "target_yuan": amount, "months": months, "goal": thing.group(1) if thing else None})
+    return None
+
+
 def fixed_term(text: str, money: list[float]) -> PlanOut | None:
     """A one-year fixed term with an amount ('存1万一年定期', '买2万稳利一年封闭', 'put 5000 in a fixed deposit')."""
     if not money:
@@ -985,8 +1062,6 @@ def fixed_term(text: str, money: list[float]) -> PlanOut | None:
                 and has(text, "利率", "利息", "收益", "多少", "rate", "interest", "return"):
             return one("wealth_products")
         return None
-    if has(text, "定期", "定存", "fixed deposit", "term deposit") and has(text, "存", "买", "办", "deposit", "put", "open"):
-        return one("wealth_subscribe", {"product": "定期", "amount_yuan": money[0]})
     if has(text, "封闭", "closed-end", "closed end") and has(text, "买", "申购", "存", "buy", "put", "invest"):
         return one("wealth_subscribe", {"product": "封闭", "amount_yuan": money[0]})
     return None
@@ -1067,6 +1142,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     if bad := impossible_date(text, today):
         return ask(f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?")
     # a share, fund or index by name ('英伟达股价多少', '买10股AMD'), before an amount reads as a transfer
+    if (saved := savings(text, money)) is not None:
+        return saved
     if (planned := fund_plan(text, money)) is not None:
         return planned
     if (bought := gold_plan(text, money)) is not None:

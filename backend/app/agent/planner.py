@@ -185,6 +185,15 @@ Rules:
   "买一根金条"): gold_buy with provider bank (中联积存金) or jeweller (合作金店金条) only when the customer named one, else
   omit it and the bank asks; grams or amount_yuan. Selling it: gold_sell. The gold ETF ("黄金ETF", 518880) is a fund:
   stock_buy. Never say whether to buy gold or where the price is going.
+- Deposits (Smart Savings): the two deposits compared ("我有闲钱想吃利息", "存款利率多少", "spare cash to earn interest"):
+  savings_products. A purchase or event with an amount and a time, even with no banking word ("想6个月后买一台8000的电脑",
+  "I want an 8000 laptop in six months"): savings_plan intent goal with goal, target_yuan, months; money not needed for a
+  year ("1万块大概一年用不到"): intent idle; trouble saving ("我总是存不下钱"): intent struggle. The bank asks before it
+  reads the account; fill only what was said. Opening one ("存1万定期", "开一个灵活存款叫电脑，存2000"): deposit_open with
+  product FD01 or FL01, amount_yuan, name, need_months when they said when the money is needed ("两个月后的聚会" → 2).
+  More into a flexible deposit: deposit_topup; out of it: deposit_withdraw (fixed=true for the fixed deposit). "我的存款":
+  deposits_list. An explicit "存钱计划" with a target and date stays savings_goal. Never suggest a deposit unasked when the
+  customer is asking about something else, about fraud or about an emergency.
 - Funds by fund company ("华夏基金有哪些基金", "基金公司有哪些", "有哪些债券ETF", "我能买哪些指数基金"): fund_list with manager,
   group, max_risk or suitable_only as said. 定投, a fixed amount every month into one fund ("每月定投1000元沪深300ETF",
   "每月10号定投500买纳指ETF", "帮我设个定投"): invest_plan_create with symbol only if a fund was named, amount_yuan, day,

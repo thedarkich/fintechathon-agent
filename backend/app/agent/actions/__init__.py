@@ -13,6 +13,7 @@ from app.agent.actions import (  # noqa: F401
     places,
     queries,
     recommend,
+    savings,
     security,
     stocks,
     subscriptions,

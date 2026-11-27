@@ -13,6 +13,7 @@ import { Badge, ComplianceChecks, LIST, LoadError, Pager } from './bits'
 import { ConfirmCard } from './PlanView'
 import { PlacesCard, ReservationCard, ReservationsCard } from './Places'
 import { SealMark } from './Seal'
+import { DepositCards, DepositHoldings, SavingsPlanCard } from './Savings'
 
 /** A ruled table in the ledger's style. */
 export function Table({ head, children, minWidth = '30rem' }: { head: ReactNode[]; children: ReactNode; minWidth?: string }) {
@@ -475,6 +476,13 @@ export function Result({ card }: { card: Card }) {
         </div>
       )
     }
+    // Smart Savings: the same deposit cards as the Cards page, the customer's deposits, and a read-only plan
+    case 'savings_products':
+      return <div className="space-y-3"><DepositCards products={card.products} />{card.held?.length > 0 && <DepositHoldings held={card.held} />}</div>
+    case 'deposits':
+      return <DepositHoldings held={card.held ?? []} />
+    case 'savings_plan':
+      return <SavingsPlanCard card={card as never} />
     case 'invest_plans': {
       type P = { id: string; symbol: string; name: string; amount_fen: number; day: number; next_on: string; status: string; runs: number; invested_fen: number; units: number; value_fen: number | null }
       const status: Record<string, string> = { active: tr('active', '进行中'), paused: tr('paused', '已暂停'), stopped: tr('stopped', '已停止') }

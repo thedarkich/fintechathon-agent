@@ -102,7 +102,9 @@ class ProductsArgs(Args):
 
 def products_run(ctx: Ctx, r: dict) -> dict:
     level = profile(ctx).level if profile(ctx) else None
-    rows = [p for p in ctx.session.exec(select(WealthProduct).order_by(WealthProduct.risk_level))
+    from app.bank.seed import RETIRED
+
+    rows = [p for p in ctx.session.exec(select(WealthProduct).where(WealthProduct.code.not_in(RETIRED)).order_by(WealthProduct.risk_level))
             if (r["risk_max"] is None or p.risk_level <= r["risk_max"]) and (not r["kind"] or p.kind == r["kind"])]
     return {"items": [product_view(p, ctx, level) for p in rows], "level": level}
 
@@ -189,7 +191,9 @@ def recommend_resolve(ctx: Ctx, args: RecommendArgs) -> dict:
 
 
 def recommend_run(ctx: Ctx, r: dict) -> dict:
-    products = {p.code: p for p in ctx.session.exec(select(WealthProduct))}
+    from app.bank.seed import RETIRED
+
+    products = {p.code: p for p in ctx.session.exec(select(WealthProduct).where(WealthProduct.code.not_in(RETIRED)))}
     if r["horizon"] < 3:
         wanted = ["WX0001"]
     elif r["horizon"] < 12:

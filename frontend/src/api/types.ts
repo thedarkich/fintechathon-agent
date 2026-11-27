@@ -435,6 +435,10 @@ export interface FundShelf {
   level: number | null; plans: InvestPlans; note: string; warning: string; held?: HeldFund[]; bank_note?: string
 }
 
+/** Smart Savings (backend actions/savings.py): a deposit product and what the customer holds. */
+export interface DepositProduct { code: 'FD01' | 'FL01'; version: string; kind: 'fixed' | 'flexible'; name: string; rate: string; term: string; access: string; interest: string; example: string }
+export interface DepositHolding { id: string; kind: 'fixed' | 'flexible'; product: string; name: string; balance_fen: number; status: string; opened_on: string; matures_on: string | null; interest_fen: number; rate: string }
+
 export interface Wealth {
   portfolio: Portfolio
   holdings: { items: Holding[]; value_fen: number; gain_fen: number }
