@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Fingerprint, MessageSquareText, ShieldCheck } from 'lucide-react'
 import { api, errorText } from '../api/client'
@@ -70,7 +71,9 @@ export function VerifyDialog({ plan, hasPasskey, onClose }: { plan: Plan; hasPas
 
   const latest = phone.data?.items[0]
   const ready = pin.length === 6 && (method === 'passkey' || (!!challenge && code.length === 6)) && (!needs || secret.length >= (needs === 'new_pin' ? 6 : 10))
-  return (
+  // drawn at the top of the page, not inside the chat: the chat scroll area makes its own layer, and the message box
+  // outside it would otherwise sit on top of this window and hide the code and the buttons
+  return createPortal(
     <div className="fade-in fixed inset-0 z-[60] flex justify-center bg-black/50 sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form ref={dialog} onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="verify-title" className="modal-in flex h-full w-full flex-col overflow-hidden bg-[var(--card)] outline-none sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-box sm:border-[1.5px] sm:border-rule2">
         <div className="flex items-start justify-between gap-3 border-b-[1.5px] border-rule2 px-4 py-3">
@@ -138,6 +141,7 @@ export function VerifyDialog({ plan, hasPasskey, onClose }: { plan: Plan; hasPas
           <button className="site-button auth-submit" disabled={!ready || busy}>{busy ? tr('Checking…', '验证中…') : tr('Verify and confirm', '验证并确认')} <span aria-hidden>→</span></button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   )
 }
