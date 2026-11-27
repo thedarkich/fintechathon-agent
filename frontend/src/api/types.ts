@@ -483,3 +483,19 @@ export type WechatReply =
   | { kind: 'text'; text: string }
   | { kind: 'link'; text: string; url: string }
   | { kind: 'confirm'; plan_id: string; tier: 'yellow' | 'red'; lines: string[]; text: string; needs: string; url: string }
+
+/** The AI desk on 行情: three agents' view of one stock (app/api/desk.py, to come). A forecast with its measured hit rate,
+ * never a buy or sell instruction; the frontend draws it, every figure comes from the bank's code. */
+export type Lean = 'up' | 'down' | 'flat'
+export interface DeskSignal { name: string; state: string; lean: Lean; cases: number; hits: number; base_pct: number }
+export interface DeskCamp { key: string; name: string; note: string; stance: number; articles: number }
+export interface DeskArticle { outlet: string; camp: string; headline: string; stance: Lean; kind: 'fact' | 'opinion'; age: string }
+export interface DeskAgent { lean: Lean; score: number; hit_pct: number; forecasts: number; base_pct: number; weight: number }
+export interface DeskForecast { day: string; lean: Lean; prob_pct: number; outcome_pct: number | null; right: boolean | null }
+export interface AiDeskView {
+  symbol: string; name: string; horizon_days: number; as_of: string; sample: boolean
+  overseer: { lean: Lean; prob_up_pct: number; confidence: 'low' | 'medium' | 'high'; agree: boolean; summary: string; change_view: string[]; risks: string[] }
+  technical: DeskAgent & { signals: DeskSignal[] }
+  news: DeskAgent & { camps: DeskCamp[]; articles: DeskArticle[]; priced_in: string | null }
+  record: { hit_pct: number; forecasts: number; base_pct: number; recent: DeskForecast[] }
+}

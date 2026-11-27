@@ -134,3 +134,42 @@
 }
 .lp-hero-copy h1 { color: #104736; }
 :root[data-theme="dark"] .lp-hero-copy h1 { color: inherit; }
+
+/* ======================================================================================
+   AI 研判 on 行情: the button, its ⋯ neighbour, and the panel that slides over the page. */
+.ai-btn {
+  gap: .4rem;
+  color: #fff;
+  background: linear-gradient(100deg, #104736, #2f7a5f);
+  box-shadow: inset 0 0 0 1px rgb(203 230 172 / 40%);
+}
+.ai-btn svg { color: #cbe6ac; }
+.ai-btn:hover { filter: brightness(1.12); }
+.ai-menu-item {
+  display: block; width: 100%; padding: .6rem .75rem; border-radius: 9px;
+  text-align: left; font-size: .875rem; font-weight: 600;
+}
+.ai-menu-item:hover { background: var(--field); }
+.ai-menu-item:disabled { opacity: .5; }
+.ai-desk-head { background: linear-gradient(140deg, #0e3f30, #1f5a46); }
+.ai-desk-tab {
+  display: inline-flex; align-items: center; gap: .3rem; flex-shrink: 0;
+  padding: .4rem .7rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: rgb(255 255 255 / 72%);
+}
+.ai-desk-tab:hover { color: #fff; background: rgb(255 255 255 / 10%); }
+.ai-desk-tab.is-on { color: #104736; background: #fff; }
+.ai-agent-card {
+  display: block; width: 100%; padding: .75rem; border-radius: 12px;
+  border: 1px solid var(--rule); background: var(--card); transition: border-color .15s ease;
+}
+.ai-agent-card:hover { border-color: var(--action); }
+.ai-desk { border-radius: 18px 18px 0 0; }
+@media (min-width: 640px) { .ai-desk { height: 100dvh; border-radius: 0; } }
+@keyframes ai-desk-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ai-desk-left { from { transform: translateX(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ai-desk { animation: ai-desk-up .28s var(--ease-out) both; }
+  .ai-tab-in { animation: fold-in .22s var(--ease-out) both; }
+  .ai-bar { transform-origin: left center; animation: bar-grow .6s var(--ease-out) both; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 640px) { .ai-desk { animation-name: ai-desk-left; } }

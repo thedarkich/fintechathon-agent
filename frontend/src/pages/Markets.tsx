@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { MoreHorizontal, Sparkles } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Candles, MarketRow } from '../api/types'
 import { useLang } from '../i18n'
+import { AiDesk } from '../components/AiDesk'
 import { Badge, EMPTY, LoadError } from '../components/bits'
 import { ChartSpec } from '../components/ChartSpec'
 import { ErrorBoundary } from '../components/ErrorBoundary'
@@ -38,6 +40,17 @@ export default function Markets() {
   const symbol = (params.get('s') || 'NVDA').toUpperCase()
   const choose = (s: string) => { setParams({ s }, { replace: true }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const [tab, setTab] = useState<'us' | 'hk' | 'cn'>('us')
+  const [desk, setDesk] = useState(false)
+  // the ⋯ menu for the less-used actions: closes on a pick, a click elsewhere or Escape
+  const more = useRef<HTMLDetailsElement>(null)
+  const closeMore = () => more.current?.removeAttribute('open')
+  useEffect(() => {
+    const away = (e: Event) => { if (more.current && !more.current.contains(e.target as Node)) closeMore() }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMore() }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [])
   const list = useQuery({ queryKey: ['market', 'watchlist', lang], queryFn: () => api.marketWatchlist(lang), refetchInterval: 30_000 })
   const candles = useQuery({ queryKey: ['market', 'candles', symbol, lang], queryFn: () => api.marketCandles(symbol, lang), refetchInterval: 60_000 })
   const held = useQuery({ queryKey: ['market', 'positions', lang], queryFn: () => api.marketPositions(lang), refetchInterval: 60_000 })
@@ -105,15 +118,26 @@ export default function Markets() {
                     <span>{c.quote.checked ? tr('✓ checked with Yahoo Finance', '✓ 已与雅虎财经核对') : tr('not yet confirmed by a second source', '第二数据源未核对')}</span>
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {c.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
                   {c.lot > 1 && c.tradable ? <Badge tone="grey">{tr(`Lot ${c.lot}`, `1手=${c.lot}股`)}</Badge> : null}
+                  {/* the agents' view opens in its own panel over the page: no chat, no order */}
+                  {c.kind !== 'index' && (
+                    <button type="button" className="btn ai-btn px-4" onClick={() => setDesk(true)} aria-haspopup="dialog">
+                      <Sparkles size={16} />{tr('AI view', 'AI 研判')}</button>
+                  )}
                   {c.tradable
                     ? <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => buy(c.name, c.lot)}>{tr('Buy', '买入')}</button>
                     : <Badge tone="grey">{c.kind === 'index' ? tr('An index: buy a fund that tracks it', '指数：可买跟踪它的基金') : tr('Needs Stock Connect', '需开通港股通')}</Badge>}
                   {mine && <button type="button" className="btn btn-line px-5" disabled={!!pending} onClick={() => ask(tr(`Sell my ${c.name} shares`, `卖掉${c.name}`))}>{tr('Sell', '卖出')}</button>}
-                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
-                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Watch ${c.symbol}`, `关注${c.name}`))}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</button>
+                  <details ref={more} className="relative">
+                    <summary className="fold btn btn-line cursor-pointer px-3" aria-label={tr('More actions', '更多操作')} title={tr('More actions', '更多操作')}>
+                      <MoreHorizontal size={18} /></summary>
+                    <div className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-rule2 bg-card p-1 shadow-lg">
+                      <button type="button" className="ai-menu-item" disabled={!!pending} onClick={() => { closeMore(); ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`)) }}>{tr('Does it fit me?', '适合我买吗')}</button>
+                      <button type="button" className="ai-menu-item" disabled={!!pending} onClick={() => { closeMore(); ask(tr(`Watch ${c.symbol}`, `关注${c.name}`)) }}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</button>
+                    </div>
+                  </details>
                 </div>
               </div>
               <div className="mt-5">
@@ -206,6 +230,7 @@ export default function Markets() {
           </p>
         </aside>
       </div>
+      {desk && c && <AiDesk data={c} onClose={() => setDesk(false)} tone={tone} />}
     </main>
   )
 }
