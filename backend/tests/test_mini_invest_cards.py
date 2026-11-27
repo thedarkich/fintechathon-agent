@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 from test_miniprogram import linked, mini, phone
 from test_stocks import FakeMarket
 
-from app import charts, deposits, market
+from app import deposits, market
 from app.channels import wechat
 from app.models import Message, RiskProfile
 
