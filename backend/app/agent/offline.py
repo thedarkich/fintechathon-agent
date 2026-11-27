@@ -194,6 +194,98 @@ def when_from(text: str, today: date) -> tuple[str | None, str]:
     return f"{day.isoformat()}T{hour:02d}:00", repeat
 
 
+MONTH_ABBR = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
+DAY_SUFFIX = r"(?:st|nd|rd|th)?"
+CN_DAY = r"(3[01]|[12]\d|[1-9]|三十一?|二十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二三四五六七八九])"
+# the ways a day of the past is said; each match gives (year, month, day), with None where it is left to be inferred
+DAY_PATTERNS = (
+    # '上个月1号', '这个月5号', 'the 1st of last month': a month said from now (0 this month, -1 last, -2 the one before)
+    (re.compile(rf"(上上个?月|上个?月|这个?月|本月)\s*{CN_DAY}\s*[号日]"),
+     lambda m: (None, {"上上个月": -2, "上上月": -2, "上个月": -1, "上月": -1}.get(m[1], 0), int(m[2]) if m[2].isdigit() else int(cn_number(m[2]) or 0))),
+    (re.compile(rf"\bthe\s+(\d{{1,2}}){DAY_SUFFIX}\s+of\s+(last|this)\s+month\b"),
+     lambda m: (None, -1 if m[2] == "last" else 0, int(m[1]))),
+    (re.compile(r"(?<!\d)(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})[日号]?"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
+    (MONTH_DAY, lambda m: (None, *(int(g) if g.isdigit() else int(cn_number(g) or 0) for g in m.groups()))),
+    (re.compile(rf"\b{MONTH_ABBR}\s+(\d{{1,2}}){DAY_SUFFIX}\b(?!\s*(?:times|people|items|more|yuan|rmb|of\b))"), lambda m: (None, month_number(m[1]), int(m[2]))),
+    (re.compile(rf"\b(\d{{1,2}}){DAY_SUFFIX}\s+(?:of\s+)?{MONTH_ABBR}\b"), lambda m: (None, month_number(m[2]), int(m[1]))),
+    (re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})(?![\d/])"), lambda m: (None, int(m[1]), int(m[2]))),
+    (re.compile(rf"(?<![\d月一二三四五六七八九十]){CN_DAY}\s*[号日](?!元|块)"), lambda m: (None, None, int(m[1]) if m[1].isdigit() else int(cn_number(m[1]) or 0))),
+    (re.compile(rf"\bthe\s+(\d{{1,2}}){DAY_SUFFIX}\b"), lambda m: (None, None, int(m[1]))),
+)
+# 'nov 20 to 26', '20号到26号', 'from the 20th until the 26th': a second day said as a bare number
+RANGE_JOIN = re.compile(r"^\s*(?:到|至|～|~|-|–|—|to|until|till|through|thru|and)\s*(?:the\s+)?$", re.I)
+BARE_END = re.compile(rf"^\s*(?:到|至|～|~|-|–|—|to|until|till|through|thru|and)\s*(?:the\s+)?(\d{{1,2}}){DAY_SUFFIX}\b(?!\s*(?:元|块|yuan|rmb|%))", re.I)
+
+
+def month_number(word: str) -> int:
+    return next(i + 1 for i, name in enumerate(MONTHS_EN) if name.startswith(word.lower()[:3]))
+
+
+def past_day(year: int | None, month: int | None, day: int, today: date) -> date | None:
+    """The latest such day on or before today: '11月26日' this year (or last), '26号' this month (or last)."""
+    if year is not None:
+        return date(year, month, day) if month and real_date(year, month, day) else None
+    if month is not None and month <= 0:  # a month said from now
+        first = add_months(today.replace(day=1), month)
+        when = date(first.year, first.month, day) if real_date(first.year, first.month, day) else None
+        return when if when and when <= today else None
+    if month is None:
+        for back in range(0, 3):
+            first = add_months(today.replace(day=1), -back)
+            if real_date(first.year, first.month, day) and date(first.year, first.month, day) <= today:
+                return date(first.year, first.month, day)
+        return None
+    if not 1 <= month <= 12:
+        return None
+    for y in (today.year, today.year - 1):
+        if real_date(y, month, day) and date(y, month, day) <= today:
+            return date(y, month, day)
+    return None
+
+
+def days_named(text: str, today: date) -> tuple[date, date] | None:
+    """A particular day or run of days in the past, as said in a question about money already spent: 'nov 26',
+    '11月26日', '26号', 'the 26th', '2026-11-26', '昨天', 'yesterday', 'nov 20 to 26', '11月20日到26日'.
+    Returns (first day, last day), both included; None when no day is named (or the one named hasn't come yet)."""
+    lowered = text.lower()
+    found: list[tuple[int, int, tuple]] = []
+    for pattern, read in DAY_PATTERNS:
+        for m in pattern.finditer(lowered):
+            if any(a < m.end() and m.start() < b for a, b, _ in found):
+                continue  # already read as part of a fuller date
+            try:
+                found.append((m.start(), m.end(), read(m)))
+            except (StopIteration, ValueError):
+                continue
+    found.sort()
+    days: list[date] = []
+    month_said = None
+    for i, (start, _end, (year, month, day)) in enumerate(found[:2]):
+        if i == 1 and not RANGE_JOIN.match(lowered[found[0][1]:start]):
+            break  # two days not joined by 'to' / '到': only the first is the question
+        if month is None and i == 1:
+            month = month_said  # '11月20日到26日': the second day is in the first one's month
+        when = past_day(year, month, day, today)
+        if when is None:
+            return None
+        days.append(when)
+        month_said = when.month
+    if len(days) == 1 and found and (m := BARE_END.match(lowered[found[0][1]:])):
+        if (when := past_day(None, days[0].month, int(m[1]), today)) and when >= days[0]:
+            days.append(when)  # 'nov 20 to 26'
+    if not days:
+        if has(text, "前天", "day before yesterday"):
+            days = [today - timedelta(days=2)]
+        elif has(text, "昨天", "昨日", "yesterday"):
+            days = [today - timedelta(days=1)]
+        elif has(text, "今天", "今日", "today"):
+            days = [today]
+        else:
+            return None
+    first, last = min(days), max(days)
+    return (first, last) if (last - first).days <= 730 else None
+
+
 SPAN_UNITS = {"天": 1, "日": 1, "day": 1, "周": 7, "星期": 7, "礼拜": 7, "week": 7, "个月": 30, "月": 30, "month": 30,
               "年": 365, "year": 365}
 
@@ -613,7 +705,7 @@ def ask(zh: str, en: str) -> PlanOut:
 
 
 def transactions(text: str, category: str | None, today: date, *, incoming: bool = False, note: str | None = None) -> PlanOut:
-    days, span = None, span_from(text, today)
+    days, span = None, days_named(text, today) or span_from(text, today)
     if span is None and has(text, "上个月", "上月", "last month"):
         first = add_months(today.replace(day=1), -1)
         span = first, today.replace(day=1) - timedelta(days=1)
@@ -900,7 +992,7 @@ def fund_plan(text: str, money: list[float]) -> PlanOut | None:
         if has(text, "我的定投", "定投计划", "查看定投", "定投情况", "定投得怎么样", "定投怎么样", "有哪些定投", "my regular invest",
                     "my auto-invest") or (not money and not fund and has(text, "看看", "查", "show", "list")):
             return one("invest_plans")
-        day = re.search(r"(\d{1,2})\s*[号日]", text) or re.search(r"on the (\d{1,2})(?:st|nd|rd|th)", text.lower())
+        day = re.search(r"(\d{1,2})\s*[号日]", text) or re.search(r"\bon the (\d{1,2})(?:st|nd|rd|th)\b", text.lower())
         first = has(text, "先买一期", "现在先买", "先投一期", "立即扣款", "马上买第一期", "现在就买第一期", "现在买第一期", "first one now",
                     "start now", "buy the first now", "first month now")
         return one("invest_plan_create", {"symbol": fund, "amount_yuan": next((m for m in money if m >= 1), None),
@@ -1662,8 +1754,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         overall = year or has(text, "习惯", "整体", "全部", "所有", "habits", "overall", "history")
         return one("report", {"period": "year" if overall else "month", "offset": 0})
     if has(text, "花了", "消费", "支出", "开销", "花销", "花太多", "花得", "花钱", "花哪", "花在哪", "where did my money go", "where's my money going", "where is my money going", "spend", "spent", "spending", "expenses"):
-        span = None if has(text, "今年", "去年", "this year", "last year") else span_from(text, today)
-        if span:  # '上周花了多少', '最近三个月花得最多的是什么'
+        span = days_named(text, today) or (None if has(text, "今年", "去年", "this year", "last year") else span_from(text, today))
+        if span:  # 'nov 26 花了多少', '上周花了多少', '最近三个月花得最多的是什么'
             return one("spending", {"period": "custom", "start": span[0].isoformat(), "end": span[1].isoformat(),
                                     "category": category})
         return one("spending", {"period": "year" if year else "month", "offset": offset, "category": category})

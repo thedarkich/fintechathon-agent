@@ -238,6 +238,8 @@ def spending_run(ctx: Ctx, r: dict) -> dict:
 
 def spending_reply(ctx: Ctx, r: dict, res: dict) -> str:
     span = f"{res['start']} ~ {res['end']}" if ctx.lang == "zh" else f"{res['start']} to {res['end']}"
+    if res["start"] == res["end"]:  # one day: 'nov 26 花了多少'
+        span = res["start"] if ctx.lang == "zh" else f"On {res['start']}"
     if r["category"]:
         return ctx.t(f"{span}，{label(r['category'], 'zh')}共支出 {yuan(res['spend_fen'])}（{res['count']} 笔）。",
                      f"{span}: {yuan(res['spend_fen'])} on {label(r['category'], 'en')} ({res['count']} payments).")

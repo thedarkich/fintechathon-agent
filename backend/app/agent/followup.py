@@ -353,6 +353,14 @@ PERIODS = ((("上上个月", "上上月", "two months ago", "month before last")
 
 
 def spending(action: str, args: dict, t: str, on_its_own: PlanOut, today: date, said: str = "") -> Followup | None:
+    # 'no I want nov 26 only', '只要26号的', '那昨天呢': only a day or days, so the same question for them (a message
+    # that is a request of its own, like '26号的交易明细', is planned as itself)
+    if not on_its_own.steps and (span := offline.days_named(t, today)):
+        days = {"start": span[0].isoformat(), "end": span[1].isoformat()}
+        category = args.get("category")
+        if action == "transactions":
+            return Followup(plan=one("transactions", {**days, **({"category": category} if category else {})}))
+        return Followup(plan=one("spending", {"period": "custom", **days, "category": category}))
     period, offset = args.get("period", "month"), args.get("offset", -1 if action == "report" else 0)
     if action == "transactions":  # '上个月的交易明细' → '餐饮呢': that list's month
         if args.get("start"):
