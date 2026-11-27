@@ -90,8 +90,10 @@ export function PriceChart({ data }: { data: Candles }) {
 
   const total = data.bars.length
   const MIN = Math.min(10, total)
-  const n = zoom ? zoom[1] - zoom[0] + 1 : Math.max(2, Math.min(DAYS[period], total))
-  const start = zoom ? zoom[0] : total - n
+  // a window that no longer fits the bars (fewer days after a refresh) is dropped rather than drawn past the end
+  const view = zoom && zoom[0] >= 0 && zoom[1] < total && zoom[1] - zoom[0] >= 1 ? zoom : null
+  const n = view ? view[1] - view[0] + 1 : Math.max(2, Math.min(DAYS[period], total))
+  const start = view ? view[0] : total - n
   const span = (from: number, count: number): [number, number] => {
     const c = Math.max(MIN, Math.min(total, Math.round(count)))
     const f = Math.max(0, Math.min(total - c, Math.round(from)))
@@ -142,7 +144,9 @@ export function PriceChart({ data }: { data: Candles }) {
   })()
   const y3 = (v: number) => top3 + (1 - (v - lower.lo) / (lower.hi - lower.lo)) * H3
 
-  const at = hover ? hover.i : n - 1
+  // the crosshair's day, only while it is one of the days on screen (a zoom can leave it pointing past the end)
+  const shown = hover && hover.i >= 0 && hover.i < n ? hover : null
+  const at = shown ? shown.i : n - 1
   const bar = bars[at]
   const prev = at > 0 ? bars[at - 1].c : (start > 0 ? data.bars[start - 1].c : bar.o)
   const dayMove = prev ? (bar.c - prev) / prev * 100 : 0
@@ -218,12 +222,13 @@ export function PriceChart({ data }: { data: Candles }) {
       const c = Math.max(Math.min(10, latest.current.total), Math.min(latest.current.total, Math.round(count)))
       const from = Math.max(0, Math.min(latest.current.total - c, Math.round(s0 + at - (at / Math.max(1, n0 - 1)) * (c - 1))))
       setSel(null)
+      setHover(null)
       setZoom([from, from + c - 1])
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [])
-  const picked = sel ? (() => {
+  const picked = sel && sel[0] >= 0 && sel[1] < n && sel[0] < sel[1] ? (() => {
     const part = bars.slice(sel[0], sel[1] + 1)
     const from = part[0]
     const to = part[part.length - 1]
@@ -399,15 +404,15 @@ export function PriceChart({ data }: { data: Candles }) {
           ) : null)}
 
           {/* crosshair */}
-          {hover && <>
-            <line x1={x(hover.i)} x2={x(hover.i)} y1={top1} y2={top3 + H3} stroke="currentColor" className="text-ink2" strokeDasharray="4 3" strokeWidth="1" />
-            {hover.y !== null && <>
-              <line x1={left} x2={left + plotW} y1={hover.y} y2={hover.y} stroke="currentColor" className="text-ink2" strokeDasharray="4 3" strokeWidth="1" />
-              <rect x={left + plotW + 1} y={hover.y - 9} width={axis - 2} height="18" rx="3" fill="var(--ink,#111827)" />
-              <text x={left + plotW + 6} y={hover.y + 4} fontSize="10.5" fill="#fff" className="num">{fmt(price(hover.y), d)}</text>
+          {shown && <>
+            <line x1={x(shown.i)} x2={x(shown.i)} y1={top1} y2={top3 + H3} stroke="currentColor" className="text-ink2" strokeDasharray="4 3" strokeWidth="1" />
+            {shown.y !== null && <>
+              <line x1={left} x2={left + plotW} y1={shown.y} y2={shown.y} stroke="currentColor" className="text-ink2" strokeDasharray="4 3" strokeWidth="1" />
+              <rect x={left + plotW + 1} y={shown.y - 9} width={axis - 2} height="18" rx="3" fill="var(--ink,#111827)" />
+              <text x={left + plotW + 6} y={shown.y + 4} fontSize="10.5" fill="#fff" className="num">{fmt(price(shown.y), d)}</text>
             </>}
-            <rect x={Math.min(Math.max(x(hover.i) - 38, left), left + plotW - 76)} y={height - 19} width="76" height="17" rx="3" fill="var(--ink,#111827)" />
-            <text x={Math.min(Math.max(x(hover.i), left + 38), left + plotW - 38)} y={height - 7} fontSize="10.5" textAnchor="middle" fill="#fff" className="num">{bars[hover.i].t}</text>
+            <rect x={Math.min(Math.max(x(shown.i) - 38, left), left + plotW - 76)} y={height - 19} width="76" height="17" rx="3" fill="var(--ink,#111827)" />
+            <text x={Math.min(Math.max(x(shown.i), left + 38), left + plotW - 38)} y={height - 7} fontSize="10.5" textAnchor="middle" fill="#fff" className="num">{bars[shown.i].t}</text>
           </>}
         </svg>
       </div>

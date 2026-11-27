@@ -98,9 +98,12 @@ MARKET = {"us": ("美股", "US market"), "hk": ("港股", "Hong Kong market"), "
 TIME_NAME = {"us": ("美东时间", "New York time"), "hk": ("香港时间", "Hong Kong time"), "cn": ("北京时间", "Beijing time")}
 # a weak alias needs one of these next to it ('腾讯股价', '茅台涨了吗'), and none of the shopping words after it
 MARKET_WORDS = ("股价", "股票", "股份", "市值", "行情", "走势", "k线", "涨", "跌", "收盘", "开盘", "股", "持仓", "指数",
+                "分析", "能买", "该买", "值得买", "能不能买", "入手",
                 "stock", "share", "price", "market cap", "ticker", "quote", "chart")
 NOT_MARKET = ("视频", "会员", "vip", "音乐", "外卖", "打车", "充电", "手机", "电脑", "显卡", "专卖", "官网", "旗舰店", "耳机",
               "一瓶", "两瓶", "酒")
+# each market's broad index, to set a share's move beside the whole market's on the same session
+BENCHMARK = {"us": "SPX", "hk": "HSI", "cn": "CSI300"}
 GROUPS = {  # '美股怎么样', 'how is the market today': the market's main indices
     "us": ("SPX", "IXIC", "DJI"), "hk": ("HSI",), "cn": ("SSE", "CSI300"),
 }

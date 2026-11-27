@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { HashRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DemoDock } from './components/DemoDock'
@@ -10,7 +11,7 @@ import { SignedInGate } from './components/bits'
 import { isServerProblem, markServer } from './lib/net'
 import { AuthProvider } from './lib/auth'
 import { ChatProvider } from './lib/chat'
-import { LangProvider } from './i18n'
+import { LangProvider, useLang } from './i18n'
 import LandingPage from './pages/Landing'
 
 /** After a redeploy, an open tab asks for chunks that no longer exist: reload once to pick up the new build. */
@@ -69,6 +70,13 @@ function AccountsMoved() {
   return <Navigate to={tab && tab !== 'accounts' ? `/send?tab=${tab}` : '/send'} replace />
 }
 
+/** A page that fails to draw shows a retry under the header; another page starts fresh. */
+function PageBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const { lang } = useLang()
+  return <ErrorBoundary resetKey={pathname} zh={lang === 'zh'} scope="page">{children}</ErrorBoundary>
+}
+
 /** Every workspace page shares one header and one conversation, so asking from any page continues the same thread. */
 function Workspace() {
   return (
@@ -76,7 +84,7 @@ function Workspace() {
       <SignedInGate>
         <ChatProvider>
           <Header extra={<DemoDock />} />
-          <Suspense fallback={<Loading />}><Outlet /></Suspense>
+          <PageBoundary><Suspense fallback={<Loading />}><Outlet /></Suspense></PageBoundary>
           <TabBar />
         </ChatProvider>
       </SignedInGate>

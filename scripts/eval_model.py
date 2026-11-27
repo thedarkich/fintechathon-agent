@@ -6,6 +6,7 @@ docs/eval/report-model.md and results-model.json when every case is done. PAID: 
     cd backend && LLM_ENABLED=true LLM_HOURLY_CALL_CAP=1000 uv run python ../scripts/eval_model.py
     EVAL_IDS=ana-01,trf-01 ...   only these cases (no report files)
     EVAL_PROGRESS=path           where the per-case progress is kept (default: the temp folder)
+    EVAL_SETS=invest EVAL_LABEL=invest-model EVAL_MARKET=1   the investing set, with real share prices loaded first
 """
 import json
 import os
@@ -63,6 +64,10 @@ with tempfile.TemporaryDirectory(prefix="bank-eval-") as directory:
                         ip_hash_salt="eval-salt-0123456789abcdef0123456789", demo_tools_enabled=True, cooling_off_seconds=0,
                         _env_file=Settings.model_config["env_file"])
     runtime = Runtime(settings, background=False)
+    if os.environ.get("EVAL_MARKET"):  # EVAL_MARKET=1: real share prices first (free, public sources), for the investing set
+        from app import market
+
+        print("market:", market.refresh(runtime.engine, checks=60, series=60), flush=True)
     planner = "model" if runtime.planner.online else "offline"
     assert planner == "model", "the model planner is not switched on"
     with TestClient(create_app(runtime=runtime)) as client, PROGRESS.open("a", encoding="utf-8") as progress:

@@ -75,6 +75,19 @@ def texts(body):
     return "\n".join(m.get("text") or "" for m in body["messages"])
 
 
+def buy(bank, text):
+    """A share bought from the chat: the first time, the risk disclosure is read and accepted on its own card."""
+    body = bank.chat(text)
+    plan = body.get("plan")
+    if plan and plan["status"] == "clarifying":
+        card = next(c for m in body["messages"] for c in m.get("cards") or [] if c.get("options"))
+        assert "风险揭示" in card.get("question_zh", "") + card.get("text", "") + texts(body)
+        answered = bank.post(f"/api/plans/{plan['id']}/answer", {"value": card["options"][0]["value"]})
+        assert answered.status_code == 200, answered.text
+        body = answered.json()
+    return body
+
+
 def test_the_source_s_clock_is_read_in_each_market_s_own_time():
     assert market.source_time("us", "2026-11-25 16:00:02").isoformat() == "2026-11-25T21:00:02+00:00"  # EST, UTC-5
     assert market.source_time("us", "2026-07-01 16:00:00").isoformat() == "2026-07-01T20:00:00+00:00"  # EDT, UTC-4
@@ -152,12 +165,12 @@ def test_no_order_on_a_price_a_second_source_doesn_t_confirm(bank):
     fake = FakeMarket()
     fake.check["SPY"] = 650.0
     market.refresh(bank.runtime.engine, fake, checks=50, series=50)
-    assert "还没和第二个数据源核对上" in texts(bank.chat("买5股SPY"))
+    assert "还没和第二个数据源核对上" in texts(buy(bank, "买5股SPY"))
 
 
 def test_buying_a_fund_is_one_red_card_and_the_money_moves_by_bank_broker_transfer(bank, prices):
     before = bank.get("/api/bank/overview").json()
-    body = bank.chat("买5股SPY")
+    body = buy(bank, "买5股SPY")
     plan = body["plan"]
     [step] = plan["steps"]
     assert step["tier"] == "red" and "经银证转账划入合作券商" in step["text"] and "现在休市" in step["text"]
@@ -178,13 +191,13 @@ def test_buying_a_fund_is_one_red_card_and_the_money_moves_by_bank_broker_transf
 
 
 def test_a_shares_trade_in_lots_and_an_amount_buys_whole_lots(bank, prices):
-    assert "1手=100股" in texts(bank.chat("买50股纳指ETF"))
-    plan = bank.chat("用5000块买纳指ETF")["plan"]
+    assert "1手=100股" in texts(buy(bank, "买50股纳指ETF"))
+    plan = buy(bank, "用5000块买纳指ETF")["plan"]
     assert plan["steps"][0]["text"].count("2400 股") == 1  # ¥5,000 at ¥2.073 a share: 24 lots
 
 
 def test_selling_at_a_loss_needs_the_pin_and_with_a_gain_a_tap(bank, prices):
-    assert bank.verify(bank.chat("买5股SPY")["plan"]).status_code == 200
+    assert bank.verify(buy(bank, "买5股SPY")["plan"]).status_code == 200
     loss = bank.chat("卖掉SPY")["plan"]
     assert loss["steps"][0]["tier"] == "red" and "会亏" in loss["steps"][0]["text"]
     with Session(bank.runtime.engine) as session:

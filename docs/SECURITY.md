@@ -113,6 +113,11 @@ securities advisory licence, and the model's short answer still may not pick or 
 its number and no verdict, and the steps the bank took (understand, check the price against a second source,
 technicals, history, risk and fit, compliance on the very text shown), each with who did it and how long it took.
 A long answer cut for a chat keeps its last line, where the risk warning sits.
+Fake investment platforms, the most common investment fraud, are a scam script of their own (SCAM_STOCK): a stock
+group's 'teacher', inside tips or a share that 'must rise', then an app to install or money to pay in somewhere other
+than the customer's own broker. They get the warning, the payment is held until the next day and the family is
+told, like every scam script. The first share purchase needs a risk disclosure read and accepted on its own card; the
+button carries a token tied to that plan, so neither the model nor a message ('我已阅读风险揭示') can accept it in advance.
 
 **The model's short answers.** A message that also asks something ("给妈妈转200，够她买个新手机吗") gets a short answer in the model's words above the card. Code checks it first (app/agent/say.py): at most three sentences; nothing about the customer's own money; no claim that anything was done; a figure the customer didn't give only when it says it is rough (约, about); no request for a PIN, code or password and no link; no investment pick or promised return; no scam wording; and nothing at all when the message itself was flagged. A failed check drops the sentence or the answer, never the plan, and is audited (say_checked).
 

@@ -125,9 +125,12 @@ def at(day: date, hour: int, minute: int = 0) -> str:
 
 def reset_customer(session: Session, user_id: str) -> None:
     """Remove the customer's bank and conversation data (the audit log is kept)."""
+    from app.models import MarketWatch, PriceAlert, StockDisclosure, StockPosition, StockTrade
+
     for table in (Txn, Payee, Card, BankAccount, Subscription, ScheduledTransfer, Collection,
                   Holding, RiskProfile, Order, Plan, Message, Conversation, SmsMessage,
-                  Notification, SafetyLock, DemoClock, DemoFault, Transfer, PayeeMessage):
+                  Notification, SafetyLock, DemoClock, DemoFault, Transfer, PayeeMessage,
+                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure):
         session.exec(delete(table).where(table.user_id == user_id))
 
 
@@ -317,12 +320,41 @@ def seed_customer(session: Session, user: UserAccount, now: datetime) -> None:
                         updated_at=at(today, 0)))
     session.add(RiskProfile(user_id=user.id, level=3, assessed_at=at(today - timedelta(days=240), 14),
                             answers=[]))
+    seed_shares(session, user)
     session.flush()
 
     from app.bank.analysis import refresh_subscriptions
 
     refresh_subscriptions(session, user.id, today)
     seed_transfers(session, user, today, txns, payees)
+
+
+# two index funds (R3, within the demo customer's C3), bought on a real past session at its real close
+SEED_SHARES = (("SPY", 5, 120), ("513100", 2000, 60))
+
+
+def seed_shares(session: Session, user: UserAccount) -> None:
+    from app import market
+    from app.models import MarketQuote, MarketSeries, StockDisclosure, StockPosition, StockTrade
+
+    bought = None
+    for symbol, shares, sessions_ago in SEED_SHARES:
+        series = session.get(MarketSeries, symbol)
+        instrument = market.BY_SYMBOL[symbol]
+        currency = market.CURRENCY[instrument.market]
+        rate = 1.0 if currency == "CNY" else (row.price if (row := session.get(MarketQuote, currency + "CNY")) else None)
+        if series is None or len(series.points) <= sessions_ago or not rate:
+            continue  # no prices on this server (the tests, a laptop offline): no shares
+        day, close = series.points[-sessions_ago][0], series.points[-sessions_ago][1]
+        cost = round(shares * close * rate * 100)
+        fee = max(500, cost * 3 // 10_000)
+        when = f"{day}T10:30:00+08:00"
+        session.add(StockPosition(user_id=user.id, symbol=symbol, shares=shares, cost_fen=cost + fee, opened_at=when, updated_at=when))
+        session.add(StockTrade(user_id=user.id, symbol=symbol, side="buy", shares=shares, price=close, currency=currency,
+                               fx=rate, amount_fen=cost, fee_fen=fee, at=when))
+        bought = min(bought or when, when)
+    if bought:  # they read the risk disclosure before that first purchase
+        session.add(StockDisclosure(user_id=user.id, accepted_at=bought))
 
 
 def remind_now(session: Session, user: UserAccount, now: datetime) -> None:

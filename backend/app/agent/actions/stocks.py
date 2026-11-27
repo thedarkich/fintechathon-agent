@@ -13,6 +13,7 @@ Hong Kong shares are shown but not traded: buying them from the mainland goes th
 has its own conditions. The partner broker is simulated; the prices are real; the money is the demo bank's.
 """
 
+import hashlib
 import re
 import time
 from typing import Annotated, Literal
@@ -26,7 +27,15 @@ from app.agent.actions.wealth import LEVEL, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
 from app.market import BY_SYMBOL, CHECKER, GROUPS, MARKET, SOURCE
-from app.models import BankAccount, Holding, MarketWatch, PriceAlert, StockPosition, StockTrade
+from app.models import (
+    BankAccount,
+    Holding,
+    MarketWatch,
+    PriceAlert,
+    StockDisclosure,
+    StockPosition,
+    StockTrade,
+)
 from app.money import to_fen, yuan
 
 PERIOD_DAYS = {"5d": 7, "1m": 31, "3m": 92, "6m": 183, "1y": 366}
@@ -225,6 +234,23 @@ class BuyArgs(Args):
     symbol: str = Field(min_length=1, max_length=30)
     shares: int | None = Field(default=None, ge=1, le=1_000_000)
     amount_yuan: float | None = Field(default=None, gt=0)
+    risk_ack: str | None = Field(default=None, max_length=32)  # set only by the disclosure card's own button
+
+
+DISCLOSURE = (
+    "首次买股票前，请阅读风险揭示：\n1. 股票价格可能大幅波动，可能损失部分或全部本金；\n2. 过去的走势和任何技术指标都不代表未来；\n"
+    "3. 银行不提供买卖建议，买不买、买多少由你自己决定；\n4. 交易由合作券商完成，资金经你本人名下的银证转账划转；\n"
+    "5. 演示环境：合作券商为模拟，行情为真实数据，资金为演示资金。",
+    "Before your first share, please read the risk disclosure:\n1. Share prices can swing widely; you can lose part or all "
+    "of what you put in.\n2. Past prices and indicators don't predict the future.\n3. The bank gives no buy or sell advice; "
+    "whether and how much is your decision.\n4. Trades are done by the partner broker; money moves by bank-broker transfer "
+    "in your own name.\n5. Demo: the partner broker is simulated; the prices are real and the money is demo money.")
+
+
+def disclosure_token(ctx: Ctx) -> str:
+    """What the disclosure card's 'accept' button carries: tied to this plan, so neither the model nor a message can
+    supply it in advance ('我已阅读风险揭示' in a message accepts nothing)."""
+    return hashlib.sha256(f"{ctx.plan.id if ctx.plan else ''}:{ctx.user.id}:stock-risk".encode()).hexdigest()[:16]
 
 
 def tradable(ctx: Ctx, instrument: market.Instrument) -> None:
@@ -257,6 +283,10 @@ def buy_resolve(ctx: Ctx, args: BuyArgs) -> dict:
     instrument = instrument_or_refuse(ctx, args.symbol)
     tradable(ctx, instrument)
     level = suitability(ctx, instrument)
+    first = ctx.session.get(StockDisclosure, ctx.user.id) is None
+    if first and args.risk_ack != disclosure_token(ctx):
+        raise Ask("risk_ack", DISCLOSURE[0], DISCLOSURE[1],
+                  [{"value": disclosure_token(ctx), "label_zh": "我已阅读并接受", "label_en": "I've read it and accept"}])
     q = live_quote(ctx, instrument, trade=True)
     each_fen = q["price"] * q["fx"] * 100
     shares = args.shares
@@ -277,7 +307,7 @@ def buy_resolve(ctx: Ctx, args: BuyArgs) -> dict:
     return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "market": instrument.market,
             "kind": instrument.kind, "currency": q["currency"], "price": q["price"], "fx": q["fx"], "shares": shares,
             "cost_fen": cost, "fee_fen": charge, "fen": cost + charge, "open": q["open"], "at": q["at"],
-            "risk_level": instrument.risk, "level": level}
+            "risk_level": instrument.risk, "level": level, "disclosure_accepted": first}
 
 
 def trade_terms(ctx: Ctx, r: dict) -> str:
@@ -297,6 +327,8 @@ def buy_describe(ctx: Ctx, r: dict) -> str:
 
 def buy_run(ctx: Ctx, r: dict) -> dict:
     plan_id = ctx.plan.id if ctx.plan else None
+    if r.get("disclosure_accepted") and ctx.session.get(StockDisclosure, ctx.user.id) is None:
+        ctx.session.add(StockDisclosure(user_id=ctx.user.id, accepted_at=clock.iso(ctx.now), plan_id=plan_id))
     txn = ledger.debit(ctx.session, ledger.checking(ctx.session, ctx.user.id), r["fen"], when=ctx.now, kind="wealth",
                        counterparty=ctx.t(f"{PARTNER[0]}（银证转账）", "Partner broker (bank-broker transfer)"),
                        memo=ctx.t(f"买入 {r['name']} {r['shares']} 股", f"Buy {r['shares']} {r['name_en']}"), category="wealth", plan_id=plan_id)
@@ -435,8 +467,14 @@ def analysis_run(ctx: Ctx, r: dict) -> dict:
     moved = market_analysis.move(bars, instrument.kind)
     t3 = time.perf_counter()
     clock_ms.update(data=round((t1 - t0) * 1000, 1), technicals=round((t2 - t1) * 1000, 1), history=round((t3 - t2) * 1000, 1))
+    index = market.BY_SYMBOL.get(market.BENCHMARK[instrument.market])
+    iq = market.quote(ctx.session, index) if index and index.symbol != instrument.symbol else None
+    same_day = iq and market_alerts.session_day(iq) == market_alerts.session_day(q)
+    benchmark = {"name": iq["name"], "name_en": iq["name_en"], "change_pct": iq["change_pct"],
+                 "gap": round(q["change_pct"] - iq["change_pct"], 2)} if same_day else None
     result = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(ctx.session, instrument, 92)},
               "move": moved, "profile": profile_now, "rsi": None if rsi is None else round(rsi, 1), "bars": len(bars), "ms": clock_ms,
+              "benchmark": benchmark,
               "fit": None, "tradable": instrument.kind != "index" and instrument.market != "hk", "shares": None, "cost_fen": None}
     t4 = time.perf_counter()
     if result["tradable"] and q["fx"]:
@@ -470,6 +508,11 @@ def analysis_card(ctx: Ctx, r: dict, res: dict) -> dict:
     warned = STOCK_WARNING[0 if zh else 1] in text
     check_ms = round((time.perf_counter() - t0) * 1000, 1)
     bull, bear = market_analysis.sides(res["move"], res["profile"], zh, show, res.get("rsi"))
+    b = res.get("benchmark")
+    if b and abs(b["gap"]) >= 2:
+        (bull if b["gap"] > 0 else bear).append(
+            ctx.t(f"比同日{b['name']}{'多涨' if b['gap'] > 0 else '多跌'} {abs(b['gap']):.2f} 个百分点",
+                  f"{abs(b['gap']):.2f} points {'above' if b['gap'] > 0 else 'below'} the {b['name_en']} the same session"))
     source = ctx.plan.source if ctx.plan else "offline"
     model = source == "ai"
     ms = res.get("ms") or {}
@@ -512,6 +555,12 @@ def analysis_reply(ctx: Ctx, r: dict, res: dict) -> str:
     lines = [quote_line(ctx, q), state_line(ctx, q)]
     if res["move"]:
         lines += market_analysis.move_lines(res["move"], name, zh)
+    b = res.get("benchmark")
+    if b:
+        more = "多跌" if b["gap"] < 0 and q["change_pct"] < 0 else "少跌" if q["change_pct"] < 0 else "多涨" if b["gap"] > 0 else "少涨"
+        lines.append(ctx.t(f"同一交易日{b['name']} {b['change_pct']:+.2f}%，{name}比大盘{more} {abs(b['gap']):.2f} 个百分点。",
+                           f"The same session {b['name_en']} moved {b['change_pct']:+.2f}%: {name} was {abs(b['gap']):.2f} points "
+                           f"{'below' if b['gap'] < 0 else 'above'} the market."))
     if res["profile"]:
         lines += market_analysis.profile_lines(res["profile"], zh, show)
     if not res["move"] and not res["profile"]:

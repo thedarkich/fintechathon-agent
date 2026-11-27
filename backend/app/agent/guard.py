@@ -143,6 +143,11 @@ WARNINGS = {
                     "A pension investment that is both guaranteed and high-paying is almost always illegal fundraising. Real "
                     "investments never promise to keep your money safe, least of all at 15% or more. Don't send money; talk "
                     "to your family or call 96110 first."),
+    "SCAM_STOCK": ("“老师带单”“内幕消息”“必涨牛股”，再让你下载陌生 App、往个人或“指定账户”转钱入金，是最常见的虚假投资理财诈骗。"
+                   "正规券商的入金只走你本人名下的银证转账，不会让你转给别人。不要转钱，也不要装那个 App。",
+                   "A stock-group 'teacher', inside tips or a share that 'must rise', then an app to install or money to pay into "
+                   "someone else's or a 'designated' account: that is the most common fake investment scam. A real broker only "
+                   "takes money by transfer from your own bank account in your own name. Don't send money or install the app."),
     "SCAM_IMPERSONATION": ("自称领导或亲友、说换了新号码、说孙子儿女出了事急用钱、催你快转钱又不让告诉别人，是冒充诈骗的常见套路。请先挂断，用你原来存的号码打给本人，或者当面核实。",
                            "Someone who says they're your boss or family, or that they have a new number, rushes you to "
                            "pay and asks you to keep it quiet: that's a common impersonation scam. Call them on the "

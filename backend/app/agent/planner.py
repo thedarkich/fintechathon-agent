@@ -171,6 +171,9 @@ Rules:
 - Buying an investment without naming a product ("买5000块的稳健理财"): wealth_recommend with the amount; never choose a product
   for the customer. Buying a named one ("买5000块科技成长股票"): wealth_subscribe with product and amount; the bank checks it
   suits the customer. Never ask first how long the money can stay or about risk: plan it, and the bank's card says the rest.
+- The bank's fixed terms, a one-year deposit or the one-year closed-end product ("存1万一年定期", "买2万稳利一年封闭",
+  "put 5000 in a fixed deposit"): wealth_subscribe with product 定期 or 封闭 and amount_yuan. Their rates, or what can be
+  bought ("定期存款利率多少", "有什么理财"): wealth_products. Never state the bank's rates, products or pages yourself.
 - A share, fund or index: its price, market cap or how it moved ("英伟达股价多少", "AMD和英伟达今天怎么样", "标普500最近一年走势",
   "美股今天怎么样"): market_quote with symbols as the customer said them (美股, 港股, A股 for a whole market) and period. Their own
   shares ("我的股票"): stock_positions. Buying or selling a named share or listed fund ("买10股英伟达", "用5000块买纳指ETF",

@@ -6,6 +6,7 @@ import type { Candles, MarketRow } from '../api/types'
 import { useLang } from '../i18n'
 import { Badge, EMPTY, LoadError } from '../components/bits'
 import { ChartSpec } from '../components/ChartSpec'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PriceChart, volumeText } from '../components/PriceChart'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
@@ -114,7 +115,9 @@ export default function Markets() {
                 </div>
               </div>
               <div className="mt-5">
-                {c.bars.length >= 2 ? <PriceChart data={c} /> : <p className={EMPTY}>{tr('The price history is still loading.', '历史行情还在读取中。')}</p>}
+                {c.bars.length >= 2
+                  ? <ErrorBoundary resetKey={c.symbol} zh={zh}><PriceChart key={c.symbol} data={c} /></ErrorBoundary>
+                  : <p className={EMPTY}>{tr('The price history is still loading.', '历史行情还在读取中。')}</p>}
               </div>
             </>}
           </section>

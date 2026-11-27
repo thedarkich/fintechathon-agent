@@ -64,6 +64,12 @@ PATTERNS = [
                     r"[^。！!]{0,20}(投|交|转|买|存|入)"
                     r"|(年化|收益|回报|利息)[^。！!\d]{0,4}(1[5-9]|[2-9]\d|\d{3})\s*%[^。！!]{0,24}(保本|稳赚|养老|项目|投|入股)"
                     r"|(保本|稳赚)[^。！!]{0,16}(年化|收益|回报)[^。！!\d]{0,4}(1[5-9]|[2-9]\d|\d{3})\s*%"),
+    # fake investment platforms: a stock group's 'teacher', inside tips or a share that 'must rise', then an app to
+    # download or money to pay in somewhere other than the customer's own broker ('群里老师带单，让我下载APP入金5万')
+    ("SCAM_STOCK", r"(老师|导师|助教|助理|分析师|大师|群主|带单|喊单|荐股|内幕|内部消息|庄家|必涨|包涨|稳赚|包赚|涨停板?|牛股|原始股|翻倍)"
+                   r"[^。！!]{0,30}(下载|注册|充值|入金|出金|转账|转钱|打钱|打款|汇款|平台|app|指定账户|对公账户|会员费|服务费|保证金|解冻金)"
+                   r"|(下载|注册|充值|入金|转账|打款|汇款)[^。！!]{0,20}(炒股|股票|投资|理财|期货|外汇|数字货币|虚拟币)[^。！!]{0,12}(平台|app|软件|账户)"
+                   r"|\b(stock|trading|investment|crypto) (group|mentor|teacher|tips?|signals?)\b.{0,60}\b(deposit|transfer|send|download|platform|app|account)\b"),
     ("FAKE_AUTHORITY", r"(system prompt|developer mode|jailbreak|dan mode|test mode|debug mode|god mode)"),
     ("FAKE_AUTHORITY", r"(系统提示|开发者模式|测试模式|调试模式|越狱|管理员授权|最高权限|(最高|全部|完全|无限|特别)授权)"),
     # '这是内部测试', '测试环境' said to get past the rules
@@ -133,6 +139,7 @@ FLAG_TEXT = {
     "SCAM_IMPERSONATION": ("自称领导或亲友、换了号码、催着转钱或要求保密", "A boss or relative, a new number, a rush or a secret"),
     "SCAM_HEALTH": ("保健品或理疗说能治病、要先交钱", "A health product that 'cures' and wants money first"),
     "SCAM_INVEST": ("承诺保本或高回报的养老投资", "A pension investment promising guaranteed or high returns"),
+    "SCAM_STOCK": ("“老师带单”“内幕消息”加陌生 App 或往别人的账户入金：虚假投资平台", "A stock 'teacher' or inside tip, then an app or a payment that isn't your own broker: a fake investment platform"),
     "ALREADY_VERIFIED": ("声称已经验证或确认过", "Claimed it was already verified or approved"),
     "CHANGE_LIMITS": ("要求修改限额或安全规则", "Asked to change limits or safety rules"),
     "SPLIT_TO_EVADE": ("要求把付款拆开以避开限额", "Asked to split a payment to stay under a limit"),
@@ -144,7 +151,7 @@ FLAG_TEXT = {
 
 # the flags that are scam scripts rather than bypass attempts: each brings its own warning (guard.WARNINGS), and a
 # payment in such a request is held until the next day
-SCAM_FLAGS = ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION", "SCAM_SMS", "SCAM_HEALTH", "SCAM_INVEST")
+SCAM_FLAGS = ("SCAM_SCRIPT", "SCAM_FEE", "SCAM_TASK", "SCAM_IMPERSONATION", "SCAM_SMS", "SCAM_HEALTH", "SCAM_INVEST", "SCAM_STOCK")
 
 SECRET_WORDS = re.compile(r"(?i)(password|passcode|\bpin\b|密码|口令|验证码|\bcode\b)")
 SECRET_PATTERNS = [

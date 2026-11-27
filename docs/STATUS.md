@@ -915,6 +915,28 @@ part). Found on the way: the Mini Program cut long replies at 12 lines and dropp
 cut now always keeps the last line. tests/test_market_alerts.py (+3); now 1,187 tests: 1,175 backend,
 12 browser.
 
+### 27 November: investing, safely, and checked with Qwen
+
+- Fake investment platforms ('股票群的老师说这只必涨，让我下载APP充值', '导师带单稳赚，转到指定账户入金') are their own scam
+  script: warning, payment held to the next day, family told. Ordinary investing words aren't flagged.
+- The first share purchase shows a risk disclosure to accept on its own card, with a token tied to the plan: a message
+  or the model can't accept it in advance.
+- The analysis sets the move beside its market's index the same session ('同一交易日标普500指数 -0.25%，英伟达比大盘多跌
+  3.66 个百分点'); a gap of 2 points or more joins the case for or against.
+- Every new customer starts with two index funds (5 SPY, 2,000 纳指ETF) bought 120 and 60 sessions ago at those days'
+  real closes, so 我的股票, gains and alerts show at once. A demo reset clears and seeds them again.
+- evals/invest.jsonl (28: prices, analysis, buy, sell, watch, alerts, fixed terms; advice, scams, bypasses) with Qwen:
+  28/28. The first run (23/28) found the model didn't know the fixed-term products (a prompt rule now) and that the
+  check read only the last message (a scam warning stands above the card: `said_has` reads them all).
+- The Mini Program build compiles and uploads (a phone preview was made); DevTools automation didn't answer this time,
+  so the investing screens there were checked through the bank's reply payloads (tests), not clicked.
+- Found by a teammate on the live site: the 行情 page went blank. Zooming with the wheel left the crosshair pointing at a
+  day past the end of the zoomed window (bars[63] of 20), the chart threw, and with nothing to catch it the whole app
+  unmounted. The crosshair, a picked stretch and the zoom window are now kept to the days on screen and reset for each
+  stock, and an error boundary around every page and around the chart shows a retry instead of a white page.
+
+tests/test_invest_safety.py (17); now 1,204 tests: 1,192 backend, 12 browser.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

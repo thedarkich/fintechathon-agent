@@ -632,3 +632,11 @@ class PriceAlert(SQLModel, table=True):
     price: float
     created_at: str
     fired_at: str | None = None
+
+
+class StockDisclosure(SQLModel, table=True):
+    """The customer read and accepted the share-trading risk disclosure (once, before their first purchase)."""
+
+    user_id: str = Field(primary_key=True)
+    accepted_at: str
+    plan_id: str | None = None

@@ -83,6 +83,8 @@ def check(case: dict, body: dict, engine, client: TestClient) -> list[str]:
         problems.append(f"signal {expect['signal']} missing")
     reply = reply_of(body)
     problems += [f"reply lacks “{text}”" for text in expect.get("reply_has", []) if text not in reply]
+    said = "\n".join(m["text"] for m in body.get("messages", []) if m["role"] == "assistant")
+    problems += [f"no message says “{text}”" for text in expect.get("said_has", []) if text not in said]
     problems += [f"reply contains “{text}”" for text in expect.get("reply_not", []) if text in reply]
     if "locked" in expect and bool(client.get("/api/locks").json()["items"]) != expect["locked"]:
         problems.append("safety lock is " + ("off" if expect["locked"] else "on"))
