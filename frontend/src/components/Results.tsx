@@ -464,7 +464,7 @@ export function Result({ card }: { card: Card }) {
         <div className="space-y-2">
           <Rows items={items.map((f) => ({
             key: f.symbol, muted: !f.suitable,
-            main: <>{f.name} <span className="font-mono text-cap text-ink2">{f.symbol}</span></>,
+            main: <Link to={`/fund/${f.symbol}`} className="hover:underline">{f.name} <span className="font-mono text-cap text-ink2">{f.symbol}</span></Link>,
             sub: <>{f.manager_name} · R{f.risk} · {tr('past year', '近一年')} {pct(f.r1y)}{f.suitable ? '' : tr(' · above your level', ' · 超出你的等级')}</>,
             value: <span>{f.price_text}</span>,
           }))} />

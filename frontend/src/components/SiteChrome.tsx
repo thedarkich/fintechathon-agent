@@ -122,7 +122,7 @@ export function SiteHeader({ workspace = false, status, extra }: { workspace?: b
     <div className="site-header-inner">
       <Link to={workspace && user ? '/home' : '/'} className="site-brand" aria-label={tr('Central Union Bank home', '中联银行首页')}><BrandMark size={34} /><span>{tr(t.brand_en, t.brand)}</span></Link>
       <nav ref={nav} className="site-mainnav" aria-label={tr('Main navigation', '主导航')}>
-        {links.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => isActive && (workspace || to === '/how') ? 'is-active' : ''}>{label}</NavLink>)}
+        {links.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => (isActive || (to === '/wealth' && pathname.startsWith('/fund/'))) && (workspace || to === '/how') ? 'is-active' : ''}>{label}</NavLink>)}
       </nav>
       <div className="site-actions">
         <LangSwitch /><ThemeSwitch />

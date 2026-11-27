@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Candles, MarketRow } from '../api/types'
 import { useLang } from '../i18n'
@@ -119,6 +119,7 @@ export default function Markets() {
                 <div className="flex flex-wrap gap-2">
                   {c.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
                   {c.lot > 1 && c.tradable ? <Badge tone="grey">{tr(`Lot ${c.lot}`, `1手=${c.lot}股`)}</Badge> : null}
+                  {c.fund && <Link to={`/fund/${c.symbol}`} className="btn btn-line px-4">{tr('Fund page', '基金详情页')}</Link>}
                   {c.tradable
                     ? <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => buy(c.name, c.lot)}>{tr('Buy', '买入')}</button>
                     : <Badge tone="grey">{c.kind === 'index' ? tr('An index: buy a fund that tracks it', '指数：可买跟踪它的基金') : tr('Needs Stock Connect', '需开通港股通')}</Badge>}

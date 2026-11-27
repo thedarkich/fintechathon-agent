@@ -280,3 +280,8 @@ def test_the_source_s_day_figures_are_kept_for_china_listed_funds():
     assert q["market_cap"] == 2335.0
     assert q["day"]["limit_up"] == 4.355 and q["day"]["limit_down"] == 3.563 and q["day"]["turnover_wan"] == 1236993
     assert q["day"]["day_high"] == 4.162 and q["day"]["turnover_rate"] == 5.40 and q["day"]["amplitude"] == 5.15
+
+
+def test_the_chart_page_says_which_instruments_have_a_fund_page(bank, prices):
+    assert bank.get("/api/market/candles/510300").json()["fund"] is True
+    assert bank.get("/api/market/candles/NVDA").json()["fund"] is False

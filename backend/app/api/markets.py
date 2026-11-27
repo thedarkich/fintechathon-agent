@@ -207,6 +207,7 @@ async def candles(request: Request, symbol: str, lang: Lang = "zh", user_id: str
         "quote": {"price": q["price"], "change": round(q["price"] - q["prev_close"], digits + 1), "change_pct": q["change_pct"],
                   "open": q["open"], "checked": q["checked"], "at": market.time_text(q["at"], q["market"], lang)},
         "tradable": tradable(instrument, hk), "risk": instrument.risk, "lot": instrument.lot, "limit_pct": limit_pct(instrument),
+        "fund": instrument.manager is not None,
         "bars": [{"t": b[0], "c": b[1], "o": b[2], "h": b[3], "l": b[4], "v": b[5]} for b in bars],
         "ind": ind, "stats": stats, "notes": indicators.described(ind, last[1], lang) if last and ind else [],
     }

@@ -365,6 +365,7 @@ export interface MarketRow {
 }
 /** one instrument for the full chart (backend app/api/markets.py): daily bars and every indicator, lined up */
 export interface Candles {
+  fund?: boolean
   symbol: string; name: string; kind: 'stock' | 'etf' | 'index'; market: 'us' | 'hk' | 'cn'; exchange: string
   currency: string; sign: string; digits: number; tradable: boolean; risk: number; lot: number; limit_pct?: number | null
   quote: { price: number; change: number; change_pct: number; open: boolean; checked: boolean; at: string }

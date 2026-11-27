@@ -42,6 +42,7 @@ const How = page(() => import('./pages/How'))
 const Bills = page(() => import('./pages/Bills'))
 const Wealth = page(() => import('./pages/Wealth'))
 const Markets = page(() => import('./pages/Markets'))
+const FundPage = page(() => import('./pages/Fund'))
 const Controls = page(() => import('./pages/Controls'))
 const Ledger = page(() => import('./pages/Ledger'))
 const Operator = page(() => import('./pages/Operator'))
@@ -120,6 +121,7 @@ export default function App() {
                   <Route path="/bills" element={<Bills />} />
                   <Route path="/wealth" element={<Wealth />} />
                   <Route path="/markets" element={<Markets />} />
+                  <Route path="/fund/:symbol" element={<FundPage />} />
                   <Route path="/controls" element={<Controls />} />
                   <Route path="/ledger" element={<Ledger />} />
                   <Route path="/wechat" element={<Wechat />} />

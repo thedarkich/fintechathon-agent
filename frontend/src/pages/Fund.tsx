@@ -1,0 +1,188 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../api/client'
+import type { Candles, FundProfile } from '../api/types'
+import { useLang } from '../i18n'
+import { Badge, EMPTY, LoadError } from '../components/bits'
+import { ErrorBoundary } from '../components/ErrorBoundary'
+import { PriceChart, volumeText } from '../components/PriceChart'
+import { useChat } from '../lib/chat'
+import { ChannelTable, MyFunds, Plans, RiskTag, moveTone, pctText } from './Wealth'
+
+function fmt(v: number | null | undefined, digits: number) {
+  return v === null || v === undefined ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+/** One fund's own page: like 行情, but only this fund. Its candles and indicators, everything about it (what it follows,
+ * who runs it, today's trading, its size, its year), where it can be bought, what the customer holds of it and the
+ * funds beside it. Every figure is the source's or worked out by the bank; buying goes through the assistant's card. */
+export default function FundPage() {
+  const { symbol = '' } = useParams()
+  const code = symbol.toUpperCase()
+  const { tr, lang } = useLang()
+  const zh = lang === 'zh'
+  const { send, pending } = useChat()
+  const ask = (text: string) => void send(text)
+  const [mode, setMode] = useState<'buy' | 'plan'>('buy')
+  const profile = useQuery({ queryKey: ['fund', code, lang], queryFn: () => api.fund(code, lang), refetchInterval: 30_000 })
+  const candles = useQuery({ queryKey: ['market', 'candles', code, lang], queryFn: () => api.marketCandles(code, lang), refetchInterval: 60_000 })
+  const shelf = useQuery({ queryKey: ['funds', lang], queryFn: () => api.funds(lang), refetchInterval: 30_000 })
+  const p: FundProfile | undefined = profile.data
+  const c: Candles | undefined = candles.data
+  const digits = p ? (p.price < 10 ? 3 : 2) : 3
+  const px = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `¥${fmt(v, digits)}`)
+  const money = (wan: number | null) => {
+    if (wan === null) return '—'
+    if (zh) return wan >= 10_000 ? `${(wan / 10_000).toFixed(2)} 亿元` : `${wan.toFixed(0)} 万元`
+    const y = wan * 10_000
+    return y >= 1e9 ? `¥${(y / 1e9).toFixed(2)} bn` : `¥${(y / 1e6).toFixed(1)} m`
+  }
+  const size = (yi: number | null) => (yi === null ? '—' : zh ? `${yi.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} 亿元` : `¥${(yi / 10).toFixed(1)} bn`)
+  const where = () => document.getElementById('fund-where')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  if (profile.isError) {
+    return <main tabIndex={-1} className="page-content scope-wealth invest-page"><LoadError retry={() => void profile.refetch()} /></main>
+  }
+  const held = (shelf.data?.held ?? []).filter((h) => h.symbol === code)
+  const plans = shelf.data ? { ...shelf.data.plans, items: shelf.data.plans.items.filter((i) => i.symbol === code) } : null
+  const related = p ? (shelf.data?.items ?? []).filter((f) => f.symbol !== code && (f.manager === p.manager || f.group === p.group)) : []
+
+  return (
+    <main tabIndex={-1} className="page-content scope-wealth invest-page">
+      <nav aria-label={tr('Breadcrumb', '位置')} className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-ink2">
+        <Link to="/wealth" className="hover:underline">{tr('Invest', '理财')}</Link><span aria-hidden>›</span>
+        <Link to="/wealth?tab=funds" className="hover:underline">{tr('Funds', '基金')}</Link><span aria-hidden>›</span>
+        <span className="text-ink">{p?.name ?? code}</span>
+      </nav>
+
+      {!p ? <div className="h-72 animate-pulse rounded-box bg-paper2" /> : <>
+        {/* the fund: name, who runs it, what it follows, its price now, and what can be done */}
+        <section className="inv-panel">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
+                {p.name}<span className="num text-base font-medium text-ink2">{p.symbol}</span>
+                {c && <Badge tone="grey">{c.exchange}</Badge>}<Badge tone="grey">ETF</Badge><Badge tone="grey">{p.group_name}</Badge>
+              </h1>
+              <p className="mt-1 text-sm text-ink2">{tr(`Run by ${p.manager_name} · follows ${p.tracks}`, `${p.manager_name}管理 · 跟踪${p.tracks}`)}</p>
+              <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
+                <span className="num text-[2.3rem] font-bold leading-none">{p.price_text}</span>
+                <span className={`num text-lg font-semibold ${moveTone(p.change_pct, lang)}`}>
+                  {c ? `${c.quote.change > 0 ? '+' : ''}${fmt(c.quote.change, digits)} ` : ''}({pctText(p.change_pct)})</span>
+              </p>
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink2">
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold ${p.open ? 'bg-[var(--accent-wash)] text-jade' : 'bg-[var(--field)]'}`}>
+                  {p.open ? tr('Market open', '交易中') : tr('Market closed · last price', '休市 · 最近价格')}</span>
+                <span>{p.at}</span><span>{p.source}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <RiskTag level={p.risk} />
+              {c?.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
+              {p.suitable ? <>
+                <button type="button" className="btn btn-ink px-5" onClick={() => { setMode('buy'); where() }}>{tr('Buy', '买入')}</button>
+                <button type="button" className="btn btn-line px-5" onClick={() => { setMode('plan'); where() }}>{tr('Monthly', '定投')}</button>
+              </> : <span className="inv-locked">{tr('Above your risk level', '超出你的风险等级')}</span>}
+              <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${p.symbol}?`, `${p.name_zh}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
+              <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Watch ${p.symbol}`, `关注${p.name_zh}`))}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</button>
+            </div>
+          </div>
+        </section>
+
+        {/* its candles and indicators, the same chart as 行情 */}
+        <section className="card mt-4 p-5 max-sm:p-4">
+          {candles.isError ? <LoadError retry={() => void candles.refetch()} /> : !c ? <div className="h-[460px] animate-pulse rounded-box bg-paper2" />
+            : c.bars.length >= 2 ? <ErrorBoundary resetKey={c.symbol} zh={zh}><PriceChart key={c.symbol} data={c} /></ErrorBoundary>
+              : <p className={EMPTY}>{tr('The price history is still loading.', '历史行情还在读取中。')}</p>}
+        </section>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {/* everything about it, as the source and the bank's own working give it */}
+          <section className="card p-5 max-sm:p-4">
+            <h2 className="mb-3 text-sm font-semibold">{tr('Fund profile and today', '基金档案与今日行情')}</h2>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm max-sm:grid-cols-1">
+              {([
+                [tr('Follows', '跟踪标的'), p.tracks], [tr('Fund company', '基金管理人'), p.manager_name],
+                [tr('Kind', '类型'), p.group_name], [tr('Trading unit', '交易单位'), tr(`${p.lot} units a lot`, `1手=${p.lot}份`)],
+                [tr('Size on the exchange', '场内规模'), size(p.size_yi)], [tr('One lot now', '一手约'), p.lot_fen ? `¥${(p.lot_fen / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'],
+                [tr('Open', '今开'), px(p.day_open)], [tr('Previous close', '昨收'), px(p.prev_close)],
+                [tr('Day high', '最高'), px(p.day_high)], [tr('Day low', '最低'), px(p.day_low)],
+                [tr('Turnover', '成交额'), money(p.turnover_wan)], [tr('Volume', '成交量'), c ? volumeText(c.stats.volume, zh) : '—'],
+                [tr('Turnover rate', '换手率'), p.turnover_rate === null ? '—' : `${p.turnover_rate.toFixed(2)}%`], [tr('Day range', '振幅'), p.amplitude === null ? '—' : `${p.amplitude.toFixed(2)}%`],
+                [tr('Limit up', '涨停价'), px(p.limit_up)], [tr('Limit down', '跌停价'), px(p.limit_down)],
+                [tr('52-week high', '52周最高'), px(p.high_52w)], [tr('52-week low', '52周最低'), px(p.low_52w)],
+                [tr('1 month', '近1月'), pctText(p.r1m)], [tr('3 months', '近3月'), pctText(p.r3m)],
+                [tr('1 year', '近1年'), pctText(p.r1y)], [tr('Largest fall in a year', '近一年最大回撤'), p.max_dd_1y === null ? '—' : `−${p.max_dd_1y.toFixed(2)}%`],
+              ] as [string, string][]).map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-3 border-b border-[var(--rule)] pb-2">
+                  <dt className="text-ink2">{k}</dt><dd className="num text-right font-semibold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-xs text-ink2">{tr('Past changes are from closing prices, dividends not added back; past performance doesn’t predict the future. Size is the market value of the units on issue, as the source gives it.',
+              '近期涨跌按收盘价计算，未含分红；过往表现不代表未来。场内规模为数据源给出的场内份额市值。')}</p>
+          </section>
+
+          {/* what the indicators show now: facts about past prices, never a signal */}
+          <section className="card p-5 max-sm:p-4">
+            <h2 className="mb-3 text-sm font-semibold">{tr('Technical indicators (daily)', '技术指标（日线）')}</h2>
+            {!c?.notes.length ? <p className={EMPTY}>{tr('Not enough history yet.', '历史数据还不够。')}</p> : (
+              <ul className="space-y-2.5 text-sm">
+                {c.notes.map((n) => (
+                  <li key={n.name} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-[var(--rule)] pb-2">
+                    <span className="num font-semibold">{n.name}</span><span className="text-ink2">{n.note}</span>
+                    <span className="num font-semibold">{fmt(n.value, n.name.startsWith('MA') ? digits : 2)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-3 text-xs text-ink2">{tr('Indicators describe past prices only; they don’t predict prices and are not investment advice.', '技术指标只描述过去的价格，不预测未来走势，不构成投资建议。')}</p>
+          </section>
+        </div>
+
+        {/* where it can be bought: the bank or the partner broker, side by side */}
+        <section id="fund-where" className="mt-8 scroll-mt-28">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="section-title">{mode === 'buy' ? tr('Where to buy', '在哪里买') : tr('Where to invest monthly', '在哪里定投')}</h2>
+            <div className="inv-tabs !inline-flex" role="tablist" aria-label={tr('Buy once or monthly', '买入或定投')}>
+              <button type="button" role="tab" aria-selected={mode === 'buy'} onClick={() => setMode('buy')}>{tr('Buy once', '买入')}</button>
+              <button type="button" role="tab" aria-selected={mode === 'plan'} onClick={() => setMode('plan')}>{tr('Monthly', '定投')}</button>
+            </div>
+          </div>
+          {p.suitable ? <ChannelTable f={p} mode={mode} busy={!!pending} ask={ask} />
+            : <p className="inv-warn">{tr(`This fund is R${p.risk}, above your risk level, so it can't be bought.`, `这只基金风险等级 R${p.risk}，高于你的风险等级，不能购买。`)}</p>}
+          <p className="mt-3 text-xs leading-relaxed text-ink2">{shelf.data?.bank_note} {tr('The assistant then shows the order card; nothing is bought until you confirm it.', '选好后助手会给出订单卡片，确认前不会买入。')}</p>
+        </section>
+
+        {/* what the customer holds of it, and their monthly plan in it */}
+        {(held.length > 0 || (plans?.items.length ?? 0) > 0) && (
+          <section className="mt-8">
+            <MyFunds items={held} busy={!!pending} ask={ask} />
+            {plans && <Plans p={plans} busy={!!pending} ask={ask} />}
+          </section>
+        )}
+
+        {/* the funds beside it: the same company's, and others that hold the same kind of thing */}
+        {related.length > 0 && (
+          <section className="mt-8">
+            <h2 className="section-title mb-3">{tr(`Same company or same kind`, `同一基金公司 · 同类基金`)}</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((f) => (
+                <Link key={f.symbol} to={`/fund/${f.symbol}`} className="inv-panel !p-4 hover:bg-[var(--inv-wash)]">
+                  <p className="font-semibold">{f.name} <span className="num text-sm font-normal text-ink2">{f.symbol}</span></p>
+                  <p className="text-xs text-ink2">{f.manager_name} · {f.group_name} · R{f.risk}</p>
+                  <p className="mt-2 flex items-baseline justify-between gap-2">
+                    <span className="num font-semibold">{f.price_text} <span className={`text-xs ${moveTone(f.change_pct, lang)}`}>{pctText(f.change_pct)}</span></span>
+                    <span className={`num text-xs ${moveTone(f.r1y ?? 0, lang)}`}>{tr('1y', '近1年')} {pctText(f.r1y)}</span>
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        <p className="mt-6 text-xs leading-5 text-ink2">{shelf.data?.warning} {tr('Prices from Tencent Securities, each checked against Yahoo Finance; the partner broker is simulated and the money is demo money.', '行情来自腾讯证券，逐一与雅虎财经核对；合作券商为模拟，资金为演示资金。')}</p>
+      </>}
+    </main>
+  )
+}

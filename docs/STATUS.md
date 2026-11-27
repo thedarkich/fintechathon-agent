@@ -1068,3 +1068,10 @@ rate, range, today's limit prices), its size on the exchange (Tencent's market v
 52-week range, the 1-month, 3-month and 1-year change and largest fall from the real closes, and a three-month line,
 above the two channels. 行情's top board is a ticker of every index, share and fund, moving on a loop; it stops under
 the pointer or keyboard focus and stands still for anyone who asked for less motion.
+
+Each fund has its own page (frontend/src/pages/Fund.tsx, #/fund/<code>): like 行情 but only that fund. The full candle
+chart with its indicators, the fund's profile and today's trading (what it follows, the fund company, size on the
+exchange, open, high, low, turnover, volume, turnover rate, range, limit prices, 52-week range, past changes, largest
+fall), the indicator notes, where to buy it or invest monthly (the two channels), what the customer holds of it and
+their plan in it, and the funds from the same company or of the same kind. Every fund name on 理财, in the chat's fund
+list and on 行情 (for a shelf fund) leads to it; the buy chooser links to it too.
