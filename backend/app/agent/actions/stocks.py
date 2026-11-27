@@ -236,12 +236,17 @@ def portfolio_run(ctx: Ctx) -> dict:
     accounts (a bank in China may not trade shares itself), but the customer sees one total, split by risk level, and
     how much of it sits above their own risk level."""
     from app import gold as gold_prices
+    from app.agent.actions.funds import bank_positions
     from app.agent.actions.gold import positions_run as gold_run
 
     products = holdings_run(ctx, {})
     shares = positions_run(ctx, {})
     held_gold = gold_run(ctx)
+    bank_funds = bank_positions(ctx)
     risk: dict[int, int] = {}
+    for i in bank_funds["items"]:
+        if i["value_fen"] is not None and i["risk"]:
+            risk[i["risk"]] = risk.get(i["risk"], 0) + i["value_fen"]
     if held_gold["value_fen"]:
         risk[gold_prices.RISK] = held_gold["value_fen"]
     for i in products["items"]:
@@ -249,9 +254,10 @@ def portfolio_run(ctx: Ctx) -> dict:
     for i in shares["items"]:
         if i["value_fen"] is not None and (instrument := BY_SYMBOL.get(i["symbol"])):
             risk[instrument.risk] = risk.get(instrument.risk, 0) + i["value_fen"]
-    total = products["value_fen"] + shares["value_fen"] + held_gold["value_fen"]
+    total = products["value_fen"] + shares["value_fen"] + held_gold["value_fen"] + bank_funds["value_fen"]
     level = products["profile_level"]
-    return {"value_fen": total, "gain_fen": products["gain_fen"] + shares["gain_fen"] + held_gold["gain_fen"],
+    return {"value_fen": total, "gain_fen": products["gain_fen"] + shares["gain_fen"] + held_gold["gain_fen"] + bank_funds["gain_fen"],
+            "funds": {"value_fen": bank_funds["value_fen"], "gain_fen": bank_funds["gain_fen"], "count": len(bank_funds["items"])},
             "gold": {"value_fen": held_gold["value_fen"], "gain_fen": held_gold["gain_fen"], "grams": held_gold["grams"],
                      "count": len(held_gold["items"])},
             "products": {"value_fen": products["value_fen"], "gain_fen": products["gain_fen"], "count": len(products["items"])},

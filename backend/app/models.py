@@ -683,8 +683,37 @@ class InvestPlan(SQLModel, table=True):
     runs: int = 0
     skipped: int = 0
     invested_fen: int = 0
-    units: int = 0
+    units: float = 0  # whole units at the broker, fractional (2 decimals) through the bank
     last_on: str | None = None
     last_note: str | None = None  # the last month's outcome: bought | a reason code
     plan_id: str | None = None
     created_at: str = Field(default_factory=now_iso)
+    channel: str | None = None  # bank (场外, by amount) | broker (场内, whole lots); None: broker (plans made before)
+
+
+class FundHolding(SQLModel, table=True):
+    """Units of a fund bought through the bank's own channel (场外 代销, by amount; actions/funds.py). The units are valued
+    at the listed fund's latest checked close, as an estimate of the feeder fund's value (labelled in the app)."""
+
+    __table_args__ = (UniqueConstraint("user_id", "symbol"),)
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str  # the listed fund it follows (510300)
+    units: float
+    cost_fen: int  # what the units held now cost, fees included
+    opened_at: str
+    last_buy_at: str | None = None  # for the short-holding redemption fee
+    updated_at: str | None = None
+
+
+class FundOrder(SQLModel, table=True):
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    symbol: str
+    side: str  # buy | sell
+    units: float
+    price: float  # yuan a unit, the estimate used
+    amount_fen: int  # paid in, or paid out before the fee
+    fee_fen: int
+    at: str
+    plan_id: str | None = None

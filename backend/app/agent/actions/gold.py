@@ -45,8 +45,8 @@ def offers(ctx: Ctx, q: dict) -> list[dict]:
                      "spread_pct": round((buy - sell) / q["cny_g"] * 100, 2), "min_g": p.min_g, "step_g": p.step_g,
                      "physical": p.physical[0 if ctx.lang == "zh" else 1], "note": p.note[0 if ctx.lang == "zh" else 1]})
     etf = market.BY_SYMBOL.get(gold.ETF_SYMBOL)
-    e = market.quote(ctx.session, etf) if etf else None
-    if e:
+    e = None  # the gold ETF sits on the fund shelf, with its two channels, rather than here
+    if etf and e:
         rows.append({"code": "etf", "name": ctx.t("黄金ETF 518880 · 合作券商", "Gold ETF 518880 · partner broker"), "kind": "etf",
                      "buy": e["price"], "sell": e["price"], "spread_pct": 0.03, "min_g": None, "step_g": None, "lot": etf.lot,
                      "change_pct": e["change_pct"],

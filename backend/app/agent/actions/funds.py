@@ -30,18 +30,27 @@ from app.agent.actions.knowledge import next_payday
 from app.agent.actions.stocks import (
     DEMO_NOTE,
     DISCLOSURE,
+    BuyArgs,
+    SellArgs,
+    buy_compensate,
+    buy_describe,
+    buy_resolve,
+    buy_run,
     disclosure_token,
     fee,
     limit_pct,
     live_quote,
     record_buy,
+    sell_describe,
+    sell_resolve,
+    sell_run,
 )
 from app.agent.actions.wealth import LEVEL, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
 from app.clock import CST
 from app.market import BY_SYMBOL
-from app.models import InvestPlan, StockDisclosure
+from app.models import FundHolding, FundOrder, InvestPlan, StockDisclosure, StockPosition
 from app.money import to_fen, yuan
 
 MAX_MONTHLY_FEN = 5_000_000  # ¥50,000 a month into one plan: the demo bank's own cap
@@ -62,6 +71,9 @@ NOTES = {
     "NOT_SUITABLE": ("这只基金的风险等级高于你现在的测评结果，定投已暂停。", "This fund is now above your risk level, so the plan is paused."),
     "GONE": ("这只基金已不在本行代销名单里，定投已暂停。", "The bank no longer offers this fund, so the plan is paused."),
 }
+FUND_WARNING = ("基金有风险，投资需谨慎；过往表现不代表未来。", "Funds carry risk; past performance doesn't predict the future.")
+Channel = Literal["bank", "broker"]
+CHANNEL_WORDS = {"bank": funds.BANK, "broker": funds.BROKER}
 STATUS = {"active": ("进行中", "Active"), "paused": ("已暂停", "Paused"), "stopped": ("已停止", "Stopped")}
 
 
@@ -189,7 +201,24 @@ class PlanArgs(Args):
     amount_yuan: float | None = Field(default=None, gt=0)
     day: int | None = Field(default=None, ge=1, le=31)
     first_now: bool = False
+    channel: Channel | None = None
     risk_ack: str | None = Field(default=None, max_length=32)  # set only by the disclosure card's own button
+
+
+def channel_options(ctx: Ctx, instrument: market.Instrument, q: dict, *, plan: bool) -> list[dict]:
+    """The two channels as answers to 'where?', each with what it costs and how it buys."""
+    out = []
+    for c, en in zip(funds.channels(instrument, q, "zh"), funds.channels(instrument, q, "en"), strict=True):
+        out.append({"value": c["code"],
+                    "label_zh": f"{c['name']} · {c['plan'] if plan else c['min']} · {c['fee']}",
+                    "label_en": f"{en['name']} · {en['plan'] if plan else en['min']} · {en['fee']}"})
+    return out
+
+
+def ask_channel(ctx: Ctx, instrument: market.Instrument, q: dict, *, plan: bool) -> None:
+    raise Ask("channel", f"{instrument.name}可以在两处买：银行代销（场外，按金额，¥10 起）或合作券商（场内，按整手，实时价）。在哪里买？",
+              f"{instrument.name_en} can be bought in two places: through the bank (off-exchange, by amount, from ¥10) or the "
+              "partner broker (on the exchange, whole lots, live price). Which?", channel_options(ctx, instrument, q, plan=plan))
 
 
 def shelf_options(ctx: Ctx) -> list[dict]:
@@ -238,6 +267,10 @@ def plan_resolve(ctx: Ctx, args: PlanArgs) -> dict:
         raise Ask("risk_ack", DISCLOSURE[0], DISCLOSURE[1],
                   [{"value": disclosure_token(ctx), "label_zh": "我已阅读并接受", "label_en": "I've read it and accept"}])
     q = live_quote(ctx, instrument, trade=True)
+    if args.channel is None:
+        ask_channel(ctx, instrument, q, plan=True)
+    if args.channel == "bank":
+        return bank_plan_resolve(ctx, args, instrument, q, level, first)
     each = q["price"] * q["fx"] * 100
     lot_fen = round(each * instrument.lot)
     least = lot_fen + fee(lot_fen)
@@ -266,11 +299,53 @@ def plan_resolve(ctx: Ctx, args: PlanArgs) -> dict:
             "next_on": next_day(ctx.today, day).isoformat(), "first_now": args.first_now,
             "price": q["price"], "currency": q["currency"], "fx": q["fx"], "lot": instrument.lot, "lot_fen": lot_fen,
             "shares": shares, "cost_fen": cost, "fee_fen": charge, "fen": cost + charge, "open": q["open"], "at": q["at"],
-            "change_pct": q["change_pct"], "limit_pct": limit_pct(instrument), "disclosure_accepted": first}
+            "change_pct": q["change_pct"], "limit_pct": limit_pct(instrument), "disclosure_accepted": first, "channel": "broker"}
+
+
+def plan_day(ctx: Ctx, args: PlanArgs) -> tuple[int, bool]:
+    if args.day is not None and args.day > 28:
+        raise Refuse("BAD_PLAN_DAY", "扣款日请选每月 1 到 28 日，这样每个月都有这一天。", "Choose a day from the 1st to the 28th, so every month has it.")
+    payday = next_payday(ctx)
+    return args.day or (min(payday.day + 1, 28) if payday else 10), args.day is None and payday is not None
+
+
+def bank_plan_resolve(ctx: Ctx, args: PlanArgs, instrument: market.Instrument, q: dict, level: int, first: bool) -> dict:
+    """定投 through the bank: any amount from ¥10, the fee off the top, the rest in units at that day's close."""
+    if args.amount_yuan is None:
+        raise Ask("amount_yuan", "每月投多少？银行代销按金额买，¥10 起。", "How much a month? Through the bank it buys by amount, from ¥10.")
+    amount = to_fen(args.amount_yuan)
+    if amount < funds.BANK_MIN_FEN:
+        raise Refuse("BELOW_MINIMUM", "银行代销每期至少 ¥10。", "Through the bank each month is at least ¥10.")
+    if amount > MAX_MONTHLY_FEN:
+        raise Refuse("OVER_PLAN_CAP", f"一个定投每月最多 {yuan(MAX_MONTHLY_FEN)}（本行演示规则）。", f"At most {yuan(MAX_MONTHLY_FEN)} a month per plan (this demo bank's rule).")
+    day, after = plan_day(ctx, args)
+    bp = funds.bank_fee_bp(instrument)
+    charge = amount * bp // 10_000
+    units = round((amount - charge) / (q["price"] * 100), 2)
+    if args.first_now and ledger.checking(ctx.session, ctx.user.id).balance_fen < amount:
+        raise Refuse("INSUFFICIENT_FUNDS", "活期余额不够现在先买第一期。", "Not enough in the current account to buy the first month now.")
+    return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "manager": manager_of(ctx, instrument),
+            "risk_level": instrument.risk, "level": level, "kind": instrument.kind, "market": instrument.market, "amount_fen": amount,
+            "day": day, "after_payday": after, "next_on": next_day(ctx.today, day).isoformat(), "first_now": args.first_now,
+            "price": q["price"], "currency": q["currency"], "fx": q["fx"], "fee_bp": bp, "fee_fen": charge, "units": units,
+            "open": q["open"], "at": q["at"], "disclosure_accepted": first, "channel": "bank"}
 
 
 def plan_describe(ctx: Ctx, r: dict) -> str:
     name = r["name"] if ctx.lang == "zh" else r["name_en"]
+    if r.get("channel") == "bank":
+        when = ctx.t(f"每月{r['day']}日" + ("（发工资后第二天）" if r["after_payday"] else ""),
+                     f"on day {r['day']} of each month" + (" (the day after payday)" if r["after_payday"] else ""))
+        on = date_text(ctx, r["next_on"])
+        start = ctx.t(f"现在先买一期，下一期 {on}", f"The first month is bought now, the next on {on}") if r["first_now"] else \
+            ctx.t(f"第一期 {on}", f"First purchase {on}")
+        fee_words = ctx.t(f"申购费 {r['fee_bp'] / 100:.2f}%（{yuan(r['fee_fen'])}）", f"a {r['fee_bp'] / 100:.2f}% fee ({yuan(r['fee_fen'])})") \
+            if r["fee_bp"] else ctx.t("免申购费", "no fee")
+        return ctx.t(f"{when}从活期经中联银行代销（场外）定投 {yuan(r['amount_fen'])}，买入 {name} {r['symbol']}（{r['manager']}，"
+                     f"R{r['risk_level']}）。按金额买，{fee_words}，按现在的收盘价约 {r['units']:,.2f} 份。{start}。可以随时暂停或停止",
+                     f"Invest {yuan(r['amount_fen'])} {when} from the current account in {name} {r['symbol']} ({r['manager']}, "
+                     f"R{r['risk_level']}) through the bank, off-exchange: by amount, {fee_words}, about {r['units']:,.2f} units "
+                     f"at the latest close. {start}. Pause or stop it any time")
     when = ctx.t(f"每月{r['day']}日" + ("（发工资后第二天）" if r["after_payday"] else ""),
                  f"on day {r['day']} of each month" + (" (the day after payday)" if r["after_payday"] else ""))
     on = date_text(ctx, r["next_on"])
@@ -290,7 +365,7 @@ def plan_run(ctx: Ctx, r: dict) -> dict:
     if r.get("disclosure_accepted") and ctx.session.get(StockDisclosure, ctx.user.id) is None:
         ctx.session.add(StockDisclosure(user_id=ctx.user.id, accepted_at=clock.iso(ctx.now), plan_id=plan_id))
     row = InvestPlan(user_id=ctx.user.id, symbol=r["symbol"], amount_fen=r["amount_fen"], day=r["day"], next_on=r["next_on"],
-                     plan_id=plan_id, created_at=clock.iso(ctx.now))
+                     plan_id=plan_id, created_at=clock.iso(ctx.now), channel=r.get("channel", "broker"))
     ctx.session.add(row)
     ctx.session.flush()
     first = run_once(ctx, row, ctx.today) if r["first_now"] else None
@@ -310,7 +385,7 @@ def first_words(ctx: Ctx, r: dict, first: dict | None) -> str:
     if not first:
         return ""
     if first["status"] == "bought":
-        return ctx.t(f"第一期已买入 {first['shares']} 股，扣款 {yuan(first['fen'])}。", f"The first month bought {first['shares']} units for {yuan(first['fen'])}. ")
+        return ctx.t(f"第一期已买入 {units_text(first['shares'])} 份，扣款 {yuan(first['fen'])}。", f"The first month bought {units_text(first['shares'])} units for {yuan(first['fen'])}. ")
     zh, en = NOTES.get(first.get("code", ""), ("第一期没有买成。", "The first month wasn't bought."))
     return ctx.t(f"第一期没有买：{zh}", f"The first month wasn't bought: {en} ")
 
@@ -359,6 +434,16 @@ def run_once(ctx: Ctx, row: InvestPlan, on: date) -> dict:
     q = market.quote(ctx.session, instrument)
     if q is None or not (q["fresh"] and q["checked"] and q["fx"]):
         return {"status": "wait", "code": "PRICE_UNCHECKED"}
+    if row.channel == "bank":
+        if ledger.checking(ctx.session, ctx.user.id).balance_fen < row.amount_fen:
+            return {"status": "skipped", "code": "INSUFFICIENT_FUNDS", "fen": row.amount_fen}
+        bought = bank_buy(ctx, instrument, q, row.amount_fen, row.plan_id, memo=("定投 ", "Regular investment: "))
+        row.runs += 1
+        row.invested_fen += row.amount_fen
+        row.units = round((row.units or 0) + bought["units"], 2)
+        row.last_on, row.last_note = on.isoformat(), "bought"
+        return {"status": "bought", "shares": bought["units"], "fen": row.amount_fen, "price": q["price"],
+                "price_text": market.price_text(q["price"], q["currency"], q["kind"]), "open": q["open"]}
     each = q["price"] * q["fx"] * 100
     shares = lots_for(row.amount_fen, each, instrument.lot)
     if not shares:
@@ -400,11 +485,11 @@ def run_due(ctx: Ctx) -> None:
             key = f"investplan:{row.id}:{on}"
             if result["status"] == "bought":
                 closed = "" if result["open"] else ctx.t("休市中，演示按最近收盘价成交。", " The market was closed, so the demo filled at the last close.")
-                executor.notify(ctx, key, "info", f"定投已买入：{name} {result['shares']} 股", f"Regular investment: {result['shares']} {name_en} bought",
+                executor.notify(ctx, key, "info", f"定投已买入：{name} {units_text(result['shares'])} 份", f"Regular investment: {units_text(result['shares'])} {name_en} bought",
                                 f"{on.month}月{on.day}日 每股 {result['price_text']}，扣款 {yuan(result['fen'])}（含佣金）。"
-                                f"累计 {row.runs} 期，投入 {yuan(row.invested_fen)}，共 {row.units} 股。{closed}",
-                                f"{on:%d %b} at {result['price_text']} a unit, {yuan(result['fen'])} with commission. "
-                                f"{row.runs} months so far, {yuan(row.invested_fen)} in, {row.units} units.{closed}")
+                                f"累计 {row.runs} 期，投入 {yuan(row.invested_fen)}，共 {units_text(row.units)} 份。{closed}",
+                                f"{on:%d %b} at {result['price_text']} a unit, {yuan(result['fen'])} with fees. "
+                                f"{row.runs} months so far, {yuan(row.invested_fen)} in, {units_text(row.units)} units.{closed}")
             else:
                 zh, en = NOTES[result["code"]]
                 if result["status"] == "paused":
@@ -430,6 +515,7 @@ def plan_view(ctx: Ctx, row: InvestPlan) -> dict:
     return {"id": row.id, "symbol": row.symbol, "name": (instrument.name if ctx.lang == "zh" else instrument.name_en) if instrument else row.symbol,
             "manager": manager_of(ctx, instrument) if instrument and instrument.manager else "", "risk": instrument.risk if instrument else None,
             "amount_fen": row.amount_fen, "day": row.day, "next_on": row.next_on, "status": row.status, "runs": row.runs,
+            "channel": row.channel or "broker", "channel_name": CHANNEL_WORDS[row.channel or "broker"][0 if ctx.lang == "zh" else 1],
             "skipped": row.skipped, "invested_fen": row.invested_fen, "units": row.units, "value_fen": value,
             "gain_fen": value - row.invested_fen if value is not None and row.runs else None,
             "last_on": row.last_on, "last_note": row.last_note, "created_at": row.created_at[:10]}
@@ -455,7 +541,7 @@ def plans_reply(ctx: Ctx, r: dict, res: dict) -> str:
             if i["value_fen"] is not None and i["runs"] else ""
         nxt = ctx.t(f"，下一期 {date_text(ctx, i['next_on'])}", f", next {date_text(ctx, i['next_on'])}") if i["status"] == "active" else ""
         lines.append(ctx.t(f"· {i['name']} · 每月{i['day']}日 {yuan(i['amount_fen'])} · {status}：已买 {i['runs']} 期，投入 {yuan(i['invested_fen'])}，"
-                           f"共 {i['units']} 股{worth}{nxt}",
+                           f"共 {units_text(i['units'])} 份（{i['channel_name']}）{worth}{nxt}",
                            f"· {i['name']} · {yuan(i['amount_fen'])} on day {i['day']} · {status}: {i['runs']} months, {yuan(i['invested_fen'])} in, "
                            f"{i['units']} units{worth}{nxt}"))
     lines.append(ctx.t(WARNING[0], WARNING[1]))
@@ -530,3 +616,235 @@ register(Action(
     rule=lambda ctx, r: "R_INVEST_PLAN" if r["mode"] == "resume" else "Y_INVEST_PLAN_STOP",
     examples=["暂停定投", "恢复沪深300ETF的定投", "停止定投", "pause my regular investment"],
 ))
+
+
+def units_text(units: float) -> str:
+    return f"{units:,.0f}" if float(units).is_integer() else f"{units:,.2f}"
+
+
+def bank_buy(ctx: Ctx, instrument: market.Instrument, q: dict, amount_fen: int, plan_id: str | None,
+             memo: tuple[str, str] = ("", "")) -> dict:
+    """Through the bank: the amount leaves the current account, the fee comes off the top and the rest buys units at
+    the latest checked close (the demo's estimate of the day's closing value)."""
+    bp = funds.bank_fee_bp(instrument)
+    charge = amount_fen * bp // 10_000
+    units = round((amount_fen - charge) / (q["price"] * 100), 2)
+    ledger.debit(ctx.session, ledger.checking(ctx.session, ctx.user.id), amount_fen, when=ctx.now, kind="wealth",
+                 counterparty=ctx.t(f"{instrument.name}（{funds.BANK[0]}）", f"{instrument.name_en} ({funds.BANK[1]})"),
+                 memo=ctx.t(f"{memo[0]}申购 {instrument.name} {units:,.2f} 份", f"{memo[1]}Buy {units:,.2f} units of {instrument.name_en}"),
+                 category="wealth", plan_id=plan_id)
+    row = ctx.session.exec(select(FundHolding).where(FundHolding.user_id == ctx.user.id, FundHolding.symbol == instrument.symbol)).first()
+    if row is None:
+        row = FundHolding(user_id=ctx.user.id, symbol=instrument.symbol, units=0, cost_fen=0, opened_at=clock.iso(ctx.now))
+    row.units = round(row.units + units, 2)
+    row.cost_fen += amount_fen
+    row.last_buy_at = row.updated_at = clock.iso(ctx.now)
+    ctx.session.add(row)
+    ctx.session.add(FundOrder(user_id=ctx.user.id, symbol=instrument.symbol, side="buy", units=units, price=q["price"],
+                              amount_fen=amount_fen, fee_fen=charge, at=clock.iso(ctx.now), plan_id=plan_id))
+    ctx.session.flush()
+    return {"units": units, "fee_fen": charge, "held": row.units}
+
+
+def shelf_fund(ctx: Ctx, name: str | None, *, verb: tuple[str, str]) -> market.Instrument:
+    if not name:
+        raise Ask("symbol", f"{verb[0]}哪只基金？", f"Which fund do you want to {verb[1]}?", shelf_options(ctx))
+    instrument = market.lookup(name)
+    if instrument is None or instrument.manager is None:
+        raise Refuse("NOT_A_SHELF_FUND", f"“{name}”不是本行代销的基金。股票请说“买100股…”；看基金可以说“基金公司有哪些”。",
+                     f"“{name}” isn't one of the bank's funds. For a share, say “buy 100 shares of …”; to see the funds, ask which "
+                     "fund companies there are.")
+    return instrument
+
+
+class FundBuyArgs(Args):
+    symbol: str | None = Field(default=None, max_length=30)
+    amount_yuan: float | None = Field(default=None, gt=0)
+    units: int | None = Field(default=None, ge=1, le=1_000_000)  # the broker: units, in whole lots
+    channel: Channel | None = None
+    risk_ack: str | None = Field(default=None, max_length=32)  # set only by the disclosure card's own button
+
+
+def fund_buy_resolve(ctx: Ctx, args: FundBuyArgs) -> dict:
+    instrument = shelf_fund(ctx, args.symbol, verb=("买", "buy"))
+    level = fit_level(ctx, instrument)
+    first = ctx.session.get(StockDisclosure, ctx.user.id) is None
+    if first and args.risk_ack != disclosure_token(ctx):
+        raise Ask("risk_ack", DISCLOSURE[0], DISCLOSURE[1],
+                  [{"value": disclosure_token(ctx), "label_zh": "我已阅读并接受", "label_en": "I've read it and accept"}])
+    q = live_quote(ctx, instrument, trade=True)
+    channel = args.channel or ("broker" if args.units else None)
+    if channel is None:
+        ask_channel(ctx, instrument, q, plan=False)
+    if channel == "broker":
+        if args.units is None and args.amount_yuan is None:
+            lot_fen = round(q["price"] * q["fx"] * 100 * instrument.lot)
+            raise Ask("units", f"买多少份？场内按整手买，1手={instrument.lot}份，现在约 {yuan(lot_fen)}。",
+                      f"How many units? On the exchange it buys whole lots of {instrument.lot}, about {yuan(lot_fen)} now.")
+        r = buy_resolve(ctx, BuyArgs(symbol=instrument.symbol, shares=args.units, amount_yuan=args.amount_yuan, risk_ack=args.risk_ack))
+        return {**r, "channel": "broker", "manager": manager_of(ctx, instrument)}
+    if args.amount_yuan is None:
+        bp = funds.bank_fee_bp(instrument)
+        raise Ask("amount_yuan", f"买多少钱？银行代销按金额买，¥10 起，{f'申购费 {bp / 100:.2f}%' if bp else '免申购费'}。",
+                  f"How much? Through the bank it buys by amount, from ¥10, {f'a {bp / 100:.2f}% fee' if bp else 'no fee'}.")
+    amount = to_fen(args.amount_yuan)
+    if amount < funds.BANK_MIN_FEN:
+        raise Refuse("BELOW_MINIMUM", "银行代销至少买 ¥10。", "Through the bank the least is ¥10.")
+    if ledger.checking(ctx.session, ctx.user.id).balance_fen < amount:
+        raise Refuse("INSUFFICIENT_FUNDS", "活期余额不够这笔申购。", "Not enough in the current account for this purchase.")
+    bp = funds.bank_fee_bp(instrument)
+    charge = amount * bp // 10_000
+    return {"channel": "bank", "symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en,
+            "manager": manager_of(ctx, instrument), "risk_level": instrument.risk, "level": level, "kind": instrument.kind,
+            "price": q["price"], "currency": q["currency"], "fen": amount, "fee_bp": bp, "fee_fen": charge,
+            "units": round((amount - charge) / (q["price"] * 100), 2), "open": q["open"], "at": q["at"], "disclosure_accepted": first}
+
+
+def fund_buy_describe(ctx: Ctx, r: dict) -> str:
+    if r["channel"] == "broker":
+        return buy_describe(ctx, r)
+    name = r["name"] if ctx.lang == "zh" else r["name_en"]
+    fee_words = ctx.t(f"申购费 {r['fee_bp'] / 100:.2f}%（{yuan(r['fee_fen'])}）", f"a {r['fee_bp'] / 100:.2f}% fee ({yuan(r['fee_fen'])})") \
+        if r["fee_bp"] else ctx.t("免申购费", "no fee")
+    return ctx.t(f"经中联银行代销（场外）申购 {name} {r['symbol']}（{r['manager']}，R{r['risk_level']}）{yuan(r['fen'])}，{fee_words}，"
+                 f"按最近收盘价 ¥{r['price']:.3f} 约 {r['units']:,.2f} 份。真实环境按当日收盘净值，T+1 确认",
+                 f"Buy {yuan(r['fen'])} of {name} {r['symbol']} ({r['manager']}, R{r['risk_level']}) through the bank, off-exchange: "
+                 f"{fee_words}, about {r['units']:,.2f} units at the latest close of ¥{r['price']:.3f}. For real it is priced at the "
+                 "day's closing value and confirmed the next working day")
+
+
+def fund_buy_run(ctx: Ctx, r: dict) -> dict:
+    if r["channel"] == "broker":
+        return {**buy_run(ctx, r), "channel": "broker"}
+    plan_id = ctx.plan.id if ctx.plan else None
+    if r.get("disclosure_accepted") and ctx.session.get(StockDisclosure, ctx.user.id) is None:
+        ctx.session.add(StockDisclosure(user_id=ctx.user.id, accepted_at=clock.iso(ctx.now), plan_id=plan_id))
+    instrument = BY_SYMBOL[r["symbol"]]
+    q = {"price": r["price"]}
+    return {**bank_buy(ctx, instrument, q, r["fen"], plan_id), "channel": "bank", "fen": r["fen"]}
+
+
+def fund_buy_compensate(ctx: Ctx, r: dict, res: dict) -> dict:
+    if r["channel"] == "broker":
+        return buy_compensate(ctx, r, res)
+    row = ctx.session.exec(select(FundHolding).where(FundHolding.user_id == ctx.user.id, FundHolding.symbol == r["symbol"])).first()
+    if row is not None:
+        row.units = round(row.units - res["units"], 2)
+        row.cost_fen -= r["fen"]
+        ctx.session.add(row)
+    ledger.credit(ctx.session, ledger.checking(ctx.session, ctx.user.id), r["fen"], when=ctx.now, kind="refund",
+                  counterparty=ctx.t(funds.BANK[0], funds.BANK[1]), memo=ctx.t("申购撤销", "Purchase reversed"), category="wealth")
+    return {"refunded": True}
+
+
+def fund_buy_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    name = r["name"] if ctx.lang == "zh" else r["name_en"]
+    if r["channel"] == "broker":
+        return ctx.t(f"已在{funds.BROKER[0]}买入 {name} {r['shares']} 份，扣款 {yuan(res['fen'])}。" + FUND_WARNING[0] + DEMO_NOTE[0],
+                     f"Bought {r['shares']} units of {name} at {funds.BROKER[1]} for {yuan(res['fen'])}. " + FUND_WARNING[1] + " " + DEMO_NOTE[1])
+    return ctx.t(f"已经{funds.BANK[0]}申购 {name} {yuan(r['fen'])}，约 {res['units']:,.2f} 份，现共持有 {res['held']:,.2f} 份。"
+                 + funds.BANK_NOTE[0] + FUND_WARNING[0],
+                 f"Bought {yuan(r['fen'])} of {name} through the bank, about {res['units']:,.2f} units; you now hold {res['held']:,.2f}. "
+                 + funds.BANK_NOTE[1] + " " + FUND_WARNING[1])
+
+
+register(Action(
+    name="fund_buy", args=FundBuyArgs,
+    help="Buy one of the bank's funds (a fund_list fund) when no share count was said ('买沪深300ETF', '买1000元上证50ETF', "
+         "'buy 1000 of 510300'): channel bank (中联银行代销, 场外, by amount from ¥10) or broker (合作券商, 场内, whole lots) only "
+         "if the customer said which, else omit it and the bank asks. symbol, amount_yuan, units. Never say which to buy.",
+    resolve=fund_buy_resolve, run=fund_buy_run, describe=fund_buy_describe, reply=fund_buy_reply,
+    rule="R_FUND_BUY", compensate=fund_buy_compensate,
+    examples=["买沪深300ETF", "在银行代销买1000元上证50ETF", "buy 1000 of the CSI 300 ETF through the bank"],
+))
+
+
+class FundSellArgs(Args):
+    symbol: str | None = Field(default=None, max_length=30)
+    amount_yuan: float | None = Field(default=None, gt=0)  # through the bank: about this much (omit = all)
+    channel: Channel | None = None
+
+
+def fund_sell_resolve(ctx: Ctx, args: FundSellArgs) -> dict:
+    instrument = shelf_fund(ctx, args.symbol, verb=("卖", "sell"))
+    bank_row = ctx.session.exec(select(FundHolding).where(FundHolding.user_id == ctx.user.id, FundHolding.symbol == instrument.symbol)).first()
+    broker_row = ctx.session.exec(select(StockPosition).where(StockPosition.user_id == ctx.user.id, StockPosition.symbol == instrument.symbol)).first()
+    held = {"bank": bool(bank_row and bank_row.units > 0), "broker": bool(broker_row and broker_row.shares > 0)}
+    channel = args.channel or (None if all(held.values()) else "bank" if held["bank"] else "broker" if held["broker"] else None)
+    if channel is None and not any(held.values()):
+        raise Refuse("NO_POSITION", f"你没有持有{instrument.name}。", f"You don't hold any {instrument.name_en}.")
+    if channel is None:
+        raise Ask("channel", f"你在两处都持有{instrument.name}，卖哪一边？", f"You hold {instrument.name_en} in both places. Which?",
+                  [{"value": "bank", "label_zh": f"{funds.BANK[0]} · {bank_row.units:,.2f} 份", "label_en": f"{funds.BANK[1]} · {bank_row.units:,.2f} units"},
+                   {"value": "broker", "label_zh": f"{funds.BROKER[0]} · {broker_row.shares} 份", "label_en": f"{funds.BROKER[1]} · {broker_row.shares} units"}])
+    if channel == "broker":
+        return {**sell_resolve(ctx, SellArgs(symbol=instrument.symbol)), "channel": "broker"}
+    if not held["bank"]:
+        raise Refuse("NO_POSITION", f"你没有经银行代销持有{instrument.name}。", f"You hold no {instrument.name_en} through the bank.")
+    q = live_quote(ctx, instrument, trade=True)
+    unit_fen = q["price"] * 100
+    units = bank_row.units if args.amount_yuan is None else min(bank_row.units, round(to_fen(args.amount_yuan) / unit_fen, 2))
+    gross = round(units * unit_fen)
+    recent = bank_row.last_buy_at and (ctx.now - clock.parse(bank_row.last_buy_at)).days < funds.SHORT_DAYS
+    charge = gross * funds.SHORT_FEE_BP // 10_000 if recent else 0
+    cost_part = round(bank_row.cost_fen * units / bank_row.units) if bank_row.units else 0
+    return {"channel": "bank", "symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "units": units,
+            "price": q["price"], "gross_fen": gross, "fee_fen": charge, "fen": gross - charge, "cost_part_fen": cost_part,
+            "loss_fen": max(cost_part - (gross - charge), 0), "short": bool(recent)}
+
+
+def fund_sell_describe(ctx: Ctx, r: dict) -> str:
+    if r["channel"] == "broker":
+        return sell_describe(ctx, r)
+    name = r["name"] if ctx.lang == "zh" else r["name_en"]
+    fee_words = ctx.t(f"，持有不满 {funds.SHORT_DAYS} 天，赎回费 1.5%（{yuan(r['fee_fen'])}）", f"; held under {funds.SHORT_DAYS} days, so a 1.5% fee ({yuan(r['fee_fen'])})") \
+        if r["fee_fen"] else ""
+    loss = ctx.t(f"。按现在的价格赎回会亏 {yuan(r['loss_fen'])}", f". Selling now loses {yuan(r['loss_fen'])}") if r["loss_fen"] else ""
+    return ctx.t(f"赎回经中联银行代销持有的 {name} {r['units']:,.2f} 份，按最近收盘价约 {yuan(r['gross_fen'])}{fee_words}，"
+                 f"{yuan(r['fen'])} 回到活期{loss}",
+                 f"Sell {r['units']:,.2f} units of {name} held through the bank, about {yuan(r['gross_fen'])} at the latest close"
+                 f"{fee_words}; {yuan(r['fen'])} comes back to the current account{loss}")
+
+
+def fund_sell_run(ctx: Ctx, r: dict) -> dict:
+    if r["channel"] == "broker":
+        return {**sell_run(ctx, r), "channel": "broker"}
+    plan_id = ctx.plan.id if ctx.plan else None
+    row = ctx.session.exec(select(FundHolding).where(FundHolding.user_id == ctx.user.id, FundHolding.symbol == r["symbol"])).first()
+    row.units = round(row.units - r["units"], 2)
+    row.cost_fen -= r["cost_part_fen"]
+    row.updated_at = clock.iso(ctx.now)
+    ctx.session.add(row)
+    ledger.credit(ctx.session, ledger.checking(ctx.session, ctx.user.id), r["fen"], when=ctx.now, kind="wealth",
+                  counterparty=ctx.t(f"{r['name']}（{funds.BANK[0]}）", f"{r['name_en']} ({funds.BANK[1]})"),
+                  memo=ctx.t(f"赎回 {r['name']} {r['units']:,.2f} 份", f"Sell {r['units']:,.2f} units of {r['name_en']}"), category="wealth", plan_id=plan_id)
+    ctx.session.add(FundOrder(user_id=ctx.user.id, symbol=r["symbol"], side="sell", units=r["units"], price=r["price"],
+                              amount_fen=r["gross_fen"], fee_fen=r["fee_fen"], at=clock.iso(ctx.now), plan_id=plan_id))
+    return {"fen": r["fen"], "left": row.units, "channel": "bank"}
+
+
+register(Action(
+    name="fund_sell", args=FundSellArgs,
+    help="Sell one of the bank's funds the customer holds, without a share count ('卖掉沪深300ETF', '赎回2000元上证50ETF'): "
+         "channel bank or broker only if said (the bank asks when both hold it). symbol, amount_yuan (omit = all).",
+    resolve=fund_sell_resolve, run=fund_sell_run, describe=fund_sell_describe,
+    reply=lambda ctx, r, res: ctx.t(f"已卖出{r['name']}，{yuan(res['fen'])} 已回到活期。", f"Sold {r['name_en']}; {yuan(res['fen'])} is back in the current account."),
+    rule=lambda ctx, r: ("R_STOCK_SELL_AT_LOSS" if r.get("loss_fen") else "Y_STOCK_SELL") if r["channel"] == "broker"
+    else ("R_FUND_SELL_AT_LOSS" if r.get("loss_fen") else "Y_FUND_SELL"),
+    examples=["卖掉沪深300ETF", "赎回2000元上证50ETF", "sell my CSI 300 ETF"],
+))
+
+
+def bank_positions(ctx: Ctx) -> dict:
+    """What the customer holds through the bank's own channel, each valued at the listed fund's latest close."""
+    items = []
+    for row in ctx.session.exec(select(FundHolding).where(FundHolding.user_id == ctx.user.id, FundHolding.units > 0)):
+        instrument = BY_SYMBOL.get(row.symbol)
+        q = market.quote(ctx.session, instrument) if instrument else None
+        value = round(row.units * q["price"] * 100) if q else None
+        items.append({"symbol": row.symbol, "name": (instrument.name if ctx.lang == "zh" else instrument.name_en) if instrument else row.symbol,
+                      "manager": manager_of(ctx, instrument) if instrument and instrument.manager else "",
+                      "risk": instrument.risk if instrument else None, "channel": "bank", "units": row.units, "cost_fen": row.cost_fen,
+                      "value_fen": value, "gain_fen": value - row.cost_fen if value is not None else None, "since": row.opened_at[:10]})
+    valued = [i for i in items if i["value_fen"] is not None]
+    return {"items": items, "value_fen": sum(i["value_fen"] for i in valued), "gain_fen": sum(i["gain_fen"] for i in valued)}

@@ -112,3 +112,44 @@ def find_manager(text: str) -> str | None:
         if low in (code, zh, short, en.lower()) or short in text or en.lower() in low:
             return code
     return None
+
+
+# --- where a fund can be bought: the bank (场外 代销) or the partner broker (场内) ---
+
+BANK = ("中联银行代销 · 场外", "Central Union Bank · off-exchange")
+BROKER = ("合作券商 · 场内", "Partner broker · on the exchange")
+BANK_MIN_FEN = 1_000  # ¥10, by amount
+SHORT_DAYS, SHORT_FEE_BP = 7, 150  # redeemed within 7 days of buying: 1.5%
+BANK_NOTE = ("场外份额按该基金最近经核对的收盘价估算（演示）；真实环境按当日收盘净值，T+1 确认。费率为本行演示费率。",
+             "Off-exchange units are valued at the listed fund's latest checked close (a demo estimate); for real they "
+             "are priced at the day's closing value and confirmed the next working day. The fees are this demo bank's own.")
+
+
+def bank_fee_bp(instrument: market.Instrument) -> int:
+    """The demo bank's subscription fee: none on money market funds, 0.08% on bond funds, 0.12% on the rest."""
+    return 0 if instrument.group == "cash" else 8 if instrument.group == "bond" else 12
+
+
+def channels(instrument: market.Instrument, q: dict, lang: str) -> list[dict]:
+    """The two ways to buy one fund, side by side: what each costs, its minimum, how it is priced and settled."""
+    zh = lang == "zh"
+    lot_fen = round(q["price"] * (q["fx"] or 1) * 100 * instrument.lot)
+    bp = bank_fee_bp(instrument)
+    price = market.price_text(q["price"], q["currency"], q["kind"])
+    return [
+        {"code": "bank", "name": BANK[0 if zh else 1], "price": price,
+         "price_note": "按收盘价估算" if zh else "at the close (estimate)",
+         "min": "¥10 起，按金额" if zh else "From ¥10, by amount", "min_fen": BANK_MIN_FEN,
+         "fee": (f"申购费 {bp / 100:.2f}%" if bp else "免申购费") if zh else (f"{bp / 100:.2f}% to buy" if bp else "No fee to buy"),
+         "fee_bp": bp, "sell": f"持有不满 {SHORT_DAYS} 天赎回费 1.5%" if zh else f"1.5% to sell within {SHORT_DAYS} days",
+         "settle": "当日收盘价，T+1 确认" if zh else "Day's close, confirmed next working day",
+         "plan": "定投按金额，¥10 起" if zh else "Monthly by amount, from ¥10"},
+        {"code": "broker", "name": BROKER[0 if zh else 1], "price": price,
+         "price_note": "实时价" if zh else "live price",
+         "min": f"1手={instrument.lot}份，约 ¥{lot_fen / 100:,.2f}" if zh else f"{instrument.lot} units a lot, about ¥{lot_fen / 100:,.2f}",
+         "min_fen": lot_fen + max(500, lot_fen * 3 // 10_000),
+         "fee": "佣金 0.03%，最低 ¥5" if zh else "0.03% commission, at least ¥5", "fee_bp": 3,
+         "sell": "卖出佣金同样 0.03%" if zh else "The same 0.03% to sell",
+         "settle": "交易时间内按实时价成交" if zh else "Fills at the live price in trading hours",
+         "plan": "定投按整手" if zh else "Monthly in whole lots"},
+    ]

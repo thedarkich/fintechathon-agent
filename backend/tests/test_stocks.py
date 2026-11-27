@@ -192,7 +192,7 @@ def test_buying_a_fund_is_one_red_card_and_the_money_moves_by_bank_broker_transf
 
 def test_a_shares_trade_in_lots_and_an_amount_buys_whole_lots(bank, prices):
     assert "1手=100股" in texts(buy(bank, "买50股纳指ETF"))
-    plan = buy(bank, "用5000块买纳指ETF")["plan"]
+    plan = buy(bank, "在券商用5000块买纳指ETF")["plan"]
     assert plan["steps"][0]["text"].count("2400 股") == 1  # ¥5,000 at ¥2.073 a share: 24 lots
 
 

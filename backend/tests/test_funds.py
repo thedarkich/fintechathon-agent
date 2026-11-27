@@ -48,7 +48,7 @@ def plans(bank):
         return list(session.exec(select(InvestPlan)))
 
 
-def set_up(bank, text="每月10号定投1000元沪深300ETF"):
+def set_up(bank, text="每月10号定投1000元沪深300ETF，场内券商"):
     plan = buy(bank, text)["plan"]
     assert plan["status"] == "awaiting_approval", plan
     assert bank.verify(plan).status_code == 200
@@ -92,13 +92,13 @@ def test_the_parser_keeps_a_purchase_a_purchase_and_the_bank_s_products_its_own(
     assert offline.fund_plan("华夏基金有哪些基金", []).steps[0].action == "fund_list"
     assert offline.fund_plan("有哪些基金", []) is None  # the bank's own products answer that
     step = offline.fund_plan("每月10号定投500元纳指ETF，现在先买一期", [500.0]).steps[0]
-    assert step.action == "invest_plan_create" and step.args == {"symbol": "513100", "amount_yuan": 500.0, "day": 10, "first_now": True}
+    assert step.action == "invest_plan_create" and step.args == {"symbol": "513100", "amount_yuan": 500.0, "day": 10, "first_now": True, "channel": None}
     assert offline.fund_plan("暂停定投", []).steps[0].args["mode"] == "pause"
     assert offline.fund_plan("我的定投", []).steps[0].action == "invest_plans"
 
 
 def test_a_monthly_plan_is_one_red_card_with_the_investment_checks(bank, prices):
-    plan = buy(bank, "每月10号定投1000元沪深300ETF")["plan"]
+    plan = buy(bank, "每月10号定投1000元沪深300ETF，场内券商")["plan"]
     assert plan["status"] == "awaiting_approval" and plan["tier"] == "red"
     assert {c["code"]: c["ok"] for c in plan["checks"]} == {"SUITABLE": True, "NO_PROMISE": True, "RISK_WARNING": True}
     text = plan["steps"][0]["text"]
@@ -111,7 +111,7 @@ def test_a_monthly_plan_is_one_red_card_with_the_investment_checks(bank, prices)
 
 
 def test_the_first_month_can_be_bought_at_once_on_the_day_after_payday(bank, prices):
-    set_up(bank, "每月定投1000元沪深300ETF，现在先买一期")
+    set_up(bank, "每月定投1000元沪深300ETF，场内券商，现在先买一期")
     row = plans(bank)[0]
     assert row.day == 11 and row.runs == 1 and row.units == 200  # the demo salary comes on the 10th
     assert row.invested_fen == 2 * LOT_FEN + 500  # two lots and the ¥5 minimum commission, within ¥1,000
@@ -136,7 +136,7 @@ def test_the_bank_buys_on_the_plan_s_day_each_month_and_says_so(bank, prices):
 
 
 def test_a_month_the_account_can_t_cover_is_skipped_and_told(bank, prices):
-    set_up(bank, "每月5号定投1000元沪深300ETF")  # before payday, so the salary doesn't come first
+    set_up(bank, "每月5号定投1000元沪深300ETF，场内券商")  # before payday, so the salary doesn't come first
     with Session(bank.runtime.engine) as session:
         checking = ledger.checking(session, session.exec(select(UserAccount)).first().id)
         checking.balance_fen = 10_000
@@ -170,12 +170,12 @@ def test_shares_indices_and_funds_above_the_level_never_become_a_plan(bank, pric
     assert body["plan"]["status"] == "clarifying"
     assert [o["value"] for m in body["messages"] for c in m.get("cards") or [] for o in c.get("options") or []] == ["510300"]
     assert "不能买" in texts(bank.chat("每月定投1000元创业板ETF"))  # R4 for a C3 customer
-    assert "不够买一手" in texts(buy(bank, "每月定投100元国债ETF"))  # one lot is ¥14,130
+    assert "不够买一手" in texts(buy(bank, "每月定投100元国债ETF，场内券商"))  # one lot is ¥14,130
     assert plans(bank) == []
 
 
 def test_pausing_is_a_tap_resuming_needs_the_pin_and_stopping_keeps_what_was_bought(bank, prices):
-    set_up(bank, "每月定投1000元沪深300ETF，现在先买一期")
+    set_up(bank, "每月定投1000元沪深300ETF，场内券商，现在先买一期")
     pause = bank.chat("暂停定投")["plan"]
     assert pause["tier"] == "yellow" and bank.approve(pause).status_code == 200
     assert plans(bank)[0].status == "paused"
@@ -205,3 +205,56 @@ def test_the_demo_customer_starts_with_a_plan_that_bought_three_months_at_real_c
         trades = session.exec(select(StockTrade).where(StockTrade.symbol == "510300")).all()
         assert [t.at[:10] for t in trades] == ["2026-09-11", "2026-10-11", "2026-11-11"]
         assert row.units == sum(t.shares for t in trades) == sum(lots_for(100_000, t.price * 100, 100) for t in trades)
+
+
+# --- the two channels: the bank (场外, by amount) and the partner broker (场内, whole lots) ---
+
+from app.models import FundHolding  # noqa: E402
+
+
+def options_of(body):
+    return [o["value"] for m in body["messages"] for c in m.get("cards") or [] for o in c.get("options") or []]
+
+
+def test_buying_a_fund_asks_where_with_each_channel_s_terms(bank, prices):
+    body = buy(bank, "买沪深300ETF")
+    assert body["plan"]["status"] == "clarifying" and options_of(body) == ["bank", "broker"]
+    labels = " ".join(o["label_zh"] for m in body["messages"] for c in m.get("cards") or [] for o in c.get("options") or [])
+    assert "¥10 起" in labels and "申购费 0.12%" in labels and "1手=100份" in labels and "佣金 0.03%" in labels
+    page = bank.get("/api/market/funds").json()
+    row = next(x for x in page["items"] if x["symbol"] == "511010")
+    assert [c["code"] for c in row["channels"]] == ["bank", "broker"] and row["channels"][0]["fee_bp"] == 8  # a bond fund
+
+
+def test_through_the_bank_any_amount_buys_units_after_the_fee(bank, prices):
+    plan = buy(bank, "在银行代销买1000元沪深300ETF")["plan"]
+    assert plan["status"] == "awaiting_approval" and plan["tier"] == "red"
+    assert {c["code"]: c["ok"] for c in plan["checks"]} == {"SUITABLE": True, "NO_PROMISE": True, "RISK_WARNING": True}
+    assert "场外" in plan["steps"][0]["text"] and "T+1" in plan["steps"][0]["text"]
+    assert bank.verify(plan).status_code == 200
+    with Session(bank.runtime.engine) as session:
+        held = session.exec(select(FundHolding)).one()
+        assert held.units == round((100_000 - 120) / 416.2, 2) and held.cost_fen == 100_000  # the 0.12% fee off the top
+    total = bank.get("/api/bank/wealth").json()["portfolio"]
+    assert total["funds"]["count"] == 1 and total["funds"]["value_fen"] == round(held.units * 416.2)
+    assert any(h["channel"] == "bank" for h in bank.get("/api/market/funds").json()["held"])
+    sale = bank.chat("卖掉沪深300ETF")["plan"]
+    assert "赎回费 1.5%" in sale["steps"][0]["text"]  # sold the same day: the short-holding fee
+    assert bank.verify(sale).status_code == 200
+    with Session(bank.runtime.engine) as session:
+        assert session.exec(select(FundHolding)).one().units == 0
+
+
+def test_a_monthly_plan_through_the_bank_buys_by_amount(bank, prices):
+    set_up(bank, "每月10号定投300元国债ETF，银行代销")  # one lot would be ¥14,130 at the broker
+    row = plans(bank)[0]
+    assert (row.channel, row.amount_fen) == ("bank", 30_000)
+    days = (date.fromisoformat(row.next_on) - clock.to_date(bank.get("/api/demo/clock").json()["now"])).days + 1
+    bank.post("/api/demo/advance", {"days": days})
+    row = plans(bank)[0]
+    assert row.runs == 1 and row.units == round((30_000 - 24) / 14130.1, 2) and row.invested_fen == 30_000
+
+
+def test_a_plan_asks_where_when_the_customer_didn_t_say(bank, prices):
+    body = buy(bank, "每月定投1000元沪深300ETF")
+    assert body["plan"]["status"] == "clarifying" and options_of(body) == ["bank", "broker"]

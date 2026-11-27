@@ -398,6 +398,11 @@ html, body { background: var(--bg); }
 .risk-tag > i { width: 8px; height: 8px; border-radius: 2px; }
 .inv-locked { display: inline-flex; min-height: 36px; align-items: center; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .invest-page .btn-ink { background: var(--inv); color: var(--card); }
+/* the Invest page's sections, as tabs */
+.inv-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--card); box-shadow: var(--card-shadow); overflow-x: auto; scrollbar-width: none; }
+.inv-tabs button { flex: 1 0 auto; min-height: 40px; padding: 0 18px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.inv-tabs button:hover { color: var(--ink); background: var(--inv-wash); }
+.inv-tabs button[aria-selected="true"] { background: var(--inv); color: var(--card); }
 /* the fund shelf's filters: one company or one kind at a time */
 .inv-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px;
   border: 1px solid var(--inv-rule); background: var(--card); font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; }

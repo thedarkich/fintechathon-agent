@@ -381,6 +381,7 @@ export interface Portfolio {
   value_fen: number
   gain_fen: number
   products: { value_fen: number; gain_fen: number; count: number }
+  funds?: { value_fen: number; gain_fen: number; count: number }
   shares: { value_fen: number; gain_fen: number; count: number; unpriced: number }
   gold: { value_fen: number; gain_fen: number; grams: number; count: number }
   by_risk: { level: number; value_fen: number; pct: number }[]
@@ -408,17 +409,22 @@ export interface Fund {
   risk: number; price: number; price_text: string; change_pct: number; open: boolean; checked: boolean; at: string
   lot: number; lot_fen: number | null; suitable: boolean
   r1m: number | null; r3m: number | null; r1y: number | null; max_dd_1y: number | null; days: number
+  channels?: FundChannel[]
 }
+/** One way to buy a fund: the bank (场外, by amount) or the partner broker (场内, whole lots). */
+export interface FundChannel { code: 'bank' | 'broker'; name: string; price: string; price_note: string; min: string; min_fen: number; fee: string; fee_bp: number; sell: string; settle: string; plan: string }
+/** A fund held, through one channel. */
+export interface HeldFund { symbol: string; name: string; manager: string; risk: number | null; channel: 'bank' | 'broker'; units: number; cost_fen: number; value_fen: number | null; gain_fen: number | null }
 /** A 定投 plan (backend app/agent/actions/funds.py). */
 export interface InvestPlanRow {
   id: string; symbol: string; name: string; manager: string; risk: number | null; amount_fen: number; day: number; next_on: string
-  status: 'active' | 'paused' | 'stopped'; runs: number; skipped: number; invested_fen: number; units: number
+  status: 'active' | 'paused' | 'stopped'; runs: number; skipped: number; invested_fen: number; units: number; channel?: 'bank' | 'broker'; channel_name?: string
   value_fen: number | null; gain_fen: number | null; last_on: string | null; last_note: string | null; created_at: string
 }
 export interface InvestPlans { items: InvestPlanRow[]; monthly_fen: number; invested_fen: number; value_fen: number }
 export interface FundShelf {
   items: Fund[]; managers: { code: string; name: string; count: number }[]; groups: { code: string; name: string }[]
-  level: number | null; plans: InvestPlans; note: string; warning: string
+  level: number | null; plans: InvestPlans; note: string; warning: string; held?: HeldFund[]; bank_note?: string
 }
 
 export interface Wealth {

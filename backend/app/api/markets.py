@@ -79,7 +79,19 @@ async def fund_shelf(request: Request, lang: Lang = "zh", user_id: str = Depends
         ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=lang)
         p = profile(ctx)
         level = p.level if p else None
-        return {"items": funds.shelf(session, lang, level), "managers": funds.managers(lang), "groups": funds.groups(lang),
+        from app.agent.actions.funds import bank_positions
+        from app.agent.actions.stocks import positions_run as broker_positions
+
+        items = funds.shelf(session, lang, level)
+        for row in items:
+            instrument = market.BY_SYMBOL[row["symbol"]]
+            row["channels"] = funds.channels(instrument, market.quote(session, instrument), lang)
+        shelf_symbols = {i.symbol for i in funds.SHELF}
+        held = [{**i, "channel": "broker", "units": i["shares"], "manager": funds.manager_name(market.BY_SYMBOL[i["symbol"]].manager, lang),
+                 "risk": market.BY_SYMBOL[i["symbol"]].risk, "name": i["name"] if lang == "zh" else i["name_en"]}
+                for i in broker_positions(ctx, {})["items"] if i["symbol"] in shelf_symbols] + bank_positions(ctx)["items"]
+        return {"items": items, "held": held, "bank_note": funds.BANK_NOTE[0 if lang == "zh" else 1],
+                "managers": funds.managers(lang), "groups": funds.groups(lang),
                 "level": level, "plans": plans_run(ctx, {}), "note": funds.NOTE[0 if lang == "zh" else 1],
                 "warning": WARNING[0 if lang == "zh" else 1]}
 

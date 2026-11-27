@@ -857,6 +857,19 @@ FUND_GROUP_WORDS = (("bond", ("债券", "国债", "bond", "treasury")), ("cash",
                     ("broad", ("宽基", "指数基金", "index fund")))
 
 
+FUND_ASKS = ("能买吗", "可以买吗", "能不能买", "该不该买", "要不要买", "值得", "适合", "合适吗", "能入手", "分析", "怎么看", "提醒",
+             "关注", "should i", "worth", "analy", "alert", "watch")
+
+
+def fund_channel(text: str) -> str | None:
+    """Where the customer said to buy a fund: the bank (场外 代销) or the partner broker (场内)."""
+    if has(text, "代销", "场外", "联接", "银行渠道", "在银行", "在中联银行", "through the bank", "via the bank", "off-exchange"):
+        return "bank"
+    if has(text, "券商", "场内", "through the broker", "via the broker", "on the exchange"):
+        return "broker"
+    return None
+
+
 def fund_plan(text: str, money: list[float]) -> PlanOut | None:
     """Funds from many fund companies and 定投 into them (app/agent/actions/funds.py): the shelf by company, by kind
     or by risk; setting up a monthly plan; the plans; pausing, resuming or stopping one. Before the shares, so
@@ -865,6 +878,18 @@ def fund_plan(text: str, money: list[float]) -> PlanOut | None:
 
     found = [i for i in market.find(text) if i.kind != "index" or has(text, *PLAN_WORDS)]
     fund = found[0].symbol if found else None
+    channel = fund_channel(text)
+    if found:  # the numbers in a fund's own name are not amounts: '卖掉沪深300ETF' is all of it, not ¥300
+        named = text
+        for i in market.find(text):
+            for name in sorted((*i.aliases, *i.weak, i.name, i.symbol), key=len, reverse=True):
+                named = re.sub(re.escape(name), " ", named, flags=re.IGNORECASE)
+        money = amounts(named)
+    if found and found[0].manager and not has(text, *PLAN_WORDS) and not share_count(text) and not has(text, *FUND_ASKS):
+        if has(text, "卖", "赎回", "清仓", "sell", "redeem"):
+            return one("fund_sell", {"symbol": fund, "channel": channel, "amount_yuan": next((m for m in money if m >= 1), None)})
+        if has(text, "买", "申购", "购入", "buy", "purchase", "invest in"):
+            return one("fund_buy", {"symbol": fund, "channel": channel, "amount_yuan": next((m for m in money if m >= 1), None)})
     if has(text, *PLAN_WORDS):
         if has(text, "暂停", "pause"):
             return one("invest_plan_change", {"symbol": fund, "mode": "pause"})
@@ -879,7 +904,7 @@ def fund_plan(text: str, money: list[float]) -> PlanOut | None:
         first = has(text, "先买一期", "现在先买", "先投一期", "立即扣款", "马上买第一期", "现在就买第一期", "现在买第一期", "first one now",
                     "start now", "buy the first now", "first month now")
         return one("invest_plan_create", {"symbol": fund, "amount_yuan": next((m for m in money if m >= 1), None),
-                                          "day": int(day.group(1)) if day else None, "first_now": first})
+                                          "day": int(day.group(1)) if day else None, "first_now": first, "channel": channel})
     shelf = has(text, *FUND_SHELF_WORDS)
     manager = next((code for code, (zh, en) in market.MANAGERS.items() if zh.removesuffix("基金") in text or en.lower() in text.lower()), None)
     fundish = has(text, "基金", "etf", "fund")

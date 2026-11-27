@@ -28,7 +28,8 @@ ANSWERS = {"wealth_products", "wealth_compare", "wealth_recommend"}
 WEALTH_STEPS = {"wealth_subscribe"}
 STOCK_STEPS = {"stock_buy"}
 GOLD_STEPS = {"gold_buy"}
-PLAN_STEPS = {"invest_plan_create"}  # 定投 (actions/funds.py)
+PLAN_STEPS = {"invest_plan_create"}
+FUND_STEPS = {"fund_buy"}  # a fund, through either channel  # 定投 (actions/funds.py)
 DEPOSIT_NOTE = ("定期存款受存款保险保障；提前支取只按活期利率计息。", "A fixed deposit is covered by deposit insurance; taken out early it earns only the demand rate.")
 STOCK_WARNING = ("股市有风险，入市需谨慎。", "The stock market carries risk. Invest with care.")
 
@@ -131,6 +132,16 @@ def for_plan(ctx: Ctx, plan: Plan, steps: list[dict], describe) -> list[dict]:
                             f"R{gold.RISK}, at or below your risk level C{level}" if fits else f"Gold R{gold.RISK} is above your risk level"))
         checks.append(no_promise([describe(s) for s in bought]))
         checks.append(check("RISK_WARNING", True, gold.WARNING[0], gold.WARNING[1]))
+    bought_funds = [s for s in live if s["action"] in FUND_STEPS]
+    if bought_funds:
+        from app.agent.actions.funds import FUND_WARNING
+
+        level = level_of(ctx)
+        above = [s["resolved"]["name"] for s in bought_funds if level is None or s["resolved"]["risk_level"] > level]
+        checks.append(check("SUITABLE", not above, f"风险等级不高于你的测评结果 C{level}" if not above else f"高于你的风险等级：{'、'.join(above)}",
+                            f"At or below your risk level C{level}" if not above else f"Above your risk level: {', '.join(above)}"))
+        checks.append(no_promise([describe(s) for s in bought_funds]))
+        checks.append(check("RISK_WARNING", True, FUND_WARNING[0], FUND_WARNING[1]))
     planned = [s for s in live if s["action"] in PLAN_STEPS]
     if planned:  # a monthly purchase is checked like a purchase now, with the 定投 warning (no gain promised)
         from app.agent.actions.funds import WARNING as PLAN_WARNING

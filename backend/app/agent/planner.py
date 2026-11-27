@@ -190,6 +190,9 @@ Rules:
   "每月10号定投500买纳指ETF", "帮我设个定投"): invest_plan_create with symbol only if a fund was named, amount_yuan, day,
   first_now only when they ask to buy the first month now. "我的定投": invest_plans. "暂停/恢复/停止定投":
   invest_plan_change. 定投 is for funds only: a single share named for 定投 still goes to invest_plan_create (the bank explains).
+  Buying one of these funds without a share count ("买沪深300ETF", "买1000元上证50ETF"): fund_buy; selling it without a count:
+  fund_sell. Each fund can be bought through the bank (channel bank: 场外 代销, by amount) or the partner broker (channel
+  broker: 场内, whole lots): pass channel (also on invest_plan_create) only when the customer said which, else the bank asks.
 - Finding a place ("附近有什么好吃的", "找家火锅店", "restaurants near me", "武汉大学附近的咖啡", "附近的ATM"): places_search with
   what (the kind of place or a name, in the customer's words) and near when they name a place; party and when if they
   gave them ("明晚7点4个人"). The bank shows real places from map services: never name or invent a place yourself.

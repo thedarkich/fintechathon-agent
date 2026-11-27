@@ -127,6 +127,8 @@ def at(day: date, hour: int, minute: int = 0) -> str:
 def reset_customer(session: Session, user_id: str) -> None:
     """Remove the customer's bank and conversation data (the audit log is kept)."""
     from app.models import (
+        FundHolding,
+        FundOrder,
         GoldHolding,
         GoldTrade,
         InvestPlan,
@@ -140,7 +142,7 @@ def reset_customer(session: Session, user_id: str) -> None:
     for table in (Txn, Payee, Card, BankAccount, Subscription, ScheduledTransfer, Collection,
                   Holding, RiskProfile, Order, Plan, Message, Conversation, SmsMessage,
                   Notification, SafetyLock, DemoClock, DemoFault, Transfer, PayeeMessage,
-                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure, GoldHolding, GoldTrade, InvestPlan):
+                  StockPosition, StockTrade, MarketWatch, PriceAlert, StockDisclosure, GoldHolding, GoldTrade, InvestPlan, FundHolding, FundOrder):
         session.exec(delete(table).where(table.user_id == user_id))
 
 
@@ -412,7 +414,7 @@ def seed_invest_plan(session: Session, user: UserAccount, today: date) -> None:
     first_on = clock.add_months(latest, -(months - 1))
     session.add(StockPosition(user_id=user.id, symbol=symbol, shares=units, cost_fen=invested, opened_at=f"{first_on}T10:00:00+08:00",
                               updated_at=f"{last}T10:00:00+08:00"))
-    session.add(InvestPlan(user_id=user.id, symbol=symbol, amount_fen=amount, day=day, next_on=next_day(today, day).isoformat(),
+    session.add(InvestPlan(user_id=user.id, symbol=symbol, amount_fen=amount, day=day, next_on=next_day(today, day).isoformat(), channel="broker",
                            runs=runs, invested_fen=invested, units=units, last_on=last, last_note="bought",
                            created_at=f"{first_on - timedelta(days=3)}T20:00:00+08:00"))
     session.flush()

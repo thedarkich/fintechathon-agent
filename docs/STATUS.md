@@ -1050,3 +1050,14 @@ Before submitting:
 The rules in [../AGENTS.md](../AGENTS.md) apply. In short: the model never decides anything about money; never commit
 secrets; ask before any paid model call; no public CDNs in the app; every user-facing string in Chinese and English;
 the tier thresholds match the brief exactly.
+
+Two ways to buy each fund (actions/funds.py fund_buy, fund_sell; app/funds.py channels): clicking 买入 or 定投 on any
+fund opens the channels side by side, like the gold institutions. 中联银行代销 (场外): by amount from ¥10, the demo
+bank's subscription fee (0.12%, bonds 0.08%, money market none), 1.5% to sell within 7 days, units valued at the listed
+fund's latest checked close as a labelled estimate (for real: the day's closing value, confirmed T+1). 合作券商 (场内):
+the live price, whole lots of 100, 0.03% commission (at least ¥5). A listed fund has one price at every broker, so the
+choice offered is the channel and its real costs, not made-up prices. In the chat, a fund named without a share count
+('买沪深300ETF', '每月定投1000元…') asks where; '…银行代销' or '…场内券商' answers it. 定投 through the bank buys any amount, so a
+bond fund can be bought monthly with ¥300 (one lot at the broker is about ¥14,000). Funds held through the bank count in
+the combined total and by risk level. 理财 is split into tabs (总览 / 基金 / 黄金 / 银行理财); the gold ETF row left the gold
+table, since it is on the fund shelf with its channels.
