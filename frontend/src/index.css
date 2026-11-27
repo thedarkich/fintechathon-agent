@@ -17,6 +17,8 @@
   --amber: #e3a008; --amber-pill: #f4b740; --amber-wash: #fff6e5; --amber-ink: #8a5a00;
   --cta: #1a7f4f; --cta-ink: #ffffff; --dot: #f4b740;
   --hero: linear-gradient(135deg, #1a7f4f 0%, #1f9160 100%);
+  --inv: #1f3a5a; --inv-wash: #eef2f7; --inv-rule: #e3e8ef; --inv-head: #f6f8fb;
+  --risk-1: #2c6e6a; --risk-2: #6b9f94; --risk-3: #8a97ab; --risk-4: #b8853e; --risk-5: #a4513c;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -30,6 +32,8 @@
   --amber: #f4c35a; --amber-pill: #f4b740; --amber-wash: #3a2e14; --amber-ink: #f4c35a;
   --cta: #34c88a; --cta-ink: #04140e; --dot: #f4b740;
   --hero: linear-gradient(135deg, #136643 0%, #1a7f4f 100%);
+  --inv: #a8c1de; --inv-wash: #18232f; --inv-rule: #233142; --inv-head: #18212c;
+  --risk-1: #6db6ae; --risk-2: #9dcabd; --risk-3: #a5b2c5; --risk-4: #d9ab67; --risk-5: #de8a71;
   color-scheme: dark;
 }
 
@@ -375,7 +379,34 @@ html, body { background: var(--bg); }
 
 .scope-send { --scope: var(--action); --scope-wash: var(--accent-wash); }
 .scope-bills { --scope: var(--blue); --scope-wash: var(--blue-wash); }
-.scope-wealth { --scope: var(--violet); --scope-wash: var(--violet-wash); }
+.scope-wealth { --scope: var(--inv); --scope-wash: var(--inv-wash); }
+/* the Invest page: panels and tables like a statement, tabular figures, one quiet accent */
+.inv-panel { background: var(--card); box-shadow: var(--card-shadow); border-radius: var(--radius); padding: 24px; border-top: 3px solid var(--inv); }
+.inv-label { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-2); letter-spacing: .01em; }
+.inv-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--inv-rule); border-radius: 14px; overflow: hidden; }
+.inv-figure { display: block; min-width: 0; padding: 12px 14px; }
+.inv-figure + .inv-figure { border-left: 1px solid var(--inv-rule); }
+.inv-warn { font-size: 14px; font-weight: 600; color: var(--amber-ink); background: var(--amber-wash); border-radius: 10px; padding: 8px 12px; }
+.inv-table { background: var(--card); box-shadow: var(--card-shadow); border-radius: var(--radius); overflow: hidden; }
+.inv-thead { gap: 0 16px; align-items: center; padding: 10px 20px; background: var(--inv-head); border-bottom: 1px solid var(--inv-rule);
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.inv-row { align-items: center; padding: 14px 20px; }
+.inv-row + .inv-row { border-top: 1px solid var(--inv-rule); }
+.inv-row-off { background: color-mix(in srgb, var(--field) 55%, transparent); }
+.risk-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.risk-tag > i { width: 8px; height: 8px; border-radius: 2px; }
+.inv-locked { display: inline-flex; min-height: 36px; align-items: center; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.invest-page .btn-ink { background: var(--inv); color: var(--card); }
+.invest-page .btn-ink:hover { filter: brightness(1.08); }
+@media (max-width: 767px) {
+  .inv-row { padding: 14px 16px; }
+  .inv-row .inv-label { margin-bottom: 2px; }
+}
+@media (max-width: 639px) {
+  .inv-panel { padding: 18px 16px; }
+  .inv-figures { grid-template-columns: 1fr; }
+  .inv-figure + .inv-figure { border-left: 0; border-top: 1px solid var(--inv-rule); }
+}
 .scope-cards { --scope: var(--amber-ink); --scope-wash: var(--amber-wash); }
 .scope-subs { --scope: var(--cyan); --scope-wash: var(--cyan-wash); }
 .tint-scope { background: var(--scope-wash); color: var(--scope); }

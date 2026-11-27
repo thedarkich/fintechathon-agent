@@ -1,163 +1,255 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { Portfolio } from '../api/types'
+import type { Holding, Portfolio, Product } from '../api/types'
 import { useLang } from '../i18n'
-import { Badge, EMPTY, IconDot, LIST, LoadError, PageHead, RatingPills, Section } from '../components/bits'
+import { LoadError, PageHead } from '../components/bits'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
 
 const LEVEL: Record<number, [string, string]> = { 1: ['保守型 C1', 'Conservative C1'], 2: ['稳健型 C2', 'Cautious C2'], 3: ['平衡型 C3', 'Balanced C3'], 4: ['成长型 C4', 'Growth C4'], 5: ['进取型 C5', 'Aggressive C5'] }
-const KIND: Record<string, [string, string]> = { money_market: ['货币基金', 'Money market'], bond: ['债券基金', 'Bond'], mixed: ['混合基金', 'Mixed'], equity: ['股票基金', 'Equity'], qdii: ['QDII 基金', 'QDII'], closed: ['封闭式理财', 'Closed-end'], deposit: ['定期存款', 'Fixed deposit'] }
+const KIND: Record<string, [string, string]> = { money_market: ['货币基金', 'Money market'], bond: ['债券基金', 'Bond fund'], mixed: ['混合基金', 'Mixed fund'], equity: ['股票基金', 'Equity fund'], qdii: ['QDII 基金', 'QDII fund'], closed: ['封闭式理财', 'Closed-end'], deposit: ['定期存款', 'Fixed deposit'] }
+const RISK_NAME: Record<number, [string, string]> = { 1: ['低风险', 'Low'], 2: ['中低风险', 'Low-medium'], 3: ['中风险', 'Medium'], 4: ['中高风险', 'Medium-high'], 5: ['高风险', 'High'] }
+const risk = (level: number) => `var(--risk-${level})`
 
-/** A product's risk, R1–R5, as five pills: green while it stays low, amber above. */
-function Risk({ level }: { level: number }) {
+/** R1–R5 as a small chip with the level's colour, the same five colours everywhere on the page. */
+function RiskTag({ level }: { level: number }) {
   const { tr } = useLang()
-  return <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-ink2">{tr('Risk', '风险')} <RatingPills value={level} tone={level <= 2 ? 'scope' : 'amber'} label={tr('Risk level', '风险等级')} showValue={false} /><b className="num text-ink">R{level}</b></span>
-}
-
-const RISK_COLOR: Record<number, string> = {
-  1: 'var(--jade)', 2: 'color-mix(in srgb, var(--jade) 50%, var(--amber-pill))', 3: 'var(--amber-pill)',
-  4: 'color-mix(in srgb, var(--amber) 45%, var(--cinnabar))', 5: 'var(--cinnabar)',
-}
-const RISK_NAME: Record<number, [string, string]> = { 1: ['低风险', 'low'], 2: ['中低风险', 'low-medium'], 3: ['中风险', 'medium'], 4: ['中高风险', 'medium-high'], 5: ['高风险', 'high'] }
-
-/** Everything invested, in one place: the bank's own products and the shares at the partner broker. They stay two
- * accounts (a bank in China may not trade shares itself), so the card shows one total, where each part sits, and
- * how the whole is split by risk level. */
-function Invested({ p, toHoldings }: { p: Portfolio; toHoldings: () => void }) {
-  const { tr } = useLang()
-  const signed = (fen: number) => `${fen > 0 ? '+' : ''}${yuan(fen)}`
-  const tone = (fen: number) => (fen < 0 ? 'text-cinnabar' : 'text-jade')
-  const split = p.by_risk.map((r) => tr(`R${r.level} ${r.pct}%`, `R${r.level} 占 ${r.pct}%`)).join(tr(', ', '，'))
   return (
-    <section aria-labelledby="invested-title" className="card min-w-0 p-5 max-sm:p-4 sm:col-span-2">
-      <div className="flex items-center gap-3">
-        <IconDot icon="wallet" size={40} />
-        <span id="invested-title" className="stat-label min-w-0 flex-1">{tr('All my investments', '我的投资')}</span>
-        <span className={`num text-sm font-semibold ${tone(p.gain_fen)}`}>{signed(p.gain_fen)}</span>
-      </div>
-      <p className="stat-value num mt-3">{yuan(p.value_fen)}</p>
-      <p className="mt-1 text-sm text-ink2">{tr('Bank products and partner-broker shares together, at the latest prices', '银行理财加合作券商的股票和基金，按最新价格合计')}</p>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <button type="button" onClick={toHoldings} className="tile flex min-w-0 flex-col items-start p-3 text-left hover:bg-[var(--paper-2)]">
-          <span className="text-sm text-ink2">{tr(`Bank products · ${p.products.count}`, `银行理财 · ${p.products.count} 只`)}</span>
-          <b className="num mt-0.5 text-lg">{yuan(p.products.value_fen)}</b>
-          <span className={`num text-xs font-semibold ${tone(p.products.gain_fen)}`}>{signed(p.products.gain_fen)}</span>
-        </button>
-        <Link to="/markets" className="tile flex min-w-0 flex-col items-start p-3 hover:bg-[var(--paper-2)]">
-          <span className="flex w-full items-center gap-1 text-sm text-ink2">
-            <span className="min-w-0 flex-1">{tr(`Shares and funds · partner broker · ${p.shares.count}`, `股票与场内基金 · 合作券商 · ${p.shares.count} 只`)}</span>
-            <span aria-hidden>→</span>
-          </span>
-          <b className="num mt-0.5 text-lg">{yuan(p.shares.value_fen)}</b>
-          {p.shares.count
-            ? <span className={`num text-xs font-semibold ${tone(p.shares.gain_fen)}`}>{signed(p.shares.gain_fen)}</span>
-            : <span className="text-xs text-ink2">{tr('Real prices: Nvidia, the S&P 500, Moutai…', '真实行情：英伟达、标普500、茅台…')}</span>}
-        </Link>
-      </div>
-      {p.value_fen > 0 && <>
-        <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-[var(--field)]" role="img" aria-label={tr(`By risk level: ${split}`, `按风险等级：${split}`)}>
-          {p.by_risk.map((r) => <span key={r.level} style={{ width: `${(r.value_fen / p.value_fen) * 100}%`, background: RISK_COLOR[r.level] }} />)}
+    <span className="risk-tag" title={tr(RISK_NAME[level][1], RISK_NAME[level][0])}>
+      <i aria-hidden style={{ background: risk(level) }} />R{level}
+      <span className="sr-only">{tr(` ${RISK_NAME[level][1]} risk`, ` ${RISK_NAME[level][0]}`)}</span>
+    </span>
+  )
+}
+
+const signed = (fen: number) => `${fen > 0 ? '+' : fen < 0 ? '−' : ''}${yuan(Math.abs(fen))}`
+const tone = (fen: number) => (fen < 0 ? 'text-cinnabar' : fen > 0 ? 'text-jade' : 'text-ink2')
+const pctOf = (gain: number, value: number) => (value - gain ? (gain / (value - gain)) * 100 : 0)
+const signedPct = (p: number) => `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2)}%`
+
+function Figure({ label, value, sub, to }: { label: string; value: ReactNode; sub?: ReactNode; to?: string }) {
+  const body = <>
+    <span className="flex items-center gap-1"><span className="inv-label min-w-0">{label}</span>{to && <span aria-hidden className="ml-auto text-ink2">→</span>}</span>
+    <span className="num mt-1 block text-lg font-semibold">{value}</span>
+    {sub && <span className="num mt-0.5 block text-xs">{sub}</span>}
+  </>
+  return to ? <Link to={to} className="inv-figure hover:bg-[var(--inv-wash)]">{body}</Link> : <div className="inv-figure">{body}</div>
+}
+
+/** Everything invested, in one panel: the bank's own products and the shares at the partner broker. They stay two
+ * accounts (a bank in China may not trade shares itself), so the panel shows one total, where each part sits, and
+ * how the whole is split by risk level. */
+function Summary({ p }: { p: Portfolio }) {
+  const { tr } = useLang()
+  const higher = p.by_risk.filter((r) => r.level >= 4).reduce((sum, r) => sum + r.value_fen, 0)
+  const split = p.by_risk.map((r) => `R${r.level} ${r.pct}%`).join(tr(', ', '，'))
+  return (
+    <section aria-labelledby="inv-total" className="inv-panel min-w-0 lg:col-span-2">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h2 id="inv-total" className="inv-label">{tr('Total invested · at the latest prices', '投资总市值 · 按最新价格')}</h2>
+          <p className="num mt-1 text-[34px] font-bold leading-tight tracking-tight max-sm:text-[28px]">{yuan(p.value_fen)}</p>
         </div>
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink2" aria-hidden>
+        <dl className="flex gap-6 text-right">
+          <div><dt className="inv-label">{tr('Total gain', '累计收益')}</dt><dd className={`num mt-1 text-lg font-semibold ${tone(p.gain_fen)}`}>{signed(p.gain_fen)}</dd></div>
+          <div><dt className="inv-label">{tr('Return', '收益率')}</dt><dd className={`num mt-1 text-lg font-semibold ${tone(p.gain_fen)}`}>{signedPct(pctOf(p.gain_fen, p.value_fen))}</dd></div>
+        </dl>
+      </div>
+
+      <div className="inv-figures mt-5">
+        <Figure label={tr(`Bank products · ${p.products.count}`, `银行理财 · ${p.products.count} 只`)} value={yuan(p.products.value_fen)}
+          sub={<span className={tone(p.products.gain_fen)}>{signed(p.products.gain_fen)}</span>} />
+        <Figure to="/markets" label={tr(`Partner broker · ${p.shares.count}`, `合作券商 · ${p.shares.count} 只`)} value={yuan(p.shares.value_fen)}
+          sub={p.shares.count ? <span className={tone(p.shares.gain_fen)}>{signed(p.shares.gain_fen)}</span> : <span className="text-ink2">{tr('Shares and ETFs, real prices', '股票与场内基金 · 真实行情')}</span>} />
+        <Figure label={tr('Medium-high risk and above', '中高风险及以上')} value={p.value_fen ? `${((higher / p.value_fen) * 100).toFixed(1)}%` : '—'}
+          sub={<span className="text-ink2">{tr('R4–R5 of the total', 'R4–R5 占总市值')}</span>} />
+      </div>
+
+      {p.value_fen > 0 && <div className="mt-5">
+        <div className="inv-label mb-2">{tr('By risk level', '风险等级分布')}</div>
+        <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={tr(`By risk level: ${split}`, `按风险等级：${split}`)}>
+          {p.by_risk.map((r) => <span key={r.level} style={{ width: `${(r.value_fen / p.value_fen) * 100}%`, background: risk(r.level) }} />)}
+        </div>
+        <ul className="mt-2 text-sm" aria-hidden>
           {p.by_risk.map((r) => (
-            <li key={r.level} className="flex items-center gap-1.5">
-              <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: RISK_COLOR[r.level] }} />
-              <b className="num text-ink">R{r.level}</b>{tr(RISK_NAME[r.level][1], RISK_NAME[r.level][0])}<span className="num">{r.pct}%</span>
+            <li key={r.level} className="flex items-center gap-2 whitespace-nowrap border-b border-[var(--inv-rule)] py-1.5 last:border-0">
+              <i className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: risk(r.level) }} />
+              <span className="min-w-0 flex-1 text-ink2"><b className="font-semibold text-ink">R{r.level}</b> {tr(RISK_NAME[r.level][1], RISK_NAME[r.level][0])}</span>
+              <span className="num">{yuan(r.value_fen)}</span><span className="num w-14 text-right text-ink2">{r.pct}%</span>
             </li>
           ))}
         </ul>
-      </>}
+      </div>}
       {p.above_profile_fen > 0 && p.profile_level && (
-        <p className="mt-3 text-sm font-semibold text-[var(--amber-ink)]">
-          {tr(`${yuan(p.above_profile_fen)} of it is riskier than your profile (C${p.profile_level}).`, `其中 ${yuan(p.above_profile_fen)} 的风险等级高于你的测评（C${p.profile_level}）。`)}
-        </p>
+        <p className="inv-warn mt-4">{tr(`${yuan(p.above_profile_fen)} is riskier than your profile (C${p.profile_level}).`, `其中 ${yuan(p.above_profile_fen)} 的风险等级高于你的测评（C${p.profile_level}）。`)}</p>
       )}
       {p.shares.unpriced > 0 && <p className="mt-2 text-xs text-ink2">{tr(`${p.shares.unpriced} holding(s) have no price right now and aren't counted.`, `${p.shares.unpriced} 只暂无行情，未计入。`)}</p>}
     </section>
   )
 }
 
-/** Card 03, wealth operations: what you hold, your risk level, and the products you may buy. */
+/** The customer's risk profile as the bank's suitability rule reads it: which of R1–R5 they may buy. */
+function Suitability({ profile, onRedo, busy }: { profile: { level: number; assessed_at: string } | null; onRedo: () => void; busy: boolean }) {
+  const { tr, lang } = useLang()
+  const level = profile?.level ?? 0
+  const assessed = profile?.assessed_at.slice(0, 10)
+  const until = assessed ? `${Number(assessed.slice(0, 4)) + 1}${assessed.slice(4)}` : null
+  return (
+    <section aria-labelledby="inv-fit" className="inv-panel flex min-w-0 flex-col">
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="inv-fit" className="inv-label">{tr('Risk profile', '风险承受能力')}</h2>
+        <button type="button" className="text-sm font-semibold text-[var(--inv)] underline-offset-4 hover:underline" disabled={busy} onClick={onRedo}>{tr('Redo the questionnaire', '重新测评')}</button>
+      </div>
+      <p className="mt-1 text-[26px] font-bold leading-tight">{profile ? LEVEL[level][lang === 'zh' ? 0 : 1] : tr('Not assessed', '未测评')}</p>
+      {assessed && <p className="num mt-1 text-xs text-ink2">{tr(`Assessed ${assessed} · valid until ${until}`, `${assessed} 测评 · 有效期至 ${until}`)}</p>}
+      <ol className="mt-5 grid grid-cols-5 gap-1" aria-label={tr(`You may buy up to R${level}`, `可购买 R${level} 及以下`)}>
+        {[1, 2, 3, 4, 5].map((r) => (
+          <li key={r} className="text-center">
+            <span className={`block h-2 rounded-full ${r <= level ? '' : 'opacity-25'}`} style={{ background: risk(r) }} />
+            <span className={`mt-1.5 block text-xs font-semibold ${r <= level ? 'text-ink' : 'text-ink-off'}`}>R{r}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-sm leading-relaxed text-ink2">
+        {level ? tr(`You may buy products up to R${level}. A single share is R4, an index fund R3; anything above is refused.`,
+          `可购买 R${level} 及以下的产品。单只股票为 R4，指数基金为 R3；超出等级的，银行会拒绝。`)
+          : tr('Take the questionnaire before buying.', '购买前请先完成风险测评。')}
+      </p>
+      <p className="mt-auto pt-4 text-xs text-ink2">{tr('Matched by the bank’s rules, not by the AI.', '由银行规则匹配，不由 AI 判断。')}</p>
+    </section>
+  )
+}
+
+/** A row of a table on wide screens; on a phone the same cells stack, each with its own label. */
+function Cell({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
+  return <div className={`min-w-0 ${className}`}><span className="inv-label md:hidden">{label}</span>{children}</div>
+}
+
+function Holdings({ items, products, busy, ask }: { items: Holding[]; products: Product[]; busy: boolean; ask: (t: string) => void }) {
+  const { tr, lang } = useLang()
+  const term = (h: Holding) => {
+    if (h.matures_on) {
+      const days = Math.ceil((new Date(h.matures_on).getTime() - Date.now()) / 86_400_000)
+      return tr(`matures ${h.matures_on}${days > 0 ? ` · ${days} days` : ''}`, `${h.matures_on} 到期${days > 0 ? ` · 剩 ${days} 天` : ''}`)
+    }
+    const p = products.find((x) => x.code === h.code)
+    return p ? tr(`redeem T+${p.redeem_days}`, `T+${p.redeem_days} 赎回到账`) : '—'
+  }
+  const cols = 'md:grid-cols-[minmax(0,2.2fr)_64px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_88px]'
+  return (
+    <section id="holdings" aria-labelledby="inv-holdings" className="mt-8 scroll-mt-6">
+      <h2 id="inv-holdings" className="section-title mb-3">{tr('Bank products you hold', '理财持仓')}</h2>
+      {!items.length ? <p className="inv-table px-4 py-4 text-sm text-ink2">{tr('No holdings.', '没有持仓。')}</p> : (
+        <div className="inv-table">
+          <div className={`inv-thead hidden md:grid ${cols}`}>
+            <span>{tr('Product', '产品')}</span><span>{tr('Risk', '风险')}</span><span className="text-right">{tr('Principal', '本金')}</span>
+            <span className="text-right">{tr('Value', '市值')}</span><span className="text-right">{tr('Gain', '累计收益')}</span><span>{tr('Term', '期限')}</span><span />
+          </div>
+          {items.map((h) => (
+            <div key={h.code} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols}`}>
+              <div className="col-span-2 min-w-0 md:col-span-1">
+                <p className="font-semibold">{h.name}</p>
+                <p className="num text-xs text-ink2">{h.kind ? (KIND[h.kind] ?? [h.kind, h.kind])[lang === 'zh' ? 0 : 1] : ''} · {tr(`since ${h.since}`, `${h.since} 起`)}</p>
+              </div>
+              <Cell label={tr('Risk', '风险')}><RiskTag level={h.risk_level} /></Cell>
+              <Cell label={tr('Principal', '本金')} className="md:text-right"><p className="num">{yuan(h.principal_fen)}</p></Cell>
+              <Cell label={tr('Value', '市值')} className="md:text-right"><p className="num font-semibold">{yuan(h.value_fen)}</p></Cell>
+              <Cell label={tr('Gain', '累计收益')} className="md:text-right">
+                <p className={`num font-semibold ${tone(h.gain_fen)}`}>{signed(h.gain_fen)}</p>
+                <p className={`num text-xs ${tone(h.gain_fen)}`}>{signedPct(h.return_pct)}</p>
+              </Cell>
+              <Cell label={tr('Term', '期限')}><p className="text-sm text-ink2">{term(h)}</p></Cell>
+              <div className="col-span-2 flex md:col-span-1 md:justify-end">
+                <button type="button" className="btn btn-line min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Redeem 1000 from ${h.name}`, `赎回${h.name}1000元`))}>{tr('Redeem', '赎回')}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Shelf({ items, busy, ask }: { items: Product[]; busy: boolean; ask: (t: string) => void }) {
+  const { tr, lang } = useLang()
+  const pct = (bp: number) => `${(bp / 100).toFixed(2)}%`
+  // products ticked for a side-by-side comparison
+  const [picked, setPicked] = useState<string[]>([])
+  const pick = (name: string) => setPicked((all) => all.includes(name) ? all.filter((n) => n !== name) : [...all, name].slice(-4))
+  const measure = (p: Product): [string, string] => p.kind === 'deposit' ? [pct(p.yield_bp), tr('a year · deposit insurance', '年利率 · 存款保险保障')]
+    : p.kind === 'closed' ? [pct(p.yield_bp), tr('benchmark, not a promise', '业绩比较基准，非承诺')]
+    : p.yield_bp ? [pct(p.yield_bp), tr('7-day annualised', '七日年化')] : [pct(p.return_1y_bp), tr('past year', '近一年')]
+  const liquidity = (p: Product) => p.lock_days ? tr(`locked ${Math.round(p.lock_days / 365)} year`, `封闭 ${Math.round(p.lock_days / 365)} 年`)
+    : p.redeem_days === 0 ? tr('any day', '随时赎回') : tr(`T+${p.redeem_days}`, `T+${p.redeem_days} 到账`)
+  const cols = 'md:grid-cols-[28px_minmax(0,2.2fr)_64px_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_112px]'
+  return (
+    <section aria-labelledby="inv-shelf" className="mt-8">
+      <div className="mb-3 flex min-h-10 flex-wrap items-center justify-between gap-2">
+        <h2 id="inv-shelf" className="section-title">{tr('Products', '产品')}</h2>
+        <button type="button" className="btn btn-line px-4 text-sm" disabled={busy || picked.length < 2}
+          onClick={() => { ask(tr(`Compare ${picked.join(' and ')}`, `对比${picked.join('和')}`)); setPicked([]) }}>
+          {picked.length < 2 ? tr('Tick two to compare', '勾选两个来对比') : tr(`Compare ${picked.length}`, `对比所选（${picked.length}）`)}</button>
+      </div>
+      <div className="inv-table">
+        <div className={`inv-thead hidden md:grid ${cols}`}>
+          <span /><span>{tr('Product', '产品')}</span><span>{tr('Risk', '风险')}</span><span className="text-right">{tr('Return', '收益指标')}</span>
+          <span className="text-right">{tr('Max drawdown', '最大回撤')}</span><span>{tr('Liquidity', '流动性')}</span><span className="text-right">{tr('From', '起购')}</span><span />
+        </div>
+        {items.map((p) => {
+          const [value, what] = measure(p)
+          return (
+            <div key={p.code} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols} ${p.suitable ? '' : 'inv-row-off'}`}>
+              <div className="col-span-2 flex min-w-0 items-start gap-3 md:contents">
+                <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--inv)]" checked={picked.includes(p.name)} onChange={() => pick(p.name)}
+                  aria-label={tr(`Compare ${p.name}`, `对比 ${p.name}`)} />
+                <div className="min-w-0">
+                  <p className="font-semibold">{p.name}</p>
+                  <p className="text-xs text-ink2">{(KIND[p.kind] ?? [p.kind, p.kind])[lang === 'zh' ? 0 : 1]}</p>
+                </div>
+              </div>
+              <Cell label={tr('Risk', '风险')}><RiskTag level={p.risk_level} /></Cell>
+              <Cell label={tr('Return', '收益指标')} className="md:text-right"><p className="num font-semibold">{value}</p><p className="text-xs text-ink2">{what}</p></Cell>
+              <Cell label={tr('Max drawdown', '最大回撤')} className="md:text-right"><p className="num">{p.max_drawdown_bp ? `−${pct(p.max_drawdown_bp)}` : '—'}</p></Cell>
+              <Cell label={tr('Liquidity', '流动性')}><p className="text-sm">{liquidity(p)}</p></Cell>
+              <Cell label={tr('From', '起购')} className="md:text-right"><p className="num text-sm">{yuan(p.min_fen)}</p></Cell>
+              <div className="col-span-2 flex md:col-span-1 md:justify-end">
+                {p.suitable
+                  ? <button type="button" className="btn btn-ink min-h-9 px-4 text-sm" disabled={busy} onClick={() => ask(tr(`Buy 5000 of ${p.name}`, `申购${p.name}5000元`))}>{tr('Buy', '申购')}</button>
+                  : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-ink2">{tr('Investments are not deposits and carry risk; past returns and benchmarks do not promise future returns. Simulated products, not investment advice.',
+        '理财非存款、产品有风险、投资须谨慎；过往业绩及业绩比较基准不代表未来收益。模拟产品，不构成投资建议。')}</p>
+    </section>
+  )
+}
+
+/** Card 03, wealth operations: everything invested, the customer's risk profile, what they hold and what they may buy. */
 export default function Wealth() {
   const { tr, lang } = useLang()
   const { send, pending } = useChat()
   const wealth = useQuery({ queryKey: ['wealth', lang], queryFn: () => api.wealth(lang) })
   const d = wealth.data
   const ask = (text: string) => void send(text)
-  const pct = (bp: number) => `${(bp / 100).toFixed(2)}%`
-  // products ticked for a side-by-side comparison (the brief's “recommendation and comparison”)
-  const [picked, setPicked] = useState<string[]>([])
-  const pick = (name: string) => setPicked((all) => all.includes(name) ? all.filter((n) => n !== name) : [...all, name].slice(-4))
   return (
-    <main tabIndex={-1} className="page-content scope-wealth">
+    <main tabIndex={-1} className="page-content scope-wealth invest-page">
       <PageHead title={tr('Invest', '理财')}
-        right={<button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => ask(tr('Recommend a low-risk product', '推荐一个稳健的理财'))}>{tr('Get a suggestion', '让助手推荐')}</button>} />
+        right={<div className="flex flex-wrap gap-2">
+          <Link to="/markets" className="btn btn-line px-5">{tr('Markets', '行情')}</Link>
+          <button type="button" className="btn btn-ink px-5" disabled={!!pending} onClick={() => ask(tr('Recommend a low-risk product', '推荐一个稳健的理财'))}>{tr('Get a suggestion', '让助手推荐')}</button>
+        </div>} />
       {!d ? (wealth.isError ? <LoadError retry={() => void wealth.refetch()} /> : <div className="h-64 animate-pulse rounded-box bg-paper2" />) : <>
-        <div className="grid gap-4 max-sm:gap-3 sm:grid-cols-3">
-          <Invested p={d.portfolio} toHoldings={() => document.getElementById('holdings')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          <div className="card min-w-0 p-5 max-sm:p-4">
-            <div className="flex items-center gap-3">
-              <IconDot icon="shield" size={40} />
-              <span className="stat-label min-w-0 flex-1">{tr('Your risk level', '你的风险等级')}</span>
-              <button type="button" className="min-h-10 px-1 text-sm font-semibold text-[var(--action)]" disabled={!!pending} onClick={() => ask(tr('Redo my risk assessment', '重新做风险测评'))}>{tr('Redo', '重新测评')}</button>
-            </div>
-            {d.profile ? <>
-              <p className="stat-value mt-3">{LEVEL[d.profile.level][lang === 'zh' ? 0 : 1]}</p>
-              <div className="mt-2"><RatingPills value={d.profile.level} label={tr('Risk level', '风险等级')} /></div>
-            </> : <p className="stat-value mt-3">{tr('Not assessed', '未测评')}</p>}
-          </div>
+        <div className="grid gap-4 max-sm:gap-3 lg:grid-cols-3">
+          <Summary p={d.portfolio} />
+          <Suitability profile={d.profile} busy={!!pending} onRedo={() => ask(tr('Redo my risk assessment', '重新做风险测评'))} />
         </div>
-
-        <Section id="holdings" title={tr('Bank products you hold', '理财持仓')} className="mt-8">
-          {!d.holdings.items.length ? <p className={EMPTY}>{tr('No holdings.', '没有持仓。')}</p> : (
-            <ul className={LIST}>
-              {d.holdings.items.map((h) => (
-                <li key={h.code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                  <div className="col-span-2 min-w-0 sm:col-span-1">
-                    <p className="font-semibold">{h.name}</p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-ink2"><Risk level={h.risk_level} />{tr(`since ${h.since}`, `${h.since} 起`)}{h.matures_on && <span>{tr(`matures ${h.matures_on}`, `${h.matures_on} 到期`)}</span>}</p>
-                  </div>
-                  <div className="text-left sm:text-right">
-                    <p className="num font-semibold">{yuan(h.value_fen)}</p>
-                    <p className="num text-xs font-semibold text-jade">{h.return_pct > 0 ? '+' : ''}{yuan(h.gain_fen)} ({h.return_pct > 0 ? '+' : ''}{h.return_pct}%)</p>
-                  </div>
-                  <button type="button" className="btn btn-line px-4 text-sm" disabled={!!pending} onClick={() => ask(tr(`Redeem 1000 from ${h.name}`, `赎回${h.name}1000元`))}>{tr('Redeem', '赎回')}</button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-
-        <Section title={tr('Products', '产品')} className="mt-8"
-          aside={<button type="button" className="btn btn-line px-4 text-sm" disabled={!!pending || picked.length < 2}
-            onClick={() => { ask(tr(`Compare ${picked.join(' and ')}`, `对比${picked.join('和')}`)); setPicked([]) }}>
-            {picked.length < 2 ? tr('Tick two to compare', '勾选两个来对比') : tr(`Compare ${picked.length}`, `对比所选（${picked.length}）`)}</button>}>
-          <ul className={LIST}>
-            {d.products.items.map((p) => (
-              <li key={p.code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                <div className="col-span-2 min-w-0 sm:col-span-1">
-                  <label className="flex min-h-6 cursor-pointer items-center gap-2 font-semibold">
-                    <input type="checkbox" className="h-4 w-4 accent-[var(--action)]" checked={picked.includes(p.name)} onChange={() => pick(p.name)}
-                      aria-label={tr(`Compare ${p.name}`, `对比 ${p.name}`)} />{p.name}</label>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-ink2">{(KIND[p.kind] ?? [p.kind, p.kind])[lang === 'zh' ? 0 : 1]}<Risk level={p.risk_level} />{tr(`redeem T+${p.redeem_days}`, `赎回 T+${p.redeem_days}`)}</p>
-                </div>
-                <div className="text-left sm:text-right">
-                  <p className="num text-lg font-semibold">{p.yield_bp ? pct(p.yield_bp) : pct(p.return_1y_bp)}</p>
-                  <p className="text-xs text-ink2">{p.kind === 'deposit' ? tr('a year, one-year term · deposit insurance', '年利率 · 存一年 · 存款保险保障')
-                    : p.kind === 'closed' ? tr('benchmark, not a promise · locked 1 year', '业绩比较基准，不代表实际收益 · 封闭一年')
-                    : p.yield_bp ? tr('7-day annualised', '七日年化') : tr(`1 year · max drawdown ${pct(p.max_drawdown_bp)}`, `近一年 · 最大回撤 ${pct(p.max_drawdown_bp)}`)}</p>
-                </div>
-                {p.suitable
-                  ? <button type="button" className="btn btn-ink px-4 text-sm" disabled={!!pending} onClick={() => ask(tr(`Buy 5000 of ${p.name}`, `申购${p.name}5000元`))}>{tr('Buy', '申购')}</button>
-                  : <Badge tone="red">{tr('Above your level', '超出你的等级')}</Badge>}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-ink2">{tr('Investments are not deposits and carry risk. Simulated products, not investment advice.', '理财非存款、产品有风险、投资须谨慎。模拟产品，不构成投资建议。')}</p>
-        </Section>
+        <Holdings items={d.holdings.items} products={d.products.items} busy={!!pending} ask={ask} />
+        <Shelf items={d.products.items} busy={!!pending} ask={ask} />
       </>}
     </main>
   )
