@@ -998,6 +998,20 @@ tests/test_invest_safety.py (17); now 1,204 tests: 1,192 backend, 12 browser.
   the card and its folds, 回到行情. 2 more tests in `tests/test_desk.py` (the report and its gate); the full suite was
   not rerun.
 
+### 28 November: a day named in a spending question
+
+- Found on the Spending page: 「on november 26 what did I spent my money on」 was answered by the built-in planner for
+  all of November (¥15,842.70 where the calendar said ¥510.50), and 「no I want nov 26 only」 got the help text. The
+  built-in planner now reads a day or run of days (`offline.days_named`): 'nov 26', '26 Nov', 'the 26th', '11月26日',
+  '十一月二十六号', '26号', '上个月1号', '2026-11-26', '11/26', '昨天', 'yesterday', 'nov 20 to 26', '11月20日到26日',
+  '20号到26号'; a day still to come is last year's (or last month's). Spending and transaction questions use it, and
+  after a spending answer a message naming only days ('no I want nov 26 only', '只要昨天的') asks the same for them.
+  A one-day answer says the date once. Amounts, counts and a month alone keep their meaning.
+- Fixed on the way: a backspace character in `offline.py`'s 定投 day pattern (`on the 5th` was never read).
+- Checked in the browser against the calendar: 26 November ¥996.50 and 20–26 November ¥5,266.00 on both.
+  `tests/test_named_days.py` (31). Full suite on Windows: 1,240 passed, 35 failed, all of them the analysis sandbox or
+  receipt reading, which need Linux's `resource` module.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's
