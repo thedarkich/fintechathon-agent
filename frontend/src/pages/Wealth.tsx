@@ -1,5 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { createPortal } from 'react-dom'
+import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -377,12 +376,11 @@ export function Plans({ p, busy, ask }: { p: InvestPlans; busy: boolean; ask: (t
 
 /** The fund shelf: listed funds from many fund companies, filtered by company or by what they hold. Every figure is the
  * bank's, from real prices; buying and 定投 both go through the assistant's card. */
-function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string) => void }) {
+function Funds({ d }: { d: FundShelf }) {
   const { tr, lang } = useLang()
   const [manager, setManager] = useState<string | null>(null)
   const [group, setGroup] = useState<string | null>(null)
   const [fits, setFits] = useState(false)
-  const [pick, setPick] = useState<{ f: Fund; mode: 'buy' | 'plan' } | null>(null)
   const rows = d.items.filter((f) => (!manager || f.manager === manager) && (!group || f.group === group) && (!fits || f.suitable))
   const cols = 'lg:grid-cols-[minmax(0,2.1fr)_minmax(0,0.9fr)_56px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_max-content]'
   const chip = (on: boolean, label: string, click: () => void, n?: number) => (
@@ -433,85 +431,25 @@ function Funds({ d, busy, ask }: { d: FundShelf; busy: boolean; ask: (t: string)
             <Cell lg label={tr('One lot', '一手约')} className="lg:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
             <div className="col-span-2 flex gap-2 lg:col-span-1 lg:justify-end">
               {f.suitable ? <>
-                <button type="button" className="btn btn-line min-h-9 whitespace-nowrap px-3 text-sm" disabled={busy} onClick={() => setPick({ f, mode: 'buy' })}>{tr('Buy', '买入')}</button>
-                <button type="button" className="btn btn-ink min-h-9 whitespace-nowrap px-3 text-sm" disabled={busy} onClick={() => setPick({ f, mode: 'plan' })}>{tr('Monthly', '定投')}</button>
+                <Link to={`/fund/${f.symbol}?mode=buy`} className="btn btn-line min-h-9 whitespace-nowrap px-3 text-sm">{tr('Buy', '买入')}</Link>
+                <Link to={`/fund/${f.symbol}?mode=plan`} className="btn btn-ink min-h-9 whitespace-nowrap px-3 text-sm">{tr('Monthly', '定投')}</Link>
               </> : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
             </div>
           </div>
         ))}
       </div>
       <p className="mt-3 text-xs leading-relaxed text-ink2">{d.note} {d.warning} {tr('The partner broker is simulated; the prices are real.', '合作券商为模拟，行情为真实数据。')}</p>
-      {pick && <ChannelPicker f={pick.f} mode={pick.mode} note={d.bank_note ?? ''} busy={busy} close={() => setPick(null)}
-        ask={(t) => { setPick(null); ask(t) }} />}
     </section>
   )
 }
 
-/** Where to buy one fund: the bank (场外, by amount) or the partner broker (场内, whole lots), side by side like the gold
- * institutions, each with its price, minimum, fees and how it settles. Choosing one asks the assistant, whose card the
- * customer confirms. */
-export function ChannelPicker({ f, mode, note, busy, close, ask }: { f: Fund; mode: 'buy' | 'plan'; note: string; busy: boolean; close: () => void; ask: (t: string) => void }) {
-  const { tr } = useLang()
-  useEffect(() => {
-    const away = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    window.addEventListener('keydown', away)
-    return () => window.removeEventListener('keydown', away)
-  }, [close])
-  return createPortal(
-    <div className="invest-page scope-wealth fixed inset-0 z-50 grid place-items-center bg-black/45 p-4" onClick={close}>
-      <div role="dialog" aria-modal="true" aria-labelledby="channel-title" className="inv-panel max-h-[90dvh] w-full max-w-4xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="inv-label">{mode === 'buy' ? tr('Buy · choose where', '买入 · 选择在哪里买') : tr('Monthly investment · choose where', '定投 · 选择在哪里买')}</p>
-            <h2 id="channel-title" className="mt-1 text-xl font-bold">{f.name} <span className="text-base font-medium text-ink2">{f.symbol} · {f.manager_name}</span></h2>
-          </div>
-          <button type="button" className="btn btn-line min-h-9 px-3 text-sm" onClick={close} autoFocus>{tr('Close', '关闭')}</button>
-        </div>
-        <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
-          <span className="num text-2xl font-bold">{f.price_text}</span>
-          <span className="num text-sm text-ink2">{tr(`1 year ${pctText(f.r1y)} · largest fall −${(f.max_dd_1y ?? 0).toFixed(1)}%`, `近1年 ${pctText(f.r1y)} · 最大回撤 −${(f.max_dd_1y ?? 0).toFixed(1)}%`)}</span>
-          <Link to={`/fund/${f.symbol}`} className="text-sm font-semibold text-[var(--inv)] hover:underline" onClick={close}>{tr('Full fund page: chart, figures, indicators →', '完整基金页：K线、档案、技术指标 →')}</Link>
-        </p>
-        <h3 className="inv-label mt-5">{mode === 'buy' ? tr('Where to buy', '在哪里买') : tr('Where to invest monthly', '在哪里定投')}</h3>
-        <div className="mt-2"><ChannelTable f={f} mode={mode} busy={busy} ask={ask} /></div>
-        <p className="mt-3 text-xs leading-relaxed text-ink2">{note} {tr('The assistant then shows the order card; nothing is bought until you confirm it.', '选好后助手会给出订单卡片，确认前不会买入。')}</p>
-      </div>
-    </div>,
-    document.body,
-  )
-}
-
-/** The two channels for one fund as a table, each with its price, minimum, fees and how it settles or buys monthly;
- * choosing one asks the assistant, whose card the customer confirms. Used by the chooser and the fund's own page. */
-export function ChannelTable({ f, mode, busy, ask }: { f: Fund; mode: 'buy' | 'plan'; busy: boolean; ask: (t: string) => void }) {
-  const { tr } = useLang()
-  const go = (code: 'bank' | 'broker') => {
-    if (mode === 'buy') ask(code === 'bank' ? tr(`Buy 1000 of ${f.symbol} through the bank`, `在银行代销买1000元${f.name_zh}`)
-      : tr(`Buy ${f.lot} shares of ${f.symbol}`, `在券商买${f.lot}股${f.name_zh}`))
-    else ask(code === 'bank' ? tr(`Invest 1000 a month in ${f.symbol} through the bank`, `每月定投1000元${f.name_zh}，银行代销`)
-      : tr(`Invest ${monthly(f)} a month in ${f.symbol} through the broker`, `每月定投${monthly(f)}元${f.name_zh}，场内券商`))
-  }
-  const cols = 'md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_max-content]'
-  return (
-    <div className="inv-table">
-      <div className={`inv-thead hidden md:grid ${cols}`}>
-        <span>{tr('Where', '渠道')}</span><span className="text-right">{tr('Price', '价格')}</span><span>{tr('Minimum', '起购')}</span>
-        <span>{tr('Fees', '费用')}</span><span>{mode === 'buy' ? tr('How it settles', '成交与确认') : tr('Each month', '定投方式')}</span><span />
-      </div>
-      {(f.channels ?? []).map((c) => (
-        <div key={c.code} className={`inv-row grid grid-cols-2 gap-x-4 gap-y-2 ${cols}`}>
-          <div className="col-span-2 min-w-0 md:col-span-1"><p className="font-semibold">{c.name}</p></div>
-          <Cell label={tr('Price', '价格')} className="md:text-right"><p className="num font-semibold">{c.price}</p><p className="text-xs text-ink2">{c.price_note}</p></Cell>
-          <Cell label={tr('Minimum', '起购')}><p className="text-sm">{c.min}</p></Cell>
-          <Cell label={tr('Fees', '费用')}><p className="text-sm">{c.fee}</p><p className="text-xs text-ink2">{c.sell}</p></Cell>
-          <Cell label={mode === 'buy' ? tr('How it settles', '成交与确认') : tr('Each month', '定投方式')}><p className="text-sm text-ink2">{mode === 'buy' ? c.settle : c.plan}</p></Cell>
-          <div className="col-span-2 flex md:col-span-1 md:justify-end">
-            <button type="button" className="btn btn-ink min-h-9 whitespace-nowrap px-4 text-sm" disabled={busy} onClick={() => go(c.code)}>{mode === 'buy' ? tr('Buy here', '在这里买') : tr('Invest here', '在这里定投')}</button>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+/** What choosing a channel asks the assistant: buy once or every month, through the bank (by amount) or the broker
+ * (whole lots). The assistant's card is what the customer confirms. */
+export function channelAsk(f: Fund, mode: 'buy' | 'plan', code: 'bank' | 'broker', tr: (en: string, zh: string) => string) {
+  if (mode === 'buy') return code === 'bank' ? tr(`Buy 1000 of ${f.symbol} through the bank`, `在银行代销买1000元${f.name_zh}`)
+    : tr(`Buy ${f.lot} shares of ${f.symbol}`, `在券商买${f.lot}股${f.name_zh}`)
+  return code === 'bank' ? tr(`Invest 1000 a month in ${f.symbol} through the bank`, `每月定投1000元${f.name_zh}，银行代销`)
+    : tr(`Invest ${monthly(f)} a month in ${f.symbol} through the broker`, `每月定投${monthly(f)}元${f.name_zh}，场内券商`)
 }
 
 /** The funds the customer holds, through each channel, with a way to sell. */
@@ -585,7 +523,7 @@ export default function Wealth() {
         {tab === 'funds' && (shelf.data ? <>
           <MyFunds items={shelf.data.held ?? []} busy={!!pending} ask={ask} />
           <Plans p={shelf.data.plans} busy={!!pending} ask={ask} />
-          <Funds d={shelf.data} busy={!!pending} ask={ask} />
+          <Funds d={shelf.data} />
         </> : shelf.isError ? <LoadError retry={() => void shelf.refetch()} /> : <div className="h-64 animate-pulse rounded-box bg-paper2" />)}
         {tab === 'gold' && <Gold busy={!!pending} ask={ask} />}
         {tab === 'bank' && <>

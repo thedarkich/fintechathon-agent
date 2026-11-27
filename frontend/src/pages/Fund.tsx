@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { Candles, FundProfile } from '../api/types'
@@ -8,7 +7,7 @@ import { Badge, EMPTY, LoadError } from '../components/bits'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PriceChart, volumeText } from '../components/PriceChart'
 import { useChat } from '../lib/chat'
-import { ChannelTable, MyFunds, Plans, RiskTag, moveTone, pctText } from './Wealth'
+import { MyFunds, Plans, RiskTag, channelAsk, moveTone, pctText } from './Wealth'
 
 function fmt(v: number | null | undefined, digits: number) {
   return v === null || v === undefined ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -24,7 +23,10 @@ export default function FundPage() {
   const zh = lang === 'zh'
   const { send, pending } = useChat()
   const ask = (text: string) => void send(text)
-  const [mode, setMode] = useState<'buy' | 'plan'>('buy')
+  // 买入 or 定投 on the fund list opens this page with that choice made (?mode=buy|plan)
+  const [params, setParams] = useSearchParams()
+  const mode: 'buy' | 'plan' = params.get('mode') === 'plan' ? 'plan' : 'buy'
+  const setMode = (m: 'buy' | 'plan') => setParams({ mode: m }, { replace: true })
   const profile = useQuery({ queryKey: ['fund', code, lang], queryFn: () => api.fund(code, lang), refetchInterval: 30_000 })
   const candles = useQuery({ queryKey: ['market', 'candles', code, lang], queryFn: () => api.marketCandles(code, lang), refetchInterval: 60_000 })
   const shelf = useQuery({ queryKey: ['funds', lang], queryFn: () => api.funds(lang), refetchInterval: 30_000 })
@@ -90,70 +92,91 @@ export default function FundPage() {
           </div>
         </section>
 
-        {/* its candles and indicators, the same chart as 行情 */}
-        <section className="card mt-4 p-5 max-sm:p-4">
-          {candles.isError ? <LoadError retry={() => void candles.refetch()} /> : !c ? <div className="h-[460px] animate-pulse rounded-box bg-paper2" />
-            : c.bars.length >= 2 ? <ErrorBoundary resetKey={c.symbol} zh={zh}><PriceChart key={c.symbol} data={c} /></ErrorBoundary>
-              : <p className={EMPTY}>{tr('The price history is still loading.', '历史行情还在读取中。')}</p>}
-        </section>
-
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          {/* everything about it, as the source and the bank's own working give it */}
-          <section className="card p-5 max-sm:p-4">
-            <h2 className="mb-3 text-sm font-semibold">{tr('Fund profile and today', '基金档案与今日行情')}</h2>
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm max-sm:grid-cols-1">
-              {([
-                [tr('Follows', '跟踪标的'), p.tracks], [tr('Fund company', '基金管理人'), p.manager_name],
-                [tr('Kind', '类型'), p.group_name], [tr('Trading unit', '交易单位'), tr(`${p.lot} units a lot`, `1手=${p.lot}份`)],
-                [tr('Size on the exchange', '场内规模'), size(p.size_yi)], [tr('One lot now', '一手约'), p.lot_fen ? `¥${(p.lot_fen / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'],
-                [tr('Open', '今开'), px(p.day_open)], [tr('Previous close', '昨收'), px(p.prev_close)],
-                [tr('Day high', '最高'), px(p.day_high)], [tr('Day low', '最低'), px(p.day_low)],
-                [tr('Turnover', '成交额'), money(p.turnover_wan)], [tr('Volume', '成交量'), c ? volumeText(c.stats.volume, zh) : '—'],
-                [tr('Turnover rate', '换手率'), p.turnover_rate === null ? '—' : `${p.turnover_rate.toFixed(2)}%`], [tr('Day range', '振幅'), p.amplitude === null ? '—' : `${p.amplitude.toFixed(2)}%`],
-                [tr('Limit up', '涨停价'), px(p.limit_up)], [tr('Limit down', '跌停价'), px(p.limit_down)],
-                [tr('52-week high', '52周最高'), px(p.high_52w)], [tr('52-week low', '52周最低'), px(p.low_52w)],
-                [tr('1 month', '近1月'), pctText(p.r1m)], [tr('3 months', '近3月'), pctText(p.r3m)],
-                [tr('1 year', '近1年'), pctText(p.r1y)], [tr('Largest fall in a year', '近一年最大回撤'), p.max_dd_1y === null ? '—' : `−${p.max_dd_1y.toFixed(2)}%`],
-              ] as [string, string][]).map(([k, v]) => (
-                <div key={k} className="flex items-baseline justify-between gap-3 border-b border-[var(--rule)] pb-2">
-                  <dt className="text-ink2">{k}</dt><dd className="num text-right font-semibold">{v}</dd>
+        <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+          {/* where it can be bought, beside the chart: the bank or the partner broker, once or every month */}
+          <aside id="fund-where" className="min-w-0 scroll-mt-28 xl:order-2">
+            <div className="inv-panel xl:sticky xl:top-[calc(var(--header-h)+16px)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold">{mode === 'buy' ? tr('Where to buy', '在哪里买') : tr('Where to invest monthly', '在哪里定投')}</h2>
+                <div className="inv-tabs !inline-flex !shadow-none !bg-[var(--field)]" role="tablist" aria-label={tr('Buy once or monthly', '买入或定投')}>
+                  <button type="button" role="tab" aria-selected={mode === 'buy'} onClick={() => setMode('buy')}>{tr('Buy once', '买入')}</button>
+                  <button type="button" role="tab" aria-selected={mode === 'plan'} onClick={() => setMode('plan')}>{tr('Monthly', '定投')}</button>
                 </div>
-              ))}
-            </dl>
-            <p className="mt-3 text-xs text-ink2">{tr('Past changes are from closing prices, dividends not added back; past performance doesn’t predict the future. Size is the market value of the units on issue, as the source gives it.',
-              '近期涨跌按收盘价计算，未含分红；过往表现不代表未来。场内规模为数据源给出的场内份额市值。')}</p>
-          </section>
-
-          {/* what the indicators show now: facts about past prices, never a signal */}
-          <section className="card p-5 max-sm:p-4">
-            <h2 className="mb-3 text-sm font-semibold">{tr('Technical indicators (daily)', '技术指标（日线）')}</h2>
-            {!c?.notes.length ? <p className={EMPTY}>{tr('Not enough history yet.', '历史数据还不够。')}</p> : (
-              <ul className="space-y-2.5 text-sm">
-                {c.notes.map((n) => (
-                  <li key={n.name} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-[var(--rule)] pb-2">
-                    <span className="num font-semibold">{n.name}</span><span className="text-ink2">{n.note}</span>
-                    <span className="num font-semibold">{fmt(n.value, n.name.startsWith('MA') ? digits : 2)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-3 text-xs text-ink2">{tr('Indicators describe past prices only; they don’t predict prices and are not investment advice.', '技术指标只描述过去的价格，不预测未来走势，不构成投资建议。')}</p>
-          </section>
-        </div>
-
-        {/* where it can be bought: the bank or the partner broker, side by side */}
-        <section id="fund-where" className="mt-8 scroll-mt-28">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="section-title">{mode === 'buy' ? tr('Where to buy', '在哪里买') : tr('Where to invest monthly', '在哪里定投')}</h2>
-            <div className="inv-tabs !inline-flex" role="tablist" aria-label={tr('Buy once or monthly', '买入或定投')}>
-              <button type="button" role="tab" aria-selected={mode === 'buy'} onClick={() => setMode('buy')}>{tr('Buy once', '买入')}</button>
-              <button type="button" role="tab" aria-selected={mode === 'plan'} onClick={() => setMode('plan')}>{tr('Monthly', '定投')}</button>
+              </div>
+              {!p.suitable ? <p className="inv-warn mt-4">{tr(`This fund is R${p.risk}, above your risk level, so it can't be bought.`, `这只基金风险等级 R${p.risk}，高于你的风险等级，不能购买。`)}</p> : (
+                <div className="mt-4 space-y-3">
+                  {(p.channels ?? []).map((ch) => (
+                    <div key={ch.code} className="rounded-[14px] border border-[var(--inv-rule)] p-4">
+                      <p className="font-semibold">{ch.name}</p>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                        <div><dt className="inv-label">{tr('Price', '价格')}</dt><dd className="num font-semibold">{ch.price} <span className="text-xs font-normal text-ink2">{ch.price_note}</span></dd></div>
+                        <div><dt className="inv-label">{tr('Minimum', '起购')}</dt><dd>{ch.min}</dd></div>
+                        <div><dt className="inv-label">{tr('Fees', '费用')}</dt><dd>{ch.fee}<span className="block text-xs text-ink2">{ch.sell}</span></dd></div>
+                        <div><dt className="inv-label">{mode === 'buy' ? tr('How it settles', '成交与确认') : tr('Each month', '定投方式')}</dt><dd className="text-ink2">{mode === 'buy' ? ch.settle : ch.plan}</dd></div>
+                      </dl>
+                      <button type="button" className="btn btn-ink mt-3 min-h-10 w-full text-sm" disabled={!!pending}
+                        onClick={() => ask(channelAsk(p, mode, ch.code, tr))}>{mode === 'buy' ? tr(`Buy through ${ch.code === 'bank' ? 'the bank' : 'the broker'}`, `在${ch.code === 'bank' ? '银行代销' : '合作券商'}买入`)
+                          : tr(`Invest monthly through ${ch.code === 'bank' ? 'the bank' : 'the broker'}`, `在${ch.code === 'bank' ? '银行代销' : '合作券商'}定投`)}</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-3 text-xs leading-relaxed text-ink2">{shelf.data?.bank_note} {tr('The assistant then shows the order card; nothing is bought until you confirm it.', '选好后助手会给出订单卡片，确认前不会买入。')}</p>
             </div>
+          </aside>
+          <div className="min-w-0 space-y-4 xl:order-1">
+          {/* its candles and indicators, the same chart as 行情 */}
+          <section className="card p-5 max-sm:p-4">
+            {candles.isError ? <LoadError retry={() => void candles.refetch()} /> : !c ? <div className="h-[460px] animate-pulse rounded-box bg-paper2" />
+              : c.bars.length >= 2 ? <ErrorBoundary resetKey={c.symbol} zh={zh}><PriceChart key={c.symbol} data={c} /></ErrorBoundary>
+                : <p className={EMPTY}>{tr('The price history is still loading.', '历史行情还在读取中。')}</p>}
+          </section>
+
+          <div className="grid gap-4 2xl:grid-cols-2">
+            {/* everything about it, as the source and the bank's own working give it */}
+            <section className="card p-5 max-sm:p-4">
+              <h2 className="mb-3 text-sm font-semibold">{tr('Fund profile and today', '基金档案与今日行情')}</h2>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm max-sm:grid-cols-1">
+                {([
+                  [tr('Follows', '跟踪标的'), p.tracks], [tr('Fund company', '基金管理人'), p.manager_name],
+                  [tr('Kind', '类型'), p.group_name], [tr('Trading unit', '交易单位'), tr(`${p.lot} units a lot`, `1手=${p.lot}份`)],
+                  [tr('Size on the exchange', '场内规模'), size(p.size_yi)], [tr('One lot now', '一手约'), p.lot_fen ? `¥${(p.lot_fen / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'],
+                  [tr('Open', '今开'), px(p.day_open)], [tr('Previous close', '昨收'), px(p.prev_close)],
+                  [tr('Day high', '最高'), px(p.day_high)], [tr('Day low', '最低'), px(p.day_low)],
+                  [tr('Turnover', '成交额'), money(p.turnover_wan)], [tr('Volume', '成交量'), c ? volumeText(c.stats.volume, zh) : '—'],
+                  [tr('Turnover rate', '换手率'), p.turnover_rate === null ? '—' : `${p.turnover_rate.toFixed(2)}%`], [tr('Day range', '振幅'), p.amplitude === null ? '—' : `${p.amplitude.toFixed(2)}%`],
+                  [tr('Limit up', '涨停价'), px(p.limit_up)], [tr('Limit down', '跌停价'), px(p.limit_down)],
+                  [tr('52-week high', '52周最高'), px(p.high_52w)], [tr('52-week low', '52周最低'), px(p.low_52w)],
+                  [tr('1 month', '近1月'), pctText(p.r1m)], [tr('3 months', '近3月'), pctText(p.r3m)],
+                  [tr('1 year', '近1年'), pctText(p.r1y)], [tr('Largest fall in a year', '近一年最大回撤'), p.max_dd_1y === null ? '—' : `−${p.max_dd_1y.toFixed(2)}%`],
+                ] as [string, string][]).map(([k, v]) => (
+                  <div key={k} className="flex items-baseline justify-between gap-3 border-b border-[var(--rule)] pb-2">
+                    <dt className="text-ink2">{k}</dt><dd className="num text-right font-semibold">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-xs text-ink2">{tr('Past changes are from closing prices, dividends not added back; past performance doesn’t predict the future. Size is the market value of the units on issue, as the source gives it.',
+                '近期涨跌按收盘价计算，未含分红；过往表现不代表未来。场内规模为数据源给出的场内份额市值。')}</p>
+            </section>
+
+            {/* what the indicators show now: facts about past prices, never a signal */}
+            <section className="card p-5 max-sm:p-4">
+              <h2 className="mb-3 text-sm font-semibold">{tr('Technical indicators (daily)', '技术指标（日线）')}</h2>
+              {!c?.notes.length ? <p className={EMPTY}>{tr('Not enough history yet.', '历史数据还不够。')}</p> : (
+                <ul className="space-y-2.5 text-sm">
+                  {c.notes.map((n) => (
+                    <li key={n.name} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-[var(--rule)] pb-2">
+                      <span className="num font-semibold">{n.name}</span><span className="text-ink2">{n.note}</span>
+                      <span className="num font-semibold">{fmt(n.value, n.name.startsWith('MA') ? digits : 2)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-3 text-xs text-ink2">{tr('Indicators describe past prices only; they don’t predict prices and are not investment advice.', '技术指标只描述过去的价格，不预测未来走势，不构成投资建议。')}</p>
+            </section>
           </div>
-          {p.suitable ? <ChannelTable f={p} mode={mode} busy={!!pending} ask={ask} />
-            : <p className="inv-warn">{tr(`This fund is R${p.risk}, above your risk level, so it can't be bought.`, `这只基金风险等级 R${p.risk}，高于你的风险等级，不能购买。`)}</p>}
-          <p className="mt-3 text-xs leading-relaxed text-ink2">{shelf.data?.bank_note} {tr('The assistant then shows the order card; nothing is bought until you confirm it.', '选好后助手会给出订单卡片，确认前不会买入。')}</p>
-        </section>
+          </div>
+        </div>
 
         {/* what the customer holds of it, and their monthly plan in it */}
         {(held.length > 0 || (plans?.items.length ?? 0) > 0) && (
