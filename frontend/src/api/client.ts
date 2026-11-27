@@ -217,6 +217,7 @@ export const api = {
   marketChart: (symbol: string, period: string, lang: Lang) => request<{ chart: ChartSpec | null }>(`/api/market/chart/${encodeURIComponent(symbol)}?period=${period}&lang=${lang}`),
   marketCandles: (symbol: string, lang: Lang) => request<Candles>(`/api/market/candles/${encodeURIComponent(symbol)}?lang=${lang}`),
   marketDesk: (symbol: string, lang: Lang) => request<AiDeskView>(`/api/market/desk/${encodeURIComponent(symbol)}?lang=${lang}`),
+  marketDeskReport: (symbol: string, lang: Lang) => post<{ conversation_id: string }>(`/api/market/desk/${encodeURIComponent(symbol)}/report`, { lang }),
   marketDeskTeam: (symbol: string, lang: Lang) => request<DeskTeam>(`/api/market/desk/${encodeURIComponent(symbol)}/agents?lang=${lang}`),
   gold: (lang: Lang) => request<GoldView>(`/api/market/gold?lang=${lang}`),
   funds: (lang: Lang) => request<FundShelf>(`/api/market/funds?lang=${lang}`),

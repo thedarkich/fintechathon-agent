@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, History, LineChart, Lock, Newspaper, Scale, Sparkles, X } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, History, LineChart, Lock, MessageSquareText, Newspaper, Scale, Sparkles, X } from 'lucide-react'
 import { ApiError, api, errorText } from '../api/client'
 import type { AiDeskView, Candles, DeskAgent, DeskAnalyst, DeskCase, DeskChain, DeskTeam, Lean } from '../api/types'
 import { useLang } from '../i18n'
+import { useChat } from '../lib/chat'
 import { useModal } from '../lib/modal'
 import { LoadError } from './bits'
 
@@ -14,8 +15,8 @@ type Tone = (v: number) => string
 
 /**
  * AI 研判: the desk's view of the stock on screen, in a panel that slides over the page (from the right on a computer,
- * from the bottom on a phone), so 行情 keeps its layout. It has nothing to do with the assistant's chat and never plans
- * or places an order. The bank's code gathers and measures; a TradingAgents-style team on Qwen (two analysts, a bull and
+ * from the bottom on a phone), so 行情 keeps its layout. It never plans or places an order; its one link to the assistant
+ * is the 完整报告 button, which has the bank write the full report into a new chat and opens it there. The bank's code gathers and measures; a TradingAgents-style team on Qwen (two analysts, a bull and
  * a bear researcher, an overseer) reads it. A lean with its measured record, never "buy" or "sell".
  */
 export function AiDesk({ data: c, onClose, tone }: { data: Candles; onClose: () => void; tone: Tone }) {
@@ -33,6 +34,26 @@ export function AiDesk({ data: c, onClose, tone }: { data: Candles; onClose: () 
   useEffect(() => { if (finished) void qc.invalidateQueries({ queryKey: ['desk', c.symbol, lang] }) }, [finished, qc, c.symbol, lang])
   const view = desk.data
   const crew: DeskTeam | undefined = meeting && team.data ? team.data : view?.agents
+
+  // 完整报告: the bank writes the report into a new chat (no model call), then the assistant opens on it
+  const navigate = useNavigate()
+  const { openConversation } = useChat()
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState('')
+  const stillMeeting = crew?.status === 'running'
+  const fullReport = async () => {
+    setSending(true); setSendError('')
+    try {
+      const { conversation_id } = await api.marketDeskReport(c.symbol, lang)
+      void qc.invalidateQueries({ queryKey: ['conversations'] })
+      await openConversation(conversation_id)
+      onClose()
+      navigate('/assistant')
+    } catch (error) {
+      setSendError(errorText(error, lang))
+      setSending(false)
+    }
+  }
 
   const [tab, setTab] = useState<Tab>('overview')
   const panel = useRef<HTMLDivElement>(null)
@@ -240,6 +261,13 @@ export function AiDesk({ data: c, onClose, tone }: { data: Candles; onClose: () 
         </div>
 
         <footer className="border-t border-rule px-5 py-3 text-[11px] leading-4 text-ink2">
+          {view && !closed && <>
+            <button type="button" className="desk-report-button" onClick={() => void fullReport()} disabled={sending || stillMeeting}>
+              <MessageSquareText size={17} />
+              {sending ? tr('Writing the report…', '正在生成报告…') : stillMeeting ? tr('Full report after the team meets…', '团队讨论完即可看完整报告…') : tr('Full report', '完整报告')}
+            </button>
+            {sendError && <p className="mb-2 text-xs text-cinnabar" role="alert">{sendError}</p>}
+          </>}
           {crew?.models ? tr(`Written by Qwen (${crew.models.overseer}) from data the bank's code gathered; checked by the bank's compliance rules. `,
             `由 Qwen（${crew.models.overseer}）根据银行代码整理的数据撰写，并经银行合规规则检查。`) : ''}
           {tr('A view from past data, not investment advice; the decision is yours. Orders go only through the Buy button, with your PIN and an SMS code.',
@@ -365,7 +393,7 @@ function RecordBox({ title, chain }: { title: string; chain: DeskChain }) {
 }
 
 /** Down share on the left, up share on the right, in the market's colours. */
-function ProbBar({ up, tone }: { up: number; tone: Tone }) {
+export function ProbBar({ up, tone }: { up: number; tone: Tone }) {
   const { tr } = useLang()
   return (
     <div className="mt-3">
@@ -382,7 +410,7 @@ function ProbBar({ up, tone }: { up: number; tone: Tone }) {
 }
 
 /** A score from −100 to +100, drawn from the middle. */
-function Score({ value, tone }: { value: number; tone: Tone }) {
+export function Score({ value, tone }: { value: number; tone: Tone }) {
   const w = Math.min(Math.abs(value), 100) / 2
   return (
     <span className="flex items-center gap-2">

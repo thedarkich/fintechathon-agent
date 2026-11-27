@@ -11,6 +11,7 @@ import { category, categoryColor, clock, stamp, yuan } from '../lib/format'
 import { CategoryIcon } from './Icon'
 import { Badge, ComplianceChecks, LIST, LoadError, Pager } from './bits'
 import { ConfirmCard } from './PlanView'
+import { DeskReport, type DeskReportCard } from './DeskReport'
 import { PlacesCard, ReservationCard, ReservationsCard } from './Places'
 import { SealMark } from './Seal'
 
@@ -333,6 +334,8 @@ export function Result({ card }: { card: Card }) {
   const { lang, tr } = useLang()
   const navigate = useNavigate()
   switch (card.type) {
+    case 'desk_report':
+      return <DeskReport card={card as DeskReportCard} />
     case 'subscription_review':
       return <SubscriptionReview card={card} />
     case 'upcoming':

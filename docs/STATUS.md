@@ -983,6 +983,21 @@ tests/test_invest_safety.py (17); now 1,204 tests: 1,192 backend, 12 browser.
 - Tests unchanged. On Windows the browser test of the analysis sandbox always fails (the worker needs the Unix-only
   `resource` module); the other 11 pass.
 
+### 27 November (night): the AI view's full report in the assistant
+
+- **完整报告** (Full report) at the foot of 行情's AI view (`AiDesk.tsx`): the bank writes the desk's full report into a new
+  chat and the assistant opens on it (`POST /api/market/desk/{symbol}/report`, `app/desk/report.py`). The report card
+  (`DeskReport.tsx`) has the overseer's verdict, the bank's baseline, the TradingAgents-style team (technical and news
+  analysts, bull and bear researchers), what would change the view and where it can be wrong, then the indicators, the
+  press camps and headlines, the track record and, when one was made that day, the TradingAgents research note, folded.
+  Every figure and word is what the panel already showed; the reply's sentences are written by code, no model is
+  called, and the text carries 不构成投资建议. Same C4+ gate as the panel; audited as `desk_report`; nothing planned.
+  The button waits while the team is still meeting. This changes the earlier choice that the panel never touches the
+  chat, at the user's request.
+- Checked in the browser (Chinese, desktop and phone): the button, the new chat titled 「英伟达 NVDA · AI 研判完整报告」,
+  the card and its folds, 回到行情. 2 more tests in `tests/test_desk.py` (the report and its gate); the full suite was
+  not rerun.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

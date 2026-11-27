@@ -392,3 +392,51 @@ def test_c3_is_told_its_level_and_c5_gets_in(desk):
     assert "平衡型 C3" in refused["message_zh"] and "Balanced (C3)" in refused["message_en"]
     set_profile(desk, 5)
     assert desk.get("/api/market/desk/NVDA", lang="en").status_code == 200
+
+
+# --- the full report in the assistant's chat (完整报告) ---
+
+def test_the_full_report_opens_a_new_chat_with_the_desk_s_own_figures(desk):
+    from app.models import AuditEntry, Conversation, Message
+
+    panel = desk.get("/api/market/desk/NVDA", lang="zh").json()
+    response = desk.post("/api/market/desk/NVDA/report", {"lang": "zh"})
+    assert response.status_code == 200, response.text
+    cid = response.json()["conversation_id"]
+    chat = desk.get("/api/conversation", conversation_id=cid).json()
+    asked, answer = chat["messages"]
+    assert asked["role"] == "user" and "AI 研判完整报告" in asked["text"]
+    card = answer["cards"][0]
+    assert card["type"] == "desk_report" and card["symbol"] == "NVDA"
+    # the same figures the panel showed, nothing worked out anew
+    assert card["baseline"]["prob_up_pct"] == panel["overseer"]["prob_up_pct"]
+    assert card["technical"]["signals"] == panel["technical"]["signals"]
+    assert {c["key"] for c in card["news"]["camps"]} == {c["key"] for c in panel["news"]["camps"]}
+    assert card["research"] is None  # no TradingAgents note was made today
+    # the bank's own sentences: a view, never a call
+    assert f"上涨概率 {panel['overseer']['prob_up_pct']}%" in answer["text"] and "不构成投资建议" in answer["text"]
+    assert not ADVICE.search(answer["text"]) and not PROMISE.search(answer["text"])
+    assert desk.get("/api/conversations").json()["items"][0]["id"] == cid  # first in the chat list, titled by the request
+    english = desk.post("/api/market/desk/NVDA/report", {"lang": "en"}).json()
+    text = desk.get("/api/conversation", conversation_id=english["conversation_id"]).json()["messages"][1]["text"]
+    assert "Full AI view report" in text and "not investment advice" in text and not ADVICE.search(text)
+    with Session(desk.runtime.engine) as session:
+        logged = session.exec(select(AuditEntry).where(AuditEntry.kind == "desk_report")).all()
+        assert [e.data["symbol"] for e in logged] == ["NVDA", "NVDA"]
+        assert len(session.exec(select(Conversation)).all()) >= 2
+        assert all(m.plan_id is None for m in session.exec(select(Message)).all())  # nothing planned
+
+
+def test_the_report_has_the_same_gate_as_the_panel(desk):
+    from app.models import Conversation
+
+    with Session(desk.runtime.engine) as session:
+        before = {c.id for c in session.exec(select(Conversation)).all()}
+    set_profile(desk, 3)
+    refused = desk.post("/api/market/desk/NVDA/report", {"lang": "zh"})
+    assert refused.status_code == 403 and refused.json()["code"] == "DESK_NEEDS_C4"
+    set_profile(desk, 4)
+    assert desk.post("/api/market/desk/SPX/report", {"lang": "zh"}).status_code == 400
+    assert desk.post("/api/market/desk/NOPE/report", {"lang": "zh"}).status_code == 404
+    with Session(desk.runtime.engine) as session:
+        assert {c.id for c in session.exec(select(Conversation)).all()} == before  # no chat opened for a refused report

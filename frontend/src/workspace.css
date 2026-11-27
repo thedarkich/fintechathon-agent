@@ -151,7 +151,8 @@
 }
 .ai-menu-item:hover { background: var(--field); }
 .ai-menu-item:disabled { opacity: .5; }
-.ai-desk-head { background: linear-gradient(140deg, #0e3f30, #1f5a46); }
+.ai-desk-head, .desk-report-head { background: linear-gradient(140deg, #0e3f30, #1f5a46); }
+.desk-fold > summary::-webkit-details-marker { display: none; }
 .ai-desk-tab {
   display: inline-flex; align-items: center; gap: .3rem; flex-shrink: 0;
   padding: .4rem .7rem; border-radius: 999px; font-size: .8rem; font-weight: 600; color: rgb(255 255 255 / 72%);
@@ -173,3 +174,9 @@
   .ai-bar { transform-origin: left center; animation: bar-grow .6s var(--ease-out) both; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 640px) { .ai-desk { animation-name: ai-desk-left; } }
+
+/* 完整报告: the AI view's one way into the assistant */
+.desk-report-button { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-bottom: 10px;
+  border-radius: 12px; background: var(--action); color: var(--action-ink); font-size: 14px; font-weight: 600; transition: filter .15s ease; }
+.desk-report-button:hover:not(:disabled) { filter: brightness(1.08); }
+.desk-report-button:disabled { background: var(--paper-2); color: var(--ink-2); cursor: not-allowed; }

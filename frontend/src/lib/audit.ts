@@ -12,6 +12,7 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   request: { mark: 'pending', zh: '收到请求', en: 'Request', group: 'requests' },
   places_search: { mark: 'query', zh: '搜索附近地点', en: 'Searched nearby places', group: 'requests' },
   skill_call: { mark: 'query', zh: '微信 AI 调用', en: 'WeChat AI call', group: 'requests' },
+  desk_report: { mark: 'query', zh: 'AI 研判完整报告', en: 'AI view full report', group: 'requests' },
   plan_proposed: { mark: 'change', zh: '提出计划', en: 'Plan proposed', group: 'requests' },
   route_escalated: { mark: 'change', zh: '转交深度模型', en: 'Handed to the smart model', group: 'requests' },
   scam_answer: { mark: 'blocked', zh: '诈骗话术：只给提醒', en: 'Scam script: a warning only', group: 'security' },
@@ -143,6 +144,8 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     // WeChat's own AI (the Mini Program's skill) used one of its interfaces, or a Mini Program page read the same data;
     // the trace id follows one call of the AI's
     case 'skill_call': return { text: `${pick(CHANNEL[s(d.channel)], '')}${pick(SKILL_WORDS[s(d.interface)], s(d.interface))}`, codes: [s(d.interface), d.trace ? s(d.trace) : ''].filter(Boolean).join(' · ') }
+    // 完整报告 on 行情: the desk's report written into a new chat, no model call
+    case 'desk_report': return { text: `${s(d.name)} ${s(d.symbol)}`, codes: s(d.symbol) }
     case 'plan_proposed': {
       const actions = ((d.plan as { steps?: { action: string }[] } | undefined)?.steps ?? []).map((x) => x.action)
       const errors = list(d.errors)
