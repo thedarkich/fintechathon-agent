@@ -60,6 +60,16 @@ class Settings(BaseSettings):
     demo_risk_level: int = Field(default=4, ge=1, le=5)
     # real share prices for the partner broker (app/market.py), read in the background; off = no market data at all
     market_data_enabled: bool = True
+    # The AI desk on 行情 (app/desk): its news agent reads Google News, Yahoo Finance and East Money headlines; off, it
+    # reads none and the desk shows the technical agent only.
+    desk_news_enabled: bool = True
+    # TradingAgents (github.com/TauricResearch/TradingAgents) for the desk's research note, run on the same model as the
+    # planner (AI_BASE_URL, AI_MODEL, AI_API_KEY). The command that starts it: 'tradingagents' on Linux or macOS,
+    # 'wsl -e tradingagents' on Windows (it has no Windows build). Empty: no research note.
+    tradingagents_cmd: str = ""
+    # each research run is many paid model calls: at most this many runs an hour across the whole bank
+    desk_research_per_hour: int = Field(default=6, ge=0, le=100)
+    desk_research_seconds: int = Field(default=120, ge=30, le=900)
     # Set when the app runs behind the Caddy proxy (deploy/docker-compose.yml): the visitor's address is then the last
     # X-Forwarded-For entry, which the proxy itself appends. Never set it when the app can be reached directly.
     behind_proxy: bool = False

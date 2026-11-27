@@ -484,18 +484,29 @@ export type WechatReply =
   | { kind: 'link'; text: string; url: string }
   | { kind: 'confirm'; plan_id: string; tier: 'yellow' | 'red'; lines: string[]; text: string; needs: string; url: string }
 
-/** The AI desk on 行情: three agents' view of one stock (app/api/desk.py, to come). A forecast with its measured hit rate,
- * never a buy or sell instruction; the frontend draws it, every figure comes from the bank's code. */
+/** The AI desk on 行情 (app/api/desk.py): the bank's code gathers and measures (indicator states with their history,
+ * a walk-forward record, headlines sorted into camps), and a TradingAgents-style team on Qwen reads it: two analysts, a
+ * bull and a bear researcher, and an overseer. A lean with its measured record, never a buy or sell instruction. */
 export type Lean = 'up' | 'down' | 'flat'
 export interface DeskSignal { name: string; state: string; lean: Lean; cases: number; hits: number; base_pct: number }
 export interface DeskCamp { key: string; name: string; note: string; stance: number; articles: number }
-export interface DeskArticle { outlet: string; camp: string; headline: string; stance: Lean; kind: 'fact' | 'opinion'; age: string }
-export interface DeskAgent { lean: Lean; score: number; hit_pct: number; forecasts: number; base_pct: number; weight: number }
-export interface DeskForecast { day: string; lean: Lean; prob_pct: number; outcome_pct: number | null; right: boolean | null }
+export interface DeskArticle { outlet: string; camp: string; headline: string; stance: Lean; kind: 'fact' | 'opinion'; age: string; url: string }
+export interface DeskAgent { lean: Lean; score: number; hit_pct: number | null; forecasts: number; base_pct: number | null; weight: number }
+export interface DeskForecast { day: string; lean: Lean; prob_pct: number; outcome_pct: number | null; right: boolean | null; kind: 'ai' | 'live' | 'backtest' }
+export interface DeskChain { forecasts: number; scored: number; hits: number; hit_pct: number | null; chain_ok: boolean }
+export interface DeskAnalyst { stance: 'bullish' | 'bearish' | 'neutral'; summary: string; points: string[] }
+export interface DeskCase { argument: string; points: string[] }
+export interface DeskTeam {
+  available: boolean; status: 'running' | 'done' | 'failed' | null; stage?: 'analysts' | 'debate' | 'overseer' | 'done'; error?: string | null
+  technical?: DeskAnalyst; news?: DeskAnalyst; bull?: DeskCase; bear?: DeskCase
+  overseer?: { lean: Lean; confidence: 'low' | 'medium' | 'high'; rationale: string; sided_with: 'bull' | 'bear' | 'neither'; watch: string[]; risks: string[] }
+  models?: { analysts: string; researchers: string; overseer: string }
+}
 export interface AiDeskView {
-  symbol: string; name: string; horizon_days: number; as_of: string; sample: boolean
-  overseer: { lean: Lean; prob_up_pct: number; confidence: 'low' | 'medium' | 'high'; agree: boolean; summary: string; change_view: string[]; risks: string[] }
-  technical: DeskAgent & { signals: DeskSignal[] }
-  news: DeskAgent & { camps: DeskCamp[]; articles: DeskArticle[]; priced_in: string | null }
-  record: { hit_pct: number; forecasts: number; base_pct: number; recent: DeskForecast[] }
+  symbol: string; name: string; horizon_days: number; as_of: string; sample: boolean; bars: number; since: string | null
+  overseer: { lean: Lean; prob_up_pct: number; confidence: 'low' | 'medium' | 'high'; agree: boolean | null; summary: string; change_view: string[]; risks: string[] }
+  technical: DeskAgent & { prob_up: number; signals: DeskSignal[] }
+  news: (DeskAgent & { camps: DeskCamp[]; articles: DeskArticle[]; priced_in: string | null; sources: string[]; labelled_by: 'model' | 'rules'; count: number }) | null
+  record: { hit_pct: number | null; forecasts: number; base_pct: number | null; since: string | null; recent: DeskForecast[]; live: DeskChain; ai: DeskChain }
+  agents: DeskTeam
 }
