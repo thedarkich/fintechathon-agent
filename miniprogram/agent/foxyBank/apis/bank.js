@@ -38,7 +38,7 @@ function failure(res) {
     // not an error to recover from by retrying: the framework calls linkBank next, whose card opens the link page
     return {
       isError: false,
-      content: text('这个微信还没有绑定中联银行账户，所以查不到也办不了。接下来会为用户打开绑定卡片；请告诉用户先在银行 App 的「微信助手」页获取 6 位绑定码，绑定后再说一次要办的事。绑定前不要再调用其他银行接口。'),
+      content: text('这个微信还没有绑定中联银行账户，所以查不到也办不了。接下来会为用户打开绑定卡片；请告诉用户先在银行 App 的「微信」页获取 6 位绑定码，绑定后再说一次要办的事。绑定前不要再调用其他银行接口。'),
       structuredContent: { linked: false },
       apiCalls: [{ name: 'linkBank', arguments: {} }]
     }

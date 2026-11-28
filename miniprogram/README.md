@@ -51,7 +51,7 @@ The bank (FastAPI backend and web app) lives in the main repository, [thedarkich
 1. **Start the bank.** From the main repository: `bash scripts/start.sh` (Windows: `一键启动-Windows.bat`, macOS: `一键启动-Mac.command`). It prints an address for this computer and one for a phone.
 2. **Import this folder** in 微信开发者工具 (导入项目). AppID: your own, or 测试号. Backend: no cloud services.
 3. **Allow local addresses.** 详情 → 本地设置 → tick 不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书 (`project.config.json` already sets `urlCheck: false`).
-4. **Link an account.** In the bank's web app: 打开演示银行 → 微信助手 → 微信小程序 → enter the PIN (the demo account has a 填入 button) and get a 6-digit code. In the simulator tap 去绑定 and enter it.
+4. **Link an account.** In the bank's web app: 打开演示银行 → 微信 → 微信小程序 → enter the PIN (the demo account has a 填入 button) and get a 6-digit code. In the simulator tap 去绑定 and enter it.
 5. **Chat.** Try 我还有多少钱 or 给妈妈转200, then confirm the card in the bank app.
 
 The bank's address defaults to `http://127.0.0.1:8000` (`config.js`); change it under 设置 in the Mini Program.

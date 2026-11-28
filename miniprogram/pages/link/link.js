@@ -25,7 +25,7 @@ Page({
       t: {
         lead: en ? 'Link this Mini Program to your Central Union Bank account in three steps:'
           : '三步把小程序和你的中联银行账户绑定：',
-        step1: en ? 'Open the Central Union Bank app and go to “WeChat”.' : '打开中联银行 App，进入“微信助手”。',
+        step1: en ? 'Open the Central Union Bank app and go to “WeChat”.' : '打开中联银行 App，进入“微信”。',
         step2: en ? 'Under “Mini Program”, enter your transaction PIN to get a 6-digit code.'
           : '在“微信小程序”一栏输入交易密码，获取 6 位绑定码。',
         step3: en ? 'Type the code below within 10 minutes. It works once.' : '10 分钟内在下面输入。绑定码只能用一次。',

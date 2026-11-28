@@ -14,7 +14,7 @@ module.exports = async function linkBank() {
   }
   return {
     isError: false,
-    content: text('已准备好绑定页面。请告诉用户：点开下方的小程序卡片，在页面里输入中联银行 App「微信助手」页给出的 6 位绑定码（10 分钟内有效，只能用一次）。不要让用户把绑定码发在对话里。'),
+    content: text('已准备好绑定页面。请告诉用户：点开下方的小程序卡片，在页面里输入中联银行 App「微信」页给出的 6 位绑定码（10 分钟内有效，只能用一次）。不要让用户把绑定码发在对话里。'),
     structuredContent: { linked: false },
     handoff: () => ({ query: 'from=ai', payload: {} })
   }

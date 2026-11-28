@@ -66,7 +66,7 @@ Page({
       t: {
         lead: en ? 'Watch over a parent\'s account in two steps:' : '两步守护家人的账户：',
         step1: en ? 'On their phone, open the Central Union Bank app → WeChat → Family guardian, enter their PIN and get a 6-digit code.'
-          : '在家人手机上打开中联银行 App →“微信助手”→“亲情守护”，输入交易密码，获取 6 位守护码。',
+          : '在家人手机上打开中联银行 App →“微信”→“亲情守护”，输入交易密码，获取 6 位守护码。',
         step2: en ? 'Type the code here within 10 minutes. It works once.' : '10 分钟内在这里输入。守护码只能用一次。',
         callThem: en ? 'What do you call them?' : '你怎么称呼 TA？',
         placeholder: en ? '6-digit code' : '6 位守护码',

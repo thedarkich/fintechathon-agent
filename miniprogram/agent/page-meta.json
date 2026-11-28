@@ -35,7 +35,7 @@
     {
       "path": "pages/link/link",
       "name": "绑定银行账户",
-      "description": "输入中联银行 App「微信助手」页给出的 6 位绑定码，把小程序和银行账户绑定"
+      "description": "输入中联银行 App「微信」页给出的 6 位绑定码，把小程序和银行账户绑定"
     },
     {
       "path": "pages/settings/settings",
