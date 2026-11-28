@@ -36,7 +36,7 @@ jobs:
 
   frontend:
     name: Web app (build and browser scenarios)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
