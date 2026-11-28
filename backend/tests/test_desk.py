@@ -369,29 +369,14 @@ def test_a_failed_meeting_says_so_and_the_desk_still_answers(desk):
     assert team["status"] == "failed" and team["error"] and body["technical"]["signals"]
 
 
-# --- only for experienced investors ---
-
-@pytest.mark.parametrize("level,assessed,code", [
-    (3, None, "DESK_NEEDS_C4"), (1, None, "DESK_NEEDS_C4"), (None, None, "DESK_NEEDS_ASSESSMENT"),
-    (5, "2024-01-02T00:00:00+00:00", "DESK_NEEDS_ASSESSMENT"),  # C5, but assessed more than a year ago
-])
-def test_the_desk_is_closed_below_c4_or_without_a_current_assessment(desk, level, assessed, code):
+# Research is read-only: questionnaire scores never hide information.
+@pytest.mark.parametrize("level,assessed", [(3, None), (1, None), (None, None), (5, "2024-01-02T00:00:00+00:00")])
+def test_research_is_open_without_a_current_high_risk_assessment(desk, level, assessed):
     set_profile(desk, level, assessed)
     for path in ("/api/market/desk/NVDA", "/api/market/desk/NVDA/agents", "/api/market/desk/NVDA/research"):
-        response = desk.get(path, lang="zh")
-        assert response.status_code == 403 and response.json()["code"] == code, path
+        assert desk.get(path, lang="zh").status_code == 200, path
     started = desk.post("/api/market/desk/NVDA/research", {"lang": "zh"})
-    assert started.status_code == 403 and started.json()["code"] == code
-    with Session(desk.runtime.engine) as session:
-        assert session.exec(select(DeskForecast)).first() is None  # nothing was computed or recorded for them
-
-
-def test_c3_is_told_its_level_and_c5_gets_in(desk):
-    set_profile(desk, 3)
-    refused = desk.get("/api/market/desk/NVDA", lang="zh").json()
-    assert "平衡型 C3" in refused["message_zh"] and "Balanced (C3)" in refused["message_en"]
-    set_profile(desk, 5)
-    assert desk.get("/api/market/desk/NVDA", lang="en").status_code == 200
+    assert started.status_code != 403
 
 
 def test_short_history_keeps_the_close_for_the_overseer():
@@ -452,19 +437,12 @@ def test_the_full_report_opens_a_new_chat_with_the_desk_s_own_figures(desk):
         assert all(m.plan_id is None for m in session.exec(select(Message)).all())  # nothing planned
 
 
-def test_the_report_has_the_same_gate_as_the_panel(desk):
-    from app.models import Conversation
-
-    with Session(desk.runtime.engine) as session:
-        before = {c.id for c in session.exec(select(Conversation)).all()}
+def test_c3_can_export_research_but_invalid_symbols_still_fail(desk):
     set_profile(desk, 3)
-    refused = desk.post("/api/market/desk/NVDA/report", {"lang": "zh"})
-    assert refused.status_code == 403 and refused.json()["code"] == "DESK_NEEDS_C4"
-    set_profile(desk, 4)
+    response = desk.post("/api/market/desk/NVDA/report", {"lang": "zh"})
+    assert response.status_code == 200 and response.json()["conversation_id"]
     assert desk.post("/api/market/desk/SPX/report", {"lang": "zh"}).status_code == 400
     assert desk.post("/api/market/desk/NOPE/report", {"lang": "zh"}).status_code == 404
-    with Session(desk.runtime.engine) as session:
-        assert {c.id for c in session.exec(select(Conversation)).all()} == before  # no chat opened for a refused report
 
 
 def test_exporting_a_report_does_not_start_or_retry_the_ai_team(desk, monkeypatch):

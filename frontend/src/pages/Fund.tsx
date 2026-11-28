@@ -83,7 +83,7 @@ export default function FundPage() {
             <div className="flex flex-wrap items-center gap-2">
               <RiskTag level={p.risk} />
               {c?.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
-              {p.suitable ? <>
+              {(p.can_buy ?? p.suitable) ? <>
                 <button type="button" className="btn btn-ink px-5" onClick={() => { setMode('buy'); where() }}>{tr('Buy', '买入')}</button>
                 <button type="button" className="btn btn-line px-5" onClick={() => { setMode('plan'); where() }}>{tr('Monthly', '定投')}</button>
               </> : <span className="inv-locked">{tr('Above your risk level', '超出你的风险等级')}</span>}
@@ -108,7 +108,7 @@ export default function FundPage() {
                   <button type="button" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}>{tr('Monthly', '定投')}</button>
                 </div>
               </div>
-              {!p.suitable ? <p className="inv-warn mt-4">{tr(`This fund is R${p.risk}, above your risk level, so it can't be bought.`, `这只基金风险等级 R${p.risk}，高于你的风险等级，不能购买。`)}</p> : (
+              {!(p.can_buy ?? p.suitable) ? <p className="inv-warn mt-4">{tr(`This fund is R${p.risk}, above your risk level, so it can't be bought.`, `这只基金风险等级 R${p.risk}，高于你的风险等级，不能购买。`)}</p> : (
                 <div className="mt-4 space-y-3">
                   {(p.channels ?? []).map((ch) => (
                     <div key={ch.code} className="rounded-[14px] border border-[var(--inv-rule)] p-4">

@@ -12,6 +12,7 @@ from app.agent.core import Ctx
 from app.api.accounts import throttle
 from app.api.security import problem, require_user
 from app.bank.demo_prune import DEMO_DOMAIN
+from app.investing import practice
 from app.models import MarketQuote, MarketSeries, UserAccount
 
 router = APIRouter(prefix="/api/market", dependencies=[Depends(require_user)])
@@ -30,7 +31,7 @@ def spark(session: Session, instrument: market.Instrument) -> list[float]:
 def hk_ok(session: Session, user_id: str) -> bool:
     """港股通 is open on the one-click demo accounts (app/agent/actions/stocks.py hk_open)."""
     user = session.get(UserAccount, user_id)
-    return bool(user and user.email.endswith(DEMO_DOMAIN))
+    return bool(user and (user.email.endswith(DEMO_DOMAIN) or practice(user)))
 
 
 def tradable(instrument: market.Instrument, hk: bool) -> bool:
@@ -86,6 +87,7 @@ async def fund_shelf(request: Request, lang: Lang = "zh", user_id: str = Depends
         for row in items:
             instrument = market.BY_SYMBOL[row["symbol"]]
             row["channels"] = funds.channels(instrument, market.quote(session, instrument), lang)
+            row["can_buy"] = row["suitable"] or practice(user)
         shelf_symbols = {i.symbol for i in funds.SHELF}
         held = [{**i, "channel": "broker", "units": i["shares"], "manager": funds.manager_name(market.BY_SYMBOL[i["symbol"]].manager, lang),
                  "risk": market.BY_SYMBOL[i["symbol"]].risk, "name": i["name"] if lang == "zh" else i["name_en"]}
@@ -111,6 +113,8 @@ async def fund_profile(request: Request, symbol: str, lang: Lang = "zh", user_id
         ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=lang)
         p = profile(ctx)
         data = funds.profile(session, instrument, lang, p.level if p else None)
+        if data:
+            data["can_buy"] = data.get("suitable", False) or practice(user)
         q = market.quote(session, instrument)
         if data is None or q is None:
             raise problem(503, "Market prices can't be read right now.", "行情暂时读不到。", "MARKET_UNAVAILABLE")

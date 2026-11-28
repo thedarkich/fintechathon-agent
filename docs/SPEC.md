@@ -2,7 +2,7 @@
 
 Entry for the 2026 Shenzhen International FinTech Competition (FinTechathon), Domestic AI Track, "Banking AI Agent" (银行 AI 智能体). Submission deadline 2 November 2026.
 
-**One rule shapes everything: the AI only proposes. Fixed code decides what is allowed, and code (not the AI) states every fact.**
+**The AI proposes actions and interprets evidence. Fixed code computes financial facts, decides what is allowed and executes only confirmed actions.**
 
 ## 1. Request flow
 
@@ -20,7 +20,7 @@ message (text / photo / voice)
   → audit          every stage above appends to the customer's hash-chained audit log
 ```
 
-Tool results never go back into the model. The planner sees only the customer's own words, short code-written summaries of earlier turns (what was planned, in the customer's terms, never what it resolved to), today's date and the action catalogue. Follow-ups that lean on the turn before (“再转100”, “餐饮呢”, “就买第二个”) are completed by code first; the model is asked only when that doesn't apply. Merchant names, transaction notes and other outside text never reach it, so they cannot inject instructions.
+Tool results never go back into the action planner. A separate read-only market interpreter may receive public market statistics and three boolean account-fit outcomes (risk, concentration, cash buffer), without balances or account records. It returns a brief conclusion, reason and watch point; code validates this optional prose and the model cannot execute actions. The planner sees only the customer's own words, short code-written summaries of earlier turns (what was planned, in the customer's terms, never what it resolved to), today's date and the action catalogue. Follow-ups that lean on the turn before (“再转100”, “餐饮呢”, “就买第二个”) are completed by code first; the model is asked only when that doesn't apply. Merchant names, transaction notes and other outside text never reach it, so they cannot inject instructions.
 
 ## 2. Money and time
 
@@ -170,7 +170,7 @@ The brief's IM channel, simulated until the WeChat Mini Program exists. Ask in t
 
 A family member links their own Mini Program with a one-time code the customer gets in the bank app for their PIN (`models.Guardian`, its own token, stored as a hash). On their own they get alerts (scam scripts, risky payments, delayed transfers, locks) and can only protect: freeze the cards, pause payments through the assistant, stop a delayed transfer. They never see a balance and never start or change a payment.
 
-Two permissions exist only when the customer turns them on for that one guardian in the bank app (`POST /api/guardians/{id}/consent`, each with the PIN; hiding the bills again needs none, turning confirmation off does, since it removes a protection, and that guardian is told). The guardian's token reaches no route that sets them.
+New invitations in the bank app disclose bill access and large-payment confirmation before the customer enters their PIN. `POST /api/guardians/code` records `enable_permissions: true` in that PIN-authorised invitation; accepting its one-time code activates both permissions atomically with the link, with consent audit entries and notices. The guardian cannot choose the permissions. Older invitations and clients that omit this flag do not grant them automatically, and existing links are not changed. A red/agent safety lock prevents redeeming an invitation with these permissions. The customer can still change either permission in the bank app (`POST /api/guardians/{id}/consent`, with the PIN; hiding bills needs none, turning confirmation off does, since it removes a protection, and that guardian is told).
 
 - **Bills** (`sees_bills_at`): `GET /api/channels/miniprogram/guardian/bills` gives a month's spending by category and its transactions, read-only, masked like the Mini Program; no balance, account numbers or notes. Without the permission: `403 NO_CONSENT`. Each read is audited.
 - **A day of many payments**: with the bills permission, 5 or more payments in one day (posted card payments and payments awaiting family confirmation included) adding up to ¥2,000 or more raise a `daily_activity` alert. The alert distinguishes paid amounts from pending amounts and can notify again at each additional group of 5 payments. Individual transfers of ¥1,000 or less do not send a `payment_note`; larger completed transfers without a family-confirmation card can send this quiet informational notice.
@@ -186,3 +186,10 @@ Two permissions exist only when the customer turns them on for that one guardian
 ### Market alert conversations (28 November 2026)
 
 `Notification.conversation_id` is nullable for existing and non-market notices. New market events create their notification, `Conversation(kind="market_alert")` and initial assistant `Message` in one transaction. Notification uniqueness remains `(user_id, key)`. These conversations appear in the customer’s chat list and accept normal follow-ups, but are excluded from automatic latest-chat selection. Opening a conversation marks only that customer’s associated notification read. Only checked, fresh quotes may trigger an event; alerts never place trades or call a model unattended. Existing suitability, approval and verification rules apply to any later action the customer requests.
+
+
+### Investment practice and research access
+
+Read-only market research is available to all authenticated customers. The risk questionnaire remains a prototype five-question, 1–4-point scoring model (5–7 C1, 8–10 C2, 11–13 C3, 14–16 C4, 17–20 C5); seeded profiles with no answers are labelled starter profiles. Product R ratings are catalogue classifications, separate from customer C scores.
+
+Explicit practice investing (`UserAccount.practice_investing`, off by default) allows simulation across offered investment risk levels, including Hong Kong shares. It never edits the assessment. A failed suitability check is identified as `PRACTICE_ONLY`, not misrepresented as a successful match. Balance, price validation, lot sizes, PIN/SMS, guardian confirmation and locks continue to apply. The mode is not exposed as an AI action; only the authenticated screen route changes it and records an audit entry.

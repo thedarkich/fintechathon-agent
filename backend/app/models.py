@@ -45,6 +45,7 @@ class UserAccount(SQLModel, table=True):
     phone: str = ""
     operator: bool = False
     demo: bool | None = None  # a one-click demo account: no email, PIN shown on screen
+    practice_investing: bool | None = None  # explicit simulator-only access; does not change C/R ratings
     created_at: str = Field(default_factory=now_iso)
 
 

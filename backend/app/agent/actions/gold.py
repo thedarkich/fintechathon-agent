@@ -18,6 +18,7 @@ from app import clock, gold, market
 from app.agent.actions.wealth import LEVEL, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
+from app.investing import practice
 from app.models import GoldHolding, GoldTrade
 from app.money import to_fen, yuan
 
@@ -109,6 +110,8 @@ class BuyArgs(Args):
 
 def suitable(ctx: Ctx) -> int:
     p = profile(ctx)
+    if practice(ctx.user):
+        return p.level if p else 0
     if p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365:
         raise Refuse("NEEDS_ASSESSMENT", "买黄金前需要完成（或更新）风险测评。", "Please complete (or renew) your risk assessment before buying gold.")
     if gold.RISK > p.level:

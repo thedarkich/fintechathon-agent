@@ -287,3 +287,58 @@ test('a background market alert never replaces an empty chat', async () => {
     assert.equal(openedAlert, false, 'new alerts belong in history; opening one is the customer choice');
   } finally { await context.close(); }
 });
+
+
+test('a PIN-authorised guardian invitation enables bills and payment confirmation when accepted', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const family = await context.newPage();
+  family.setDefaultTimeout(15000);
+  try {
+    await family.goto(BASE);
+    await family.locator('.lp-hero .site-button.cta').click();
+    await family.waitForURL(/#\/home/);
+    await family.goto(`${BASE}/#/wechat`);
+    await family.locator('[aria-controls="family-setup"]').click();
+    const parent = family.getByTestId('guardians');
+    await parent.getByTestId('guardian-invite-permissions').waitFor();
+    await parent.getByRole('button', { name: '填入', exact: true }).click();
+    await parent.getByRole('button', { name: '获取守护码', exact: true }).click();
+    await parent.getByText('家人绑定后，查看账单和大额付款确认将自动开启。', { exact: true }).waitFor();
+    await parent.getByRole('button', { name: '在这里试试：把守护码填到“家人的手机”', exact: true }).click();
+    const phone = family.getByTestId('family-phone');
+    await phone.getByRole('button', { name: '开始守护', exact: true }).click();
+    const row = parent.getByTestId('guardian-儿子');
+    await row.waitFor();
+    assert.equal(await row.getByTestId('consent-bills').getAttribute('aria-checked'), 'true');
+    assert.equal(await row.getByTestId('consent-confirm').getAttribute('aria-checked'), 'true');
+  } finally { await context.close(); }
+});
+
+
+test('investment questions show the score on-page and practice keeps that score unchanged', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const tab = await context.newPage();
+  tab.setDefaultTimeout(15000);
+  try {
+    await tab.goto(BASE);
+    await tab.locator('.lp-hero .site-button.cta').click();
+    await tab.waitForURL(/#\/home/);
+    await tab.goto(`${BASE}/#/wealth`);
+    const panel = tab.getByRole('region', { name: '风险测评与模拟交易', exact: true });
+    await panel.getByText('初始档案 · 尚未填写问卷', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: '回答 5 道风险测评题', exact: true }).click();
+    const questions = panel.locator('fieldset');
+    assert.equal(await questions.count(), 5);
+    for (let i = 0; i < 5; i++) await questions.nth(i).getByRole('radio').nth(1).check();
+    await panel.getByText('你的得分：10/20 → C2', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: '核对测评结果', exact: true }).click();
+    await panel.getByRole('button', { name: '确认', exact: true }).click();
+    await panel.getByRole('button', { name: '返回风险档案', exact: true }).click();
+    await panel.getByText('10/20 分 · 根据你的回答', { exact: true }).waitFor();
+    await panel.getByRole('switch', { name: '开启模拟交易', exact: true }).click();
+    await panel.getByRole('switch', { name: '模拟交易已开启 · 关闭', exact: true }).waitFor();
+    assert.equal(await panel.getByRole('switch').getAttribute('aria-checked'), 'true');
+    await panel.getByText('10/20 分 · 根据你的回答', { exact: true }).waitFor();
+    assert.ok(tab.url().endsWith('#/wealth'), 'questionnaire must stay on the investment page');
+  } finally { await context.close(); }
+});

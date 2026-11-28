@@ -710,7 +710,30 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     if said:  # the answer to the question in the message, above the card for its request
         out.append(add_message(session, ctx, conversation, "assistant", said, summary="[said]"))
     out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
+    inputs = [(message, list(message.cards or [])) for message in out
+              if any(c.get("type") == "market_analysis" for c in message.cards or [])]
+    user_id, plan_id, lang = user.id, plan.id, ctx.lang
     session.commit()
+    # Snapshot facts before commit; finish all optional model calls before reopening a DB transaction.
+    if not flags and inputs:
+        from app.agent.investment_brief import interpret
+        updates = []
+        for message, cards in inputs:
+            statuses = []
+            for i, card in enumerate(cards):
+                if card.get("type") == "market_analysis":
+                    brief = await interpret(planner, card, clean, lang)
+                    status = "done" if brief else "unavailable" if planner.online else "facts_only"
+                    cards[i] = {**card, "interpretation_status": status, **({"interpretation": brief} if brief else {})}
+                    statuses.append(status)
+            updates.append((message, cards, statuses))
+        for message, cards, statuses in updates:
+            message.cards = cards
+            session.add(message)
+            for status in statuses:
+                audit.append(session, user_id, "investment_interpretation",
+                             {"model": planner.model, "status": status, "read_only": True}, plan_id)
+        session.commit()
     return conversation, out, plan
 
 

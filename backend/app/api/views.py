@@ -16,7 +16,7 @@ WEB_CHARTS = {"balances", "safe_to_spend", "holdings", "compare", "subscriptions
 
 def with_chart(card: dict, lang: str) -> dict:
     if card.get("type") in WEB_CHARTS and (built := charts.for_card(card, lang)) is not None:
-        return {**card, "chart": built}
+        return {**card, "chart": built, **({"details_chart": charts.market_analysis_details(card, lang)} if card.get("type") == "market_analysis" else {})}
     return card
 
 

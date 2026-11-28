@@ -49,6 +49,7 @@ from app.agent.actions.wealth import LEVEL, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
 from app.clock import CST
+from app.investing import practice
 from app.market import BY_SYMBOL
 from app.models import FundHolding, FundOrder, InvestPlan, StockDisclosure, StockPosition
 from app.money import to_fen, yuan
@@ -88,6 +89,8 @@ def manager_of(ctx: Ctx, instrument: market.Instrument) -> str:
 
 def fit_level(ctx: Ctx, instrument: market.Instrument) -> int:
     p = profile(ctx)
+    if practice(ctx.user):
+        return p.level if p else 0
     if p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365:
         raise Refuse("NEEDS_ASSESSMENT", "买基金前需要完成（或更新）风险测评。", "Please complete (or renew) your risk assessment before buying funds.")
     if instrument.risk > p.level:
@@ -553,9 +556,9 @@ def run_once(ctx: Ctx, row: InvestPlan, on: date) -> dict:
     if instrument is None or instrument.manager is None:
         return {"status": "paused", "code": "GONE"}
     p = profile(ctx)
-    if p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365:
+    if not practice(ctx.user) and (p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365):
         return {"status": "paused", "code": "NEEDS_ASSESSMENT"}
-    if instrument.risk > p.level:
+    if not practice(ctx.user) and instrument.risk > p.level:
         return {"status": "paused", "code": "NOT_SUITABLE"}
     if locks.blocks(locks.active(ctx.session, ctx.user.id), tier="red", payment=True):
         return {"status": "skipped", "code": "LOCKED"}

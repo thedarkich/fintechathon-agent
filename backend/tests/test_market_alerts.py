@@ -166,12 +166,12 @@ def test_the_analysis_card_shows_both_sides_and_each_step_the_bank_took(bank, pr
     assert by_step["行情核对"]["ok"] and "雅虎财经 $149.30" in by_step["行情核对"]["result"]
     assert not by_step["风控适合度"]["ok"] and "风险等级" in by_step["风控适合度"]["result"]  # R4 against C3
     assert by_step["合规检查"]["ok"] and all(s["ms"] is None or s["ms"] >= 0 for s in card["trace"])
-    parts = {p.get("title"): p for p in card["chart"]["parts"]}
+    parts = {p.get("title"): p for p in card["details_chart"]["parts"]}
     assert "看多的一面（事实）" in parts or "看空的一面（事实）" in parts
     assert [r["mark"] for r in parts["分析过程"]["rows"]].count("✗") == 1
 
 
-def test_the_mini_program_keeps_the_analysis_text_and_draws_both_sides(bank, prices):
+def test_the_mini_program_shows_compact_analysis_without_duplicate_text(bank, prices):
     from app.channels import wechat
     from app.models import Message
 
@@ -179,8 +179,9 @@ def test_the_mini_program_keeps_the_analysis_text_and_draws_both_sides(bank, pri
     with Session(bank.runtime.engine) as session:
         reply = session.exec(select(Message).where(Message.role == "assistant").order_by(Message.at.desc())).first()
         out = wechat.replies([reply], "zh", mini_program=True)
-    assert any(o["kind"] == "text" and "不构成投资建议" in o["text"] for o in out)
+    assert not any(o["kind"] == "text" for o in out)
     [chart] = [o for o in out if o["kind"] == "chart"]
+    assert "不构成投资建议" in chart["note"]
     assert any(p["type"] == "facts" for p in chart["parts"])
 
 

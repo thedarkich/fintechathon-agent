@@ -174,10 +174,9 @@ const GUARDIAN_LABELS: [string, string][] = [['儿子', 'Son'], ['女儿', 'Daug
 /**
  * 亲情守护: a family member, on their own WeChat, is told at once about scam scripts, risky payments and safety locks,
  * and can freeze the cards, pause Foxy or stop a delayed transfer. Never balances, never a payment started or changed.
- * The customer invites them here with the PIN (a one-time code) and can end it any time. Two more permissions are the
- * customer's to give, one family member at a time and each with the PIN: seeing the bills, and confirming large
- * payments (a payment that needs the PIN and a code then also waits for that family member's yes). Either is switched
- * off here at any time; the family member can't switch either on.
+ * The customer's PIN authorises the invitation and both disclosed permissions: seeing bills and confirming large
+ * payments. They activate when the invitation is accepted. Either can be switched off here afterwards;
+ * the family member cannot grant permissions to themselves.
  */
 function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
   const { tr, lang } = useLang()
@@ -251,8 +250,8 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
     <Section title={tr('Family guardian settings', '亲情守护设置')} aside={items.length ? <Badge tone="green">{tr(`${items.length} watching`, `${items.length} 位家人`)}</Badge> : <Badge tone="grey">{tr('Off', '未开启')}</Badge>}>
       <div className="card space-y-4 p-5 max-sm:p-4" data-testid="guardians">
         {list.isError && <LoadError retry={() => void list.refetch()} />}
-        <p className="text-sm text-ink2">{tr('Your family is told at once about scams, risky payments and locks, and can freeze your cards, pause payments or stop a delayed transfer. They never see your balance and can never start or change a payment. Two more permissions are yours to give, with your PIN, and to take back here at any time.',
-          '家人第一时间知道诈骗话术、有风险的付款和安全锁，可以帮你冻结卡、暂停付款、撤销还没到账的转账；看不到余额，也不能替你发起或修改付款。另外两项权限由你用交易密码开启，随时可以在这里关闭。')}</p>
+        <p className="text-sm text-ink2">{tr('Your family is told at once about scams, risky payments and locks, and can freeze your cards, pause payments or stop a delayed transfer. They never see your balance and can never start or change a payment. New invitations include bill access and large-payment confirmation, authorised with your PIN. You can turn either off here at any time.',
+          '家人第一时间知道诈骗话术、有风险的付款和安全锁，可以帮你冻结卡、暂停付款、撤销还没到账的转账；看不到余额，也不能替你发起或修改付款。新邀请会由你用交易密码授权查看账单和大额付款确认，绑定后自动开启，你可以随时在这里关闭。')}</p>
         {items.map((g) => (
           <div key={g.id} className="rounded-tile border border-[var(--rule)] p-4" data-testid={`guardian-${g.label}`}>
             <div className="flex items-center gap-3">
@@ -300,6 +299,7 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
           {code ? <div className="grid gap-2">
             <p className="text-sm">{tr(`Ask your ${named(label).toLowerCase()} to open the “中联银行小狐” Mini Program on their own phone → Settings → Family guardian, and enter:`, `请${label}在自己手机上打开「中联银行小狐」小程序 → 设置 → 亲情守护，输入这个守护码：`)}</p>
             <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-3xl font-semibold tracking-[0.3em]">{code.code}</p>
+            <p className="text-sm font-semibold">{tr('Bill access and large-payment confirmation will turn on when they link.', '家人绑定后，查看账单和大额付款确认将自动开启。')}</p>
             <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-ink flex-1" onClick={() => { onTry(code.code); document.getElementById('family-phone')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
@@ -307,6 +307,14 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
               <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
             </div>
           </div> : <form onSubmit={invite} className="grid gap-2">
+            <div className="rounded-box bg-paper2 p-3 text-sm" data-testid="guardian-invite-permissions">
+              <p className="font-semibold">{tr('Both turn on when your family member links', '家人绑定后，两项功能自动开启')}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                <li>{tr('View your bills and spending (not your balance)', '查看你的账单和消费（看不到余额）')}</li>
+                <li>{tr('Confirm large payments after your own verification', '你完成验证后，再由家人确认大额付款')}</li>
+              </ul>
+              <p className="mt-2 text-xs text-ink2">{tr('Creating this code with your PIN authorises both permissions. You can turn them off later.', '使用交易密码生成守护码，即授权以上两项功能；之后可随时关闭。')}</p>
+            </div>
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr('Who', '是谁')}>
               {GUARDIAN_LABELS.map(([zh, en]) => (
                 <button key={zh} type="button" role="radio" aria-checked={label === zh} onClick={() => setLabel(zh)}
@@ -449,7 +457,7 @@ export default function Wechat() {
           <button type="button" className="flex min-h-14 w-full items-center justify-between gap-4 p-5 text-left"
             aria-expanded={familyOpen} aria-controls="family-setup" onClick={() => setFamilyOpen(open => !open)}>
             <span><span className="block font-semibold">{tr('Family protection', '亲情守护')}</span>
-              <span className="mt-1 block text-sm text-ink2">{tr('Optional · invite someone you trust to receive safety alerts.', '可选 · 邀请信任的家人接收安全提醒。')}</span></span>
+              <span className="mt-1 block text-sm text-ink2">{tr('Invite someone you trust to receive alerts, view bills and confirm large payments.', '邀请信任的家人接收提醒、查看账单、确认大额付款。')}</span></span>
             <span aria-hidden="true" className="text-xl text-ink2">{familyOpen ? '−' : '+'}</span>
           </button>
           {familyOpen && <div id="family-setup" className="border-t border-rule p-4 sm:p-5">

@@ -152,6 +152,16 @@ def for_plan(ctx: Ctx, plan: Plan, steps: list[dict], describe) -> list[dict]:
                             f"At or below your risk level C{level}, checked again before every purchase" if not above else f"Above your risk level: {', '.join(above)}"))
         checks.append(no_promise([describe(s) for s in planned]))
         checks.append(check("RISK_WARNING", True, PLAN_WARNING[0], PLAN_WARNING[1]))
+    from app.investing import practice
+
+    if practice(ctx.user) and (wealth or stocks or bought or bought_funds or planned):
+        for c in checks:
+            if c["code"] == "SUITABLE" and not c["ok"]:
+                c.update(code="PRACTICE_ONLY", ok=True,
+                         zh="仅模拟交易：不符合风险适配；" + c["zh"],
+                         en="Practice only: suitability is not met; " + c["en"])
+        checks.append(check("SIMULATED_ORDER", True, "练习模式：仅模拟资金，风险测评分数未改变",
+                            "Practice mode: simulated money only; your risk assessment is unchanged"))
     if checks:
         audit.append(ctx.session, ctx.user.id, "compliance", {"checks": [{"code": c["code"], "ok": c["ok"]} for c in checks]}, plan.id)
     return checks

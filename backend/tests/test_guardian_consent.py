@@ -391,3 +391,62 @@ def test_guardian_countdown_uses_the_advanced_demo_clock(bank):
     after = bank.get(f"/api/plans/{out['plan_id']}").json()
     assert after["status"] == "cancelled"
     assert after["guardian"]["remaining_seconds"] == 0
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_pin_authorised_invitation_enables_both_permissions_on_link(bank, decision):
+    response = bank.post("/api/guardians/code", {"pin": PIN, "label": "儿子", "enable_permissions": True})
+    assert response.status_code == 200
+    assert bank.client.get("/api/guardians").json()["items"] == []
+    son = son_phone(bank)
+    code = response.json()["code"]
+    linked = son.post(f"{GD}/link", json={"code": code, "ward_label": "妈妈"})
+    assert linked.status_code == 200
+    headers = {"Authorization": "Bearer " + linked.json()["token"]}
+    state = alerts(son, headers)["state"]
+    assert state["sees_bills"] and state["confirms_large"]
+    [row] = bank.client.get("/api/guardians").json()["items"]
+    assert row["sees_bills"] and row["confirms_large"]
+    bills = son.get(f"{GD}/bills", headers=headers)
+    assert bills.status_code == 200
+    assert not {"balance", "balance_fen", "accounts"} & set(bills.json())
+    trail = bank.client.get("/api/audit").json()["items"]
+    assert {e["data"]["what"] for e in trail if e["kind"] == "guardian_consent"} == {"bills", "confirm"}
+    before = checking(bank)
+    plan = large_transfer(bank)
+    assert bank.verify(plan).json()["plan"]["status"] == "awaiting_guardian"
+    assert checking(bank) == before and debits(bank, plan["id"]) == 0
+    result = act(son, headers, decision, held_alert(son, headers)["id"])
+    assert result.status_code == 200
+    assert result.json()["plan_status"] == ("done" if decision == "approve" else "cancelled")
+    assert checking(bank) == before - (200_000 if decision == "approve" else 0)
+    assert son.post(f"{GD}/link", json={"code": code}).status_code == 400
+    assert consent(bank, "bills", on=False, pin=None).status_code == 200
+    assert son.get(f"{GD}/bills", headers=headers).status_code == 403
+    assert consent(bank, "confirm", on=False).status_code == 200
+    assert not alerts(son, headers)["state"]["confirms_large"]
+
+
+def test_guardian_cannot_add_permissions_to_an_older_invitation(bank):
+    son = son_phone(bank)
+    linked = son.post(f"{GD}/link", json={"code": invite(bank), "enable_permissions": True})
+    assert linked.status_code == 200
+    state = alerts(son, {"Authorization": "Bearer " + linked.json()["token"]})["state"]
+    assert not state["sees_bills"] and not state["confirms_large"]
+
+
+def test_authorised_invitation_still_requires_pin_and_obeys_new_safety_lock(bank):
+    from app.models import SafetyLock
+
+    assert bank.post("/api/guardians/code", {"pin": "000000", "enable_permissions": True}).status_code in (401, 403)
+    code = bank.post("/api/guardians/code", {"pin": PIN, "enable_permissions": True}).json()["code"]
+    with Session(bank.runtime.engine) as session:
+        from app.models import Challenge
+
+        challenge = session.exec(select(Challenge).where(Challenge.purpose == "guardian_link")).one()
+        lock = SafetyLock(user_id=challenge.user_id, scope="agent", reason="TEST")
+        session.add(lock)
+        session.commit()
+    son = son_phone(bank)
+    assert son.post(f"{GD}/link", json={"code": code}).status_code == 423
+    assert bank.client.get("/api/guardians").json()["items"] == []

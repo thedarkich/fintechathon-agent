@@ -480,6 +480,12 @@ export function Result({ card, explanation }: { card: Card; explanation?: string
       return card.chart ? (
         <div className="card p-4">
           <ChartSpec spec={card.chart} />
+          {card.type === 'market_analysis' && <details className="mt-3 border-t border-rule pt-3">
+            <summary className="cursor-pointer text-sm font-semibold text-ink2">{tr('More details · history and calculations', '更多细节 · 历史与计算依据')}</summary>
+            {explanation && <p className="mt-3 whitespace-pre-line text-sm text-ink2">{explanation}</p>}
+            {card.details_chart && <div className="mt-3"><ChartSpec spec={{ ...card.details_chart, big: null, parts: card.details_chart.parts.filter((p: { type: string }) => p.type === 'facts') }} /></div>}
+          </details>}
+          {card.type === 'market_analysis' && card.tradable && card.items?.[0] && <Link to={`/stock/${encodeURIComponent(card.items[0].symbol)}`} className="btn btn-ink mt-3 mr-3">{tr('Review a purchase', '查看买入方案')}</Link>}
           {(card.type === 'market' || card.type === 'market_analysis') && card.items?.[0] && (
             <Link to={`/markets?s=${encodeURIComponent(card.items[0].symbol)}`} className="mt-3 inline-flex min-h-10 items-center text-sm font-semibold text-[var(--action)]">
               {tr('Candles and indicators →', 'K线与技术指标 →')}</Link>

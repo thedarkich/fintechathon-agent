@@ -1,3 +1,15 @@
+## Research, risk questions and concise analysis — 28 November
+
+AI research is available to every signed-in customer, independent of risk score. Invest now shows the five-question assessment, the scoring bands and whether a profile is merely seeded (no recorded answers). Assessment submission uses the normal confirmation card on the same page.
+
+An explicit per-account practice-trading switch permits simulated purchases above the assessed level and simulated Hong Kong access. It does not change C/R ratings or recommendations. Order cards identify practice-only access; funds, lots, checked prices, PIN/SMS and guardian checks remain enforced. Existing users start with practice off.
+
+Market analysis defaults to one compact chart with key evidence and three account-fit checks; history and the calculation trace are expandable. When Qwen is enabled, one bounded read-only call weighs public market evidence and boolean account-fit results into a short takeaway, reason and watch point. No account balances, transaction records or credentials are sent to this synthesis. Its output cannot make plans or grant access; invalid/unavailable synthesis falls back to the factual card. Reading chat history does not call the model again.
+
+New guardian invitations disclose and enable bill access and large-payment confirmation when accepted, based on the parent's PIN-authorised invitation. Existing links remain unchanged; parents can still change either permission.
+
+Validation: 77 targeted investment/market/guardian tests and all 16 browser scenarios passed; frontend production build and Python lint passed. The new read-only interpretation was tested with a simulated model, including failure fallback and persisted history. Live-provider verification is performed separately after release.
+
 # Project status (29 October 2026)
 
 ## Market alerts and guardian unlink repair — 28 November

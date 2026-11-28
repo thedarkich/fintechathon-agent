@@ -182,7 +182,7 @@ export const api = {
   demoGuardianScenario: (kind: 'small' | 'large' | 'many', conversation_id: string | null, lang: Lang) =>
     post<{ kind: string; conversation_id?: string; plan_id?: string | null; status?: string | null; told?: number; text?: string }>('/api/demo/guardian/scenario', { kind, conversation_id, lang }),
   guardianConsent: (id: string, what: 'bills' | 'confirm', on: boolean, pin?: string) => post<{ changed: boolean; sees_bills: boolean; confirms_large: boolean }>(`/api/guardians/${id}/consent`, { what, on, ...(pin ? { pin } : {}) }),
-  guardianCode: (pin: string, label: string) => post<{ code: string; expires_at: number }>('/api/guardians/code', { pin, label }),
+  guardianCode: (pin: string, label: string) => post<{ code: string; expires_at: number }>('/api/guardians/code', { pin, label, enable_permissions: true }),
   removeGuardian: (id: string) => post<{ removed: boolean }>(`/api/guardians/${id}/remove`),
   health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; demo_accounts?: boolean; wecom: WecomLink['bot'] }>('/api/health'),
 
@@ -254,6 +254,12 @@ export const api = {
     request<{ items: PlaceTrust[] }>(`/api/places/trust?search=${encodeURIComponent(search)}`),
 
   // the app's own screens: lookups read; anything that pays becomes a plan to confirm
+  riskAssessment: (lang: Lang) => request<{
+    level: number | null; answers: number[]; score: number | null; assessed_at: string | null
+    source: 'starter' | 'questionnaire'; practice: boolean
+    questions: { question: string; choices: string[] }[]; bands: { level: number; min: number; max: number }[]
+  }>(`/api/bank/risk-assessment?lang=${lang}`),
+  investmentPractice: (enabled: boolean) => post<{ enabled: boolean }>('/api/bank/investment-practice', { enabled }),
   screenPlan: (action: ScreenAction, args: Record<string, unknown>, lang: Lang) => post<{ plan: Plan }>('/api/screens/plan', { action, args, lang }),
   directory: (phone: string, lang: Lang) => request<Directory>(`/api/directory?phone=${phone}&lang=${lang}`),
   phone: () => request<{ number: string; items: Sms[] }>('/api/phone'),

@@ -28,6 +28,7 @@ from app.agent.actions.wealth import LEVEL, holdings_run, profile
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.bank import ledger
 from app.bank.demo_prune import DEMO_DOMAIN
+from app.investing import practice
 from app.market import BY_SYMBOL, CHECKER, GROUPS, MARKET, SOURCE
 from app.models import (
     BankAccount,
@@ -59,7 +60,7 @@ HK_NOTE = ("真实环境中，内地居民买港股需要开通港股通；演�
 def hk_open(ctx: Ctx) -> bool:
     """港股通 is open on the one-click demo accounts, so a Hong Kong share can be bought on stage; a registered account
     has it closed and sees the prices only."""
-    return ctx.user.email.endswith(DEMO_DOMAIN)
+    return ctx.user.email.endswith(DEMO_DOMAIN) or practice(ctx.user)
 
 
 def can_trade(ctx: Ctx, instrument: market.Instrument) -> bool:
@@ -343,6 +344,8 @@ def tradable(ctx: Ctx, instrument: market.Instrument) -> None:
 
 def suitability(ctx: Ctx, instrument: market.Instrument) -> int:
     p = profile(ctx)
+    if practice(ctx.user):
+        return p.level if p else 0
     if p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365:
         raise Refuse("NEEDS_ASSESSMENT", "买股票前需要完成（或更新）风险测评。", "Please complete (or renew) your risk assessment before buying shares.")
     if instrument.risk > p.level:
@@ -629,7 +632,7 @@ def analysis_run(ctx: Ctx, r: dict) -> dict:
               "history_lagging": bool(bars and bars[-1][0] < market_alerts.session_day(q)),
               "move": moved, "profile": profile_now, "rsi": None if rsi is None else round(rsi, 1), "bars": len(bars), "ms": clock_ms,
               "benchmark": benchmark, "beta": market.beta(ctx.session, instrument),
-              "fit": None, "tradable": can_trade(ctx, instrument), "shares": None, "cost_fen": None}
+              "fit": None, "tradable": can_trade(ctx, instrument), "shares": None, "cost_fen": None, "practice": practice(ctx.user)}
     t4 = time.perf_counter()
     if result["tradable"] and q["fx"]:
         each = q["price"] * q["fx"] * 100

@@ -11,6 +11,7 @@ from app.agent.compliance import WARNING
 from app.agent.core import Action, Args, Ask, Ctx, Refuse, register
 from app.agent.resolve import find_holding, find_product
 from app.bank import ledger
+from app.investing import practice
 from app.models import Holding, RiskProfile, WealthProduct
 from app.money import bp, to_fen, yuan
 
@@ -40,7 +41,8 @@ def product_view(p: WealthProduct, ctx: Ctx, level: int | None) -> dict:
             "yield_bp": p.annual_yield_bp, "return_1y_bp": p.return_1y_bp, "max_drawdown_bp": p.max_drawdown_bp,
             "min_fen": p.min_fen, "redeem_days": p.redeem_days, "fee_bp": p.fee_bp, "lock_days": p.lock_days,
             "description": p.description if ctx.lang == "zh" else p.description_en,
-            "suitable": level is not None and p.risk_level <= level}
+            "suitable": level is not None and p.risk_level <= level,
+            "can_buy": practice(ctx.user) or (level is not None and p.risk_level <= level)}
 
 
 # --- holdings ---
@@ -280,9 +282,9 @@ def subscribe_resolve(ctx: Ctx, args: SubscribeArgs) -> dict:
         raise Refuse("PRODUCT_NOT_FOUND", f"没有找到产品“{args.product}”。", f"No product matches “{args.product}”.")
     product = found.value
     p = profile(ctx)
-    if p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365:
+    if not practice(ctx.user) and (p is None or (ctx.today - clock.to_date(p.assessed_at)).days > 365):
         raise Refuse("NEEDS_ASSESSMENT", "购买前需要完成（或更新）风险测评。", "Please complete (or renew) your risk assessment before buying.")
-    if product.risk_level > p.level:
+    if not practice(ctx.user) and product.risk_level > p.level:
         raise Refuse("NOT_SUITABLE", f"{product.name} 风险等级 R{product.risk_level} 高于您的测评结果 C{p.level}，按适当性要求不能购买。",
                      f"{product.name_en} is R{product.risk_level}, above your C{p.level} profile, so it cannot be bought (suitability rule).")
     if args.amount_yuan is None:
@@ -295,7 +297,7 @@ def subscribe_resolve(ctx: Ctx, args: SubscribeArgs) -> dict:
     term = {"kind": product.kind, "lock_days": product.lock_days,
             "matures_on": (ctx.today + timedelta(days=product.lock_days)).isoformat()} if product.lock_days else {"kind": product.kind}
     return {"code": product.code, "product": product.name, "product_en": product.name_en, "risk_level": product.risk_level,
-            "fen": fen, "fee_bp": product.fee_bp, "level": p.level, **term}
+            "fen": fen, "fee_bp": product.fee_bp, "level": p.level if p else None, **term}
 
 
 def term_words(ctx: Ctx, r: dict) -> str:

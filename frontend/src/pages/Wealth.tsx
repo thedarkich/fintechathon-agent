@@ -1,3 +1,4 @@
+import { RiskAssessment } from '../components/RiskAssessment'
 import { ActionButton } from '../components/ActionButton'
 import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from 'react-router-dom'
@@ -11,7 +12,6 @@ import { ChartSpec } from '../components/ChartSpec'
 import { useChat } from '../lib/chat'
 import { yuan } from '../lib/format'
 
-const LEVEL: Record<number, [string, string]> = { 1: ['保守型 C1', 'Conservative C1'], 2: ['稳健型 C2', 'Cautious C2'], 3: ['平衡型 C3', 'Balanced C3'], 4: ['成长型 C4', 'Growth C4'], 5: ['进取型 C5', 'Aggressive C5'] }
 const KIND: Record<string, [string, string]> = { money_market: ['货币基金', 'Money market'], bond: ['债券基金', 'Bond fund'], mixed: ['混合基金', 'Mixed fund'], equity: ['股票基金', 'Equity fund'], qdii: ['QDII 基金', 'QDII fund'], closed: ['封闭式理财', 'Closed-end'], deposit: ['定期存款', 'Fixed deposit'] }
 const RISK_NAME: Record<number, [string, string]> = { 1: ['低风险', 'Low'], 2: ['中低风险', 'Low-medium'], 3: ['中风险', 'Medium'], 4: ['中高风险', 'Medium-high'], 5: ['高风险', 'High'] }
 const risk = (level: number) => `var(--risk-${level})`
@@ -92,38 +92,6 @@ function Summary({ p }: { p: Portfolio }) {
         <p className="inv-warn mt-4">{tr(`${yuan(p.above_profile_fen)} is riskier than your profile (C${p.profile_level}).`, `其中 ${yuan(p.above_profile_fen)} 的风险等级高于你的测评（C${p.profile_level}）。`)}</p>
       )}
       {p.shares.unpriced > 0 && <p className="mt-2 text-xs text-ink2">{tr(`${p.shares.unpriced} holding(s) have no price right now and aren't counted.`, `${p.shares.unpriced} 只暂无行情，未计入。`)}</p>}
-    </section>
-  )
-}
-
-/** The customer's risk profile as the bank's suitability rule reads it: which of R1–R5 they may buy. */
-function Suitability({ profile, onRedo, busy }: { profile: { level: number; assessed_at: string } | null; onRedo: () => void; busy: boolean }) {
-  const { tr, lang } = useLang()
-  const level = profile?.level ?? 0
-  const assessed = profile?.assessed_at.slice(0, 10)
-  const until = assessed ? `${Number(assessed.slice(0, 4)) + 1}${assessed.slice(4)}` : null
-  return (
-    <section aria-labelledby="inv-fit" className="inv-panel flex min-w-0 flex-col">
-      <div className="flex items-start justify-between gap-3">
-        <h2 id="inv-fit" className="inv-label">{tr('Risk profile', '风险承受能力')}</h2>
-        <button type="button" className="text-sm font-semibold text-[var(--inv)] underline-offset-4 hover:underline" disabled={busy} onClick={onRedo}>{tr('Redo the questionnaire', '重新测评')}</button>
-      </div>
-      <p className="mt-1 text-[26px] font-bold leading-tight">{profile ? LEVEL[level][lang === 'zh' ? 0 : 1] : tr('Not assessed', '未测评')}</p>
-      {assessed && <p className="num mt-1 text-xs text-ink2">{tr(`Assessed ${assessed} · valid until ${until}`, `${assessed} 测评 · 有效期至 ${until}`)}</p>}
-      <ol className="mt-5 grid grid-cols-5 gap-1" aria-label={tr(`You may buy up to R${level}`, `可购买 R${level} 及以下`)}>
-        {[1, 2, 3, 4, 5].map((r) => (
-          <li key={r} className="text-center">
-            <span className={`block h-2 rounded-full ${r <= level ? '' : 'opacity-25'}`} style={{ background: risk(r) }} />
-            <span className={`mt-1.5 block text-xs font-semibold ${r <= level ? 'text-ink' : 'text-ink-off'}`}>R{r}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-3 text-sm leading-relaxed text-ink2">
-        {level ? tr(`You may buy products up to R${level}. A single share is R4, an index fund R3; anything above is refused.`,
-          `可购买 R${level} 及以下的产品。单只股票为 R4，指数基金为 R3；超出等级的，银行会拒绝。`)
-          : tr('Take the questionnaire before buying.', '购买前请先完成风险测评。')}
-      </p>
-      <p className="mt-auto pt-4 text-xs text-ink2">{tr('Matched by the bank’s rules, not by the AI.', '由银行规则匹配，不由 AI 判断。')}</p>
     </section>
   )
 }
@@ -222,7 +190,7 @@ function Shelf({ items, busy, ask }: { items: Product[]; busy: boolean; ask: (t:
               <Cell label={tr('Liquidity', '流动性')}><p className="text-sm">{liquidity(p)}</p></Cell>
               <Cell label={tr('From', '起购')} className="md:text-right"><p className="num text-sm">{yuan(p.min_fen)}</p></Cell>
               <div className="col-span-2 flex md:col-span-1 md:justify-end">
-                {p.suitable
+                {(p.can_buy ?? p.suitable)
                   ? <ActionButton action="wealth_subscribe" args={{ product: p.code }} title={tr('Buy · ', '申购 · ') + p.name} disabled={busy}
                     description={p.description} className="btn btn-ink min-h-9 px-4 text-sm"
                     fields={[{ name: 'amount_yuan', label: tr('Amount (CNY)', '金额（元）'), type: 'number', min: p.min_fen / 100, step: 0.01 }]}>{tr('Buy', '申购')}</ActionButton>
@@ -451,7 +419,7 @@ function Funds({ d }: { d: FundShelf }) {
             </Cell>
             <Cell lg label={tr('One lot', '一手约')} className="lg:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
             <div className="col-span-2 flex gap-2 lg:col-span-1 lg:justify-end">
-              {f.suitable ? <>
+              {(f.can_buy ?? f.suitable) ? <>
                 <Link to={`/fund/${f.symbol}?mode=buy`} className="btn btn-ink min-h-11 whitespace-nowrap px-3 text-sm">{tr('Buy', '买入')}</Link>
                 <Link to={`/fund/${f.symbol}?mode=plan`} className="btn btn-line min-h-11 whitespace-nowrap px-3 text-sm">{tr('Monthly', '定投')}</Link>
               </> : <span className="inv-locked">{tr('Above your level', '超出你的等级')}</span>}
@@ -554,7 +522,7 @@ export default function Wealth() {
       {!d ? (wealth.isError ? <LoadError retry={() => void wealth.refetch()} /> : <div className="h-64 animate-pulse rounded-box bg-paper2" />) : <>
         {tab === 'overview' && <div className="grid gap-4 max-sm:gap-3 lg:grid-cols-3">
           <Summary p={d.portfolio} />
-          <Suitability profile={d.profile} busy={!!pending} onRedo={() => ask(tr('Redo my risk assessment', '重新做风险测评'))} />
+          <RiskAssessment />
         </div>}
         {tab === 'funds' && (shelf.data ? <>
           <nav className="fund-views" aria-label={tr('Fund views', '基金视图')}>

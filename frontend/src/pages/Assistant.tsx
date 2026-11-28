@@ -326,8 +326,8 @@ export default function Assistant() {
             const resultCards = m.cards.filter(card => card.type !== 'receipt')
             const shortlist = resultCards.find(card => card.type === 'stock_shortlist')
             const orderedCards = shortlist ? [shortlist, ...resultCards.filter(card => card !== shortlist)] : resultCards
-            const savingsOnly = m.cards.some(c => c.type === 'savings_plan') &&
-              m.cards.every(c => ['savings_plan', 'receipt', 'source'].includes(c.type))
+            const savingsOnly = m.cards.some(c => ['savings_plan', 'market_analysis'].includes(c.type)) &&
+              m.cards.every(c => ['savings_plan', 'market_analysis', 'receipt', 'source'].includes(c.type))
             return (
               <div key={m.id} data-msg={m.id} className="msg-in flex gap-2.5" title={stamp(m.at)}>
                 <span className="mt-0.5 shrink-0">{m.role === 'operator' ? <span className="agent-avatar !h-7 !w-7"><Icon name="users" size={14} /></span> : <Foxy size={28} />}</span>

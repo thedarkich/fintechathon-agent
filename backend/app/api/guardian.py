@@ -6,9 +6,9 @@
   about the customer, and protect (freeze the cards, pause the assistant, stop a delayed transfer). Never balances,
   never a payment started or changed, never money moved anywhere but back to the customer (app/agent/guardian.py).
 
-Only the customer, in the bank app with their PIN, can let one guardian see their bills (`/bills`, read-only, masked)
-or ask them to confirm large payments (同意 / 拒绝 on a held payment's alert); either is turned off there at any time.
-No guardian route can grant or change a permission.
+Only the customer, in the bank app with their PIN, can authorise bill access and large-payment confirmation.
+New invitations disclose and carry both permissions, activated when linked; either can be changed later by the
+customer. The family member cannot choose their own permissions.
 """
 
 import re
@@ -51,6 +51,9 @@ channel_side = APIRouter(prefix="/api/channels/miniprogram/guardian")
 class InviteIn(BaseModel):
     pin: str = Field(pattern=r"^\d{6}$")
     label: Literal["儿子", "女儿", "配偶", "老伴", "孙子", "孙女", "家人"] = "家人"
+    # New invitation UI discloses both permissions before the parent enters their PIN.
+    # Older clients/codes must not silently grant access they never disclosed.
+    enable_permissions: bool = False
 
 
 class LinkIn(BaseModel):
@@ -94,8 +97,8 @@ async def invite_code(request: Request, body: InviteIn, user_id: str = Depends(r
             session.add(old)
         code, expires = f"{secrets.randbelow(10**6):06d}", int(time.time()) + CODE_SECONDS
         session.add(Challenge(user_id=user_id, purpose="guardian_link", kind="code", code_hash=verify.digest(code),
-                              payload={"label": body.label}, expires_at=expires))
-        audit.append(session, user_id, "guardian_invited", {"label": body.label})
+                              payload={"label": body.label, "enable_permissions": body.enable_permissions}, expires_at=expires))
+        audit.append(session, user_id, "guardian_invited", {"label": body.label, "enable_permissions": body.enable_permissions})
         session.commit()
         return {"code": code, "expires_at": expires}
 
@@ -186,6 +189,10 @@ async def link(request: Request, body: LinkIn):
         if challenge is None:
             raise problem(400, "That code is wrong or has expired. Ask for a new one.",
                           "守护码不对或已过期，请家人重新生成。", "BAD_CODE")
+        enable_permissions = (challenge.payload or {}).get("enable_permissions") is True
+        if enable_permissions and any(lock.scope in ("red", "agent") for lock in locks.active(session, challenge.user_id)):
+            raise problem(423, "The safety lock is on. Ask your family member to lift it before linking.",
+                          "安全锁已开启，请家人解除后再绑定。", "LOCKED")
         challenge.used = True
         session.add(challenge)
         label = (challenge.payload or {}).get("label", "家人")
@@ -195,9 +202,15 @@ async def link(request: Request, body: LinkIn):
             old.revoked_at = now_iso()
             session.add(old)
         token = secrets.token_urlsafe(32)
-        session.add(Guardian(user_id=challenge.user_id, label=label, ward_label=ward_label, openid=openid,
-                             token_hash=verify.digest(token)))
+        row = Guardian(user_id=challenge.user_id, label=label, ward_label=ward_label, openid=openid,
+                       token_hash=verify.digest(token))
+        session.add(row)
         audit.append(session, challenge.user_id, "guardian_linked", {"label": label})
+        if enable_permissions:
+            # Only the parent's PIN-authorised invitation can grant these permissions.
+            # Reuse the consent audit and notices, atomically with consuming the code.
+            guardian.set_consent(session, row, "bills", True)
+            guardian.set_consent(session, row, "confirm", True)
         user = session.get(UserAccount, challenge.user_id)
         session.commit()
         return {"token": token, "ward": masked_name(user), "ward_label": ward_label, "label": label}

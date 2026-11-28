@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, History, LineChart, Lock, MessageSquareText, Newspaper, Scale, Sparkles, X } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, History, LineChart, MessageSquareText, Newspaper, Scale, Sparkles, X } from 'lucide-react'
 import { ApiError, api, errorText } from '../api/client'
 import type { AiDeskView, Candles, DeskAgent, DeskAnalyst, DeskCase, DeskChain, DeskTeam, Lean } from '../api/types'
 import { useLang } from '../i18n'
@@ -19,8 +19,6 @@ export function AiDesk({ data: c, onClose, tone }: { data: Candles; onClose: () 
   const qc = useQueryClient()
   const desk = useQuery({ queryKey: ['desk', c.symbol, lang], queryFn: () => api.marketDesk(c.symbol, lang), staleTime: 60_000, refetchOnMount: 'always',
     retry: (n, e) => !(e instanceof ApiError && e.status === 403) && n < 1 })
-  // only for experienced investors (C4 and up, assessed within a year): the bank's rule, answered by the server
-  const closed = desk.error instanceof ApiError && desk.error.status === 403 ? desk.error : null
   // while the team meets, follow it on the light route; when it finishes, read the desk again for the new record
   const meeting = desk.data?.agents.status === 'running'
   const team = useQuery({ queryKey: ['desk-team', c.symbol, lang, desk.data?.agents.started_at], queryFn: () => api.marketDeskTeam(c.symbol, lang), enabled: meeting,
@@ -115,7 +113,7 @@ export function AiDesk({ data: c, onClose, tone }: { data: Candles; onClose: () 
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {closed ? <Gate message={errorText(closed, lang)} onClose={onClose} /> : desk.isError ? <LoadError retry={() => void desk.refetch()} /> : !view ? (
+          {desk.isError ? <LoadError retry={() => void desk.refetch()} /> : !view ? (
             <div className="space-y-3" role="status" aria-label={tr('Loading', '加载中')}>
               <p className="text-sm text-ink2">{tr('Reading five years of prices and this week’s coverage…', '正在读取五年行情和本周报道…')}</p>
               {[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-box bg-paper2" />)}
@@ -318,22 +316,6 @@ function Overview({ view, crew, chip, leanColor, leanWord, conf, tone, agentCard
         <ul className="space-y-1.5 text-sm text-ink2">{[...(verdict?.risks ?? []), ...o.risks].map((t) => <li key={t} className="flex gap-2"><span>·</span>{t}</li>)}</ul>
       </section>
     </div>
-  )
-}
-
-/** Below C4, or without a current risk assessment: what the desk is for, and where to see or redo the assessment. */
-function Gate({ message, onClose }: { message: string; onClose: () => void }) {
-  const { tr } = useLang()
-  const navigate = useNavigate()
-  return (
-    <section className="ai-tab-in flex flex-col items-center px-2 py-8 text-center">
-      <span className="grid h-14 w-14 place-items-center rounded-full bg-[var(--field)] text-ink2"><Lock size={24} /></span>
-      <h3 className="mt-4 text-lg font-semibold">{tr('For experienced investors', '面向有经验的投资者')}</h3>
-      <p className="mt-2 text-sm leading-6">{message}</p>
-      <p className="mt-3 text-xs leading-5 text-ink2">{tr('The AI view needs a risk assessment from the last 12 months at Growth (C4) or Aggressive (C5): the same level a single share needs (R4). The bank’s rules decide this, not the AI.',
-        'AI 研判需要一年内的风险测评结果为成长型（C4）或进取型（C5），与购买单只股票（R4）的要求相同。由银行规则判断，不由 AI 判断。')}</p>
-      <button type="button" className="btn btn-ink mt-5 px-5" onClick={() => { onClose(); navigate('/wealth') }}>{tr('See my risk assessment', '查看我的风险测评')}</button>
-    </section>
   )
 }
 

@@ -35,7 +35,7 @@ MAX_ROWS = 6
 
 # answers whose chart says everything the text said (its headline figure, the rows it listed): the chat shows the
 # chart in place of the text
-SHORT = {"savings_plan", "stock_shortlist", "funds", "invest_plans", "savings_products", "deposits", "report", "spending", "analysis", "balances", "safe_to_spend", "market"}
+SHORT = {"savings_plan", "stock_shortlist", "funds", "invest_plans", "savings_products", "deposits", "report", "spending", "analysis", "balances", "safe_to_spend", "market", "market_analysis"}
 # the answers 'show it as a chart' can draw again: reads only, never a step that needs a yes
 REDRAW = {"report", "spending", "transactions", "analyze", "balance", "safe_to_spend", "upcoming", "collections",
           "wealth_holdings", "wealth_products", "wealth_compare", "wealth_recommend", "market_quote", "stock_positions"}
@@ -505,7 +505,7 @@ def facts(title: str | None, rows: list[dict], *, note: str | None = None) -> di
             "rows": [{"mark": r.get("mark", "·"), "text": r["text"], "hint": r.get("hint"), "color": r.get("color")} for r in rows]}
 
 
-def market_analysis_chart(card: dict, lang: str) -> dict | None:
+def market_analysis_details(card: dict, lang: str) -> dict | None:
     """'Should I buy it?': the price chart, then both sides of the facts (no verdict), then each step the bank took."""
     built = market_chart(card, lang)
     if built is None:
@@ -519,6 +519,36 @@ def market_analysis_chart(card: dict, lang: str) -> dict | None:
          "hint": f"{s['ms']:.1f} ms" if s.get("ms") is not None else None, "color": GREEN if s["ok"] else RED} for s in card.get("trace") or []],
         note=t(lang, "两面都只列事实，不下结论；买不买由你决定。", "Both sides are facts only, with no verdict: the decision is yours."))
     return {**built, "parts": [p for p in [*built["parts"], bull, bear, trace] if p]}
+
+
+def market_analysis_chart(card: dict, lang: str) -> dict | None:
+    built = market_chart(card, lang)
+    if built is None:
+        return None
+    from app.market_analysis import fit_lines
+
+    brief = card.get("interpretation")
+    if brief:
+        takeaway = facts(t(lang, "AI 解读", "AI interpretation"), [
+            {"text": brief["takeaway"]}, {"text": brief["reason"]}, {"text": brief["watch"]}],
+            note=brief.get("model"))
+    else:
+        sides = card.get("sides") or {}
+        points = (sides.get("bull") or [])[:1] + (sides.get("bear") or [])[:1]
+        takeaway = facts(t(lang, "关键证据", "Key evidence"), [{"text": x} for x in points],
+                         note=t(lang, "AI 解读暂不可用，以下为计算得到的事实。", "AI interpretation unavailable; showing calculated facts.")
+                         if card.get("interpretation_status") == "unavailable" else None)
+    fit = card.get("fit")
+    wallet = facts(t(lang, f"你的账户 · {card.get('shares')} 股约 {yuan(card.get('cost_fen') or 0)}",
+                           f"Your account · {card.get('shares')} shares ≈ {yuan(card.get('cost_fen') or 0)}"),
+                   [{"text": x} for x in fit_lines(fit, lang == "zh", yuan)],
+                   note=t(lang, "仅模拟交易可继续；不代表风险适合。", "Practice access does not mean suitable." ) if card.get("practice") else None) if fit else None
+    parts = [p for p in [takeaway, *built["parts"], wallet] if p]
+    if card.get("history_lagging"):
+        parts.append(facts(t(lang, "数据日期", "Data date"), [{"text": t(lang,
+            f"日线统计截至 {card.get('history_date')}，早于最新报价。",
+            f"Daily statistics end on {card.get('history_date')}, before the latest quote.")}]))
+    return {**built, "parts": parts, "note": (built.get("note") or "") + t(lang, " · 过往表现不预测未来；投资有风险，不构成投资建议。", " · Past performance is not a forecast. Investing carries risk; not investment advice.")}
 
 
 def gold_chart(card: dict, lang: str) -> dict | None:

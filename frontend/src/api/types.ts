@@ -34,7 +34,7 @@ export type Directory =
   | { kind: 'payee'; payee: { id: string; name: string; note: string | null; bank: string; account_tail: string } }
   | { kind: 'directory'; name: string; bank: string; same_bank: boolean }
 
-export type ScreenAction = 'transfer' | 'phone_transfer' | 'book_table'
+export type ScreenAction = 'risk_assessment' | 'transfer' | 'phone_transfer' | 'book_table'
   | 'stock_buy' | 'stock_sell' | 'fund_buy' | 'fund_sell' | 'invest_plan_create' | 'invest_plan_change' | 'wealth_subscribe' | 'wealth_redeem' | 'gold_buy' | 'gold_sell' | 'deposit_open' | 'deposit_topup' | 'deposit_withdraw' | 'card_apply' | 'card_freeze' | 'card_unfreeze' | 'card_restrict' | 'card_limit' | 'card_report_lost' | 'market_watch' | 'assistant_limits'
 
 export type PlaceSource = 'amap' | 'qq' | 'osm'
@@ -361,6 +361,7 @@ export interface Product {
   redeem_days: number
   fee_bp: number
   description: string
+  can_buy?: boolean
   suitable: boolean
   lock_days?: number | null
 }
@@ -418,7 +419,7 @@ export interface GoldView {
 export interface Fund {
   symbol: string; name: string; name_zh: string; manager: string; manager_name: string; group: string; group_name: string
   risk: number; price: number; price_text: string; change_pct: number; open: boolean; checked: boolean; at: string
-  lot: number; lot_fen: number | null; suitable: boolean
+  lot: number; lot_fen: number | null; suitable: boolean; can_buy?: boolean
   r1m: number | null; r3m: number | null; r1y: number | null; max_dd_1y: number | null; days: number
   beta: number | null; beta_corr: number | null; beta_index: string | null; beta_index_name: [string, string] | null
   channels?: FundChannel[]

@@ -14,7 +14,7 @@ from app.agent import audit, guardian, locks, policy, screening, verify
 from app.agent.actions.queries import card_view, matching, txn_view
 from app.agent.actions.stocks import portfolio_run
 from app.agent.actions.subscriptions import subscriptions_run
-from app.agent.actions.wealth import holdings_run, products_run
+from app.agent.actions.wealth import QUESTIONS, holdings_run, products_run
 from app.agent.core import Ctx
 from app.agent.verify import VerifyError
 from app.api.accounts import device_key, throttle
@@ -151,6 +151,37 @@ async def payees(request: Request, user_id: str = Depends(require_user)):
                            "account_tail": p.account_no[-4:], "phone": p.phone[:3] + "****" + p.phone[-4:],
                            "relationship": p.relationship, "birthday": p.birthday, "created_at": p.created_at}
                           for p in rows]}
+
+
+class PracticeIn(BaseModel):
+    enabled: bool
+
+
+@router.post("/bank/investment-practice")
+async def investment_practice(request: Request, body: PracticeIn, user_id: str = Depends(require_user)):
+    with Session(request.app.state.runtime.engine) as session:
+        user = session.get(UserAccount, user_id)
+        user.practice_investing = body.enabled
+        session.add(user)
+        audit.append(session, user_id, "investment_practice", {"enabled": body.enabled, "simulated_only": True})
+        session.commit()
+        return {"enabled": bool(user.practice_investing)}
+
+
+@router.get("/bank/risk-assessment")
+async def risk_assessment(request: Request, lang: Lang = "zh", user_id: str = Depends(require_user)):
+    with Session(request.app.state.runtime.engine) as session:
+        user = session.get(UserAccount, user_id)
+        profile = session.get(RiskProfile, user_id)
+        answers = profile.answers if profile else []
+        completed = len(answers) == 5 and all(type(a) is int and 1 <= a <= 4 for a in answers)
+        return {"level": profile.level if profile else None, "answers": answers if completed else [],
+                "assessed_at": profile.assessed_at if completed else None,
+                "source": "questionnaire" if completed else "starter", "score": sum(answers) if completed else None,
+                "practice": bool(user.practice_investing),
+                "questions": [{"question": q if lang == "zh" else en, "choices": c if lang == "zh" else ce}
+                              for q, en, c, ce in QUESTIONS],
+                "bands": [{"level": n, "min": lo, "max": hi} for n, lo, hi in [(1, 5, 7), (2, 8, 10), (3, 11, 13), (4, 14, 16), (5, 17, 20)]]}
 
 
 @router.get("/bank/wealth")

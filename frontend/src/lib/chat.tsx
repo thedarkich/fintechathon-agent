@@ -21,7 +21,7 @@ type Chat = {
 }
 const ChatContext = createContext<Chat | null>(null)
 
-const BANK_QUERIES = ['conversations', 'bills', 'transfers', 'overview', 'transactions', 'report', 'cards', 'subscriptions', 'wealth', 'scheduled', 'notifications', 'audit', 'phone', 'locks', 'plans', 'payees', 'anomalies', 'clock', 'funds', 'gold', 'deposits', 'market', 'fund', 'assistant-limits']
+const BANK_QUERIES = ['conversations', 'bills', 'transfers', 'overview', 'transactions', 'report', 'cards', 'subscriptions', 'wealth', 'scheduled', 'notifications', 'audit', 'phone', 'locks', 'plans', 'payees', 'anomalies', 'clock', 'funds', 'gold', 'deposits', 'market', 'fund', 'assistant-limits', 'risk-assessment']
 
 /** One conversation shared by every workspace page, so a button on Controls can ask the assistant and land here. */
 export function ChatProvider({ children }: { children: ReactNode }) {
