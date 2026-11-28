@@ -4,7 +4,11 @@
   watches over the account, and end it;
 - the family member, in their own Mini Program, with only the guardian token: link with that code, read the alerts
   about the customer, and protect (freeze the cards, pause the assistant, stop a delayed transfer). Never balances,
-  never an approval, never money moved anywhere but back to the customer (app/agent/guardian.py).
+  never a payment started or changed, never money moved anywhere but back to the customer (app/agent/guardian.py).
+
+Only the customer, in the bank app with their PIN, can let one guardian see their bills (`/bills`, read-only, masked)
+or ask them to confirm large payments (同意 / 拒绝 on a held payment's alert); either is turned off there at any time.
+No guardian route can grant or change a permission.
 """
 
 import re
@@ -22,7 +26,20 @@ from app.agent.verify import VerifyError
 from app.api.accounts import ip_limits, throttle
 from app.api.miniprogram import wechat_openid
 from app.api.security import problem, require_user
-from app.models import Card, Challenge, Guardian, GuardianAlert, Transfer, UserAccount, now_iso
+from app.bank import analysis, categories
+from app.channels import wechat
+from app.models import (
+    Card,
+    Challenge,
+    Guardian,
+    GuardianAlert,
+    GuardianRequest,
+    Plan,
+    Transfer,
+    Txn,
+    UserAccount,
+    now_iso,
+)
 
 CODE_SECONDS = 600
 LABELS = ("儿子", "女儿", "配偶", "老伴", "孙子", "孙女", "家人")
@@ -43,8 +60,14 @@ class LinkIn(BaseModel):
 
 
 class ActIn(BaseModel):
-    action: Literal["freeze", "pause", "cancel"]
+    action: Literal["freeze", "pause", "cancel", "approve", "reject"]
     alert_id: str | None = Field(default=None, max_length=64)
+
+
+class ConsentIn(BaseModel):
+    what: Literal["bills", "confirm"]
+    on: bool
+    pin: str | None = Field(default=None, pattern=r"^\d{6}$")
 
 
 def masked_name(user: UserAccount) -> str:
@@ -81,7 +104,37 @@ async def invite_code(request: Request, body: InviteIn, user_id: str = Depends(r
 async def my_guardians(request: Request, user_id: str = Depends(require_user)):
     with Session(request.app.state.runtime.engine) as session:
         return {"items": [{"id": g.id, "label": g.label, "linked_at": g.created_at,
-                           "verified_by_wechat": not g.openid.startswith("dev-")} for g in guardian.active(session, user_id)]}
+                           "verified_by_wechat": not g.openid.startswith("dev-"),
+                           "sees_bills": bool(g.sees_bills_at), "confirms_large": bool(g.confirms_large_at)}
+                          for g in guardian.active(session, user_id)],
+                "confirm_minutes": guardian.CONFIRM_MINUTES}
+
+
+@app_side.post("/{guardian_id}/consent")
+async def consent(request: Request, guardian_id: str, body: ConsentIn, user_id: str = Depends(require_user)):
+    """The customer lets one family member see their bills, or confirm their large payments, or takes it back. Each
+    takes the transaction PIN, except hiding the bills again (taking back a look is never held up). Only the customer's
+    own session reaches this; a guardian's token never does."""
+    throttle(request, [("gd-consent", user_id, 60, 10)])
+    with Session(request.app.state.runtime.engine) as session:
+        user = session.get(UserAccount, user_id)
+        row = session.get(Guardian, guardian_id)
+        if row is None or row.user_id != user_id or row.revoked_at:
+            raise problem(404, "No such family member.", "没有这位家人守护。", "NOT_FOUND")
+        loosening = body.on and body.what == "bills" or (not body.on and body.what == "confirm")
+        if loosening and any(lock.scope in ("red", "agent") for lock in locks.active(session, user_id)):
+            raise problem(423, "The safety lock is on: this can't be changed until it's lifted.",
+                          "安全锁已开启，解除前不能更改。", "LOCKED")
+        if body.on or body.what == "confirm":
+            if not body.pin:
+                raise problem(400, "Enter your transaction PIN.", "请输入交易密码。", "PIN_NEEDED")
+            try:
+                verify.check_pin(session, user, body.pin, None)
+            except VerifyError as exc:
+                raise problem(exc.status, exc.en, exc.zh, exc.code) from None
+        changed = guardian.set_consent(session, row, body.what, body.on)
+        session.commit()
+        return {"changed": changed, "sees_bills": bool(row.sees_bills_at), "confirms_large": bool(row.confirms_large_at)}
 
 
 @app_side.post("/{guardian_id}/remove")
@@ -154,12 +207,53 @@ def state(session: Session, row: Guardian) -> dict:
     user = session.get(UserAccount, row.user_id)
     return {"ward": masked_name(user), "ward_label": row.ward_label, "label": row.label,
             "cards_active": sum(c.status == "active" for c in cards), "cards_frozen": sum(c.status == "frozen" for c in cards),
-            "paused": paused}
+            "paused": paused,
+            # what the customer allowed this guardian, in the bank app; never set from here
+            "sees_bills": bool(row.sees_bills_at), "confirms_large": bool(row.confirms_large_at)}
+
+
+def meant_for(session: Session, row: Guardian, a: GuardianAlert) -> bool:
+    """A permission given or taken back is told to that guardian only; a held payment to the guardians asked."""
+    if a.guardian_id:
+        return a.guardian_id == row.id
+    if a.request_id:
+        request = session.get(GuardianRequest, a.request_id)
+        return request is not None and row.id in (request.asked or [])
+    return True
+
+
+REQUEST_OUTCOME = {
+    "approved": ("{by}已同意，已按{who}的确认办理。", "Approved by {by}: the bank went ahead."),
+    "rejected": ("{by}没有同意，已取消，钱没有转出。", "Declined by {by}: cancelled, no money left."),
+    "expired": ("没有及时确认，已自动取消，钱没有转出。", "Not answered in time: cancelled, no money left."),
+    "cancelled": ("{who}自己取消了这笔。", "{who} cancelled it themselves."),
+}
 
 
 def alert_view(session: Session, row: Guardian, a: GuardianAlert, lang: str) -> dict:
     who = row.ward_label
     fill = lambda text: text.replace("{who}", who)  # noqa: E731
+    zh = lang == "zh"
+    if a.kind in guardian.QUIET:  # for information: nothing to do about it
+        return {"id": a.id, "kind": a.kind, "at": a.at, "title": fill(a.title if zh else a.title_en),
+                "body": fill(a.body if zh else a.body_en), "handled": None, "handled_at": None, "actions": []}
+    if a.request_id and (request := session.get(GuardianRequest, a.request_id)):
+        answerable = guardian.can_answer(request, row)
+        outcome = REQUEST_OUTCOME.get(request.status)
+        if request.status == "approved":
+            plan = session.get(Plan, request.plan_id)
+            if plan is None or plan.status not in ("done", "scheduled", "running"):  # the rules stopped it when it ran
+                outcome = ("{by}已同意，但银行复核时没有放行，钱没有转出。", "Approved by {by}, but the bank's checks stopped it; no money left.")
+        by = ("你" if zh else "you") if request.decided_by_id == row.id else (
+            (request.decided_by if zh else f"their {guardian.en(request.decided_by or '家人')}") or "")
+        return {"id": a.id, "kind": a.kind, "at": a.at, "title": fill(a.title if zh else a.title_en),
+                "body": fill(a.body if zh else a.body_en), "handled": None if answerable else (a.handled or request.status),
+                "handled_at": a.handled_at,
+                "plan_id": a.plan_id,
+                "request": {"status": request.status, "expires_at": request.expires_at, "fen": request.fen,
+                            "until": clock.parse(request.expires_at).astimezone(clock.CST).strftime("%H:%M"),
+                            "outcome": fill(outcome[0 if zh else 1].replace("{by}", by or who)) if outcome else None},
+                "actions": ["approve", "reject", "freeze", "pause"] if answerable else []}
     actions = []
     if a.transfer_id and (t := session.get(Transfer, a.transfer_id)) and t.status == "accepted":
         user = session.get(UserAccount, row.user_id)
@@ -167,10 +261,9 @@ def alert_view(session: Session, row: Guardian, a: GuardianAlert, lang: str) -> 
         if transfers.cancellable(t, clock.now(session, user.id)):
             actions.append("cancel")
     actions += ["freeze", "pause"]
-    zh = lang == "zh"
     return {"id": a.id, "kind": a.kind, "at": a.at, "title": fill(a.title if zh else a.title_en),
             "body": fill(a.body if zh else a.body_en), "handled": a.handled, "handled_at": a.handled_at,
-            "actions": [] if a.handled else actions}
+            "actions": [] if a.handled else actions, "plan_id": a.plan_id}
 
 
 @channel_side.get("/alerts")
@@ -180,11 +273,48 @@ async def alerts(request: Request, after: str | None = None, lang: Literal["zh",
     with Session(request.app.state.runtime.engine) as session:
         row = guardian_link(request, session)
         throttle(request, [("gd-read", row.id, 60, 40)])
+        # a held payment past its time is cancelled before it is shown; a day of many payments is told at once
+        if guardian.expire(session, row.user_id) + guardian.daily_check(session, row.user_id):
+            session.commit()
         query = select(GuardianAlert).where(GuardianAlert.user_id == row.user_id, GuardianAlert.at >= row.created_at)
         if after:
             query = query.where(GuardianAlert.at > after[:32])
-        items = list(session.exec(query.order_by(GuardianAlert.at.desc()).limit(20)))
+        items = [a for a in session.exec(query.order_by(GuardianAlert.at.desc()).limit(40)) if meant_for(session, row, a)][:20]
         return {"state": state(session, row), "items": [alert_view(session, row, a, lang) for a in items]}
+
+
+@channel_side.get("/bills")
+async def bills(request: Request, lang: Literal["zh", "en"] = "zh", offset: int = 0):
+    """The customer's bills for a guardian they allowed to see them (in the bank app, with their PIN): a month's
+    spending by category and its transactions, read-only. No balance, no account numbers, no notes; numbers in a name
+    are masked as everywhere in the Mini Program. Without that permission: 403. Each read is audited."""
+    if not -11 <= offset <= 0:
+        raise problem(422, "offset is 0 for this month, -1 for last month, down to -11.", "offset 取 0（本月）到 -11。", "BAD_OFFSET")
+    with Session(request.app.state.runtime.engine) as session:
+        row = guardian_link(request, session)
+        throttle(request, [("gd-bills", row.id, 60, 20)])
+        if not row.sees_bills_at:
+            raise problem(403, "They haven't shared their bills with you. Only they can, in their bank app.",
+                          "家人还没有允许你查看账单。只能由家人本人在银行 App 里开启。", "NO_CONSENT")
+        zh = lang == "zh"
+        today = clock.now(session, row.user_id).date()
+        report = analysis.report(session, row.user_id, today, "month", offset)
+        start, end = analysis.period_bounds("month", today, offset)
+        txns = [t for t in analysis.txns_between(session, row.user_id, start, end) if t.status == "posted"]
+        txns.sort(key=lambda t: t.at, reverse=True)
+        audit.append(session, row.user_id, "guardian_bills_viewed", {"label": row.label, "month": start.isoformat()[:7]})
+        session.commit()
+        return {"month": start.isoformat()[:7], "start": report["start"], "end": report["end"],
+                "spend_fen": report["spend_fen"], "income_fen": report["income_fen"],
+                "previous_spend_fen": report["previous_spend_fen"],
+                "categories": [{"category": categories.label(c["category"], lang), "fen": c["fen"]}
+                               for c in sorted(report["changes"], key=lambda c: -c["fen"])[:8] if c["fen"] > 0],
+                "items": [txn_view(t, zh) for t in txns[:60]], "count": len(txns)}
+
+
+def txn_view(t: Txn, zh: bool) -> dict:
+    return {"at": t.at[:16].replace("T", " "), "who": wechat.mask(t.counterparty), "fen": t.amount_fen,
+            "category": categories.label(t.category, "zh" if zh else "en")}
 
 
 @channel_side.post("/act")
@@ -194,8 +324,10 @@ async def act(request: Request, body: ActIn, lang: Literal["zh", "en"] = "zh"):
         row = guardian_link(request, session)
         throttle(request, [("gd-act", row.id, 60, 10)])
         alert = session.get(GuardianAlert, body.alert_id) if body.alert_id else None
-        if alert is not None and alert.user_id != row.user_id:
+        if alert is not None and (alert.user_id != row.user_id or not meant_for(session, row, alert)):
             alert = None
+        if body.action in ("approve", "reject"):
+            return answer(session, row, alert, body.action == "approve", lang)
         if body.action == "freeze":
             done = guardian.freeze_cards(session, row)
             text = (f"已冻结 {done} 张卡。", f"Froze {done} card(s).") if done else ("卡已经都是冻结的。", "The cards were already frozen.")
@@ -217,6 +349,29 @@ async def act(request: Request, body: ActIn, lang: Literal["zh", "en"] = "zh"):
             session.add(alert)
         session.commit()
         return {"text": text[0] if lang == "zh" else text[1], "state": state(session, row)}
+
+
+def answer(session: Session, row: Guardian, alert: GuardianAlert | None, yes: bool, lang: str) -> dict:
+    """同意 or 拒绝 on a held large payment, by a guardian the customer asked. A yes runs it as the customer approved
+    it (the rules check it again first); a no cancels it. Answers only that payment: nothing else can be approved."""
+    held = session.get(GuardianRequest, alert.request_id) if alert is not None and alert.request_id else None
+    if held is None or row.id not in (held.asked or []):
+        raise problem(404, "Nothing waiting for your answer there.", "这里没有等你确认的转账。", "NO_REQUEST")
+    guardian.expire(session, row.user_id)
+    session.refresh(held)
+    if held.status != "pending":
+        raise problem(409, "This one was already answered, cancelled or timed out.", "这笔已经处理过、被取消或已超时。",
+                      "ALREADY_DECIDED")
+    plan = guardian.decide(session, row, held, yes)
+    zh = lang == "zh"
+    money = f"¥{held.fen / 100:,.2f}"
+    if not yes:
+        text = (f"已拒绝，{money} 没有转出。", f"Declined: the {money} wasn't sent.")
+    elif plan.status in ("done", "scheduled", "running"):
+        text = (f"已同意，{money} 已按{row.ward_label}的确认办理。", f"Approved: the {money} went ahead as they confirmed it.")
+    else:  # the rules stopped it when it ran (a lock, the day's cap) or it needs the customer again
+        text = ("已同意，但银行复核时没有放行，钱没有转出。", "Approved, but the bank's checks stopped it when it ran; no money left.")
+    return {"text": text[0] if zh else text[1], "plan_status": plan.status, "state": state(session, row)}
 
 
 @channel_side.post("/unlink")

@@ -205,6 +205,11 @@ def transfer_run(ctx: Ctx, r: dict) -> dict:
                         f"¥{row.amount_fen / 100:,.2f} to {row.payee_name_en} (ending {row.account_tail}), arriving around "
                         f"{when}. It can be stopped before then; the money goes back to {{who}}."),
                        plan_id=ctx.plan.id if ctx.plan else None, transfer_id=row.id)
+    elif row.status in ("accepted", "clearing", "arrived"):
+        # 亲情守护: a family member the customer lets see the bills hears of it, for information only
+        from app.agent import guardian
+
+        guardian.payment_note(ctx.session, ctx.user.id, row, ctx.plan.id if ctx.plan else None)
     return transfer_result(ctx, r, row)
 
 

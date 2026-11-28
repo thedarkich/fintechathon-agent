@@ -293,7 +293,7 @@ async def conversation_read(request: Request, conversation_id: str, lang: Litera
                     reply = {**reply, "url": base + reply["url"]}
                 if reply["kind"] == "confirm":
                     plan = session.get(Plan, reply["plan_id"])
-                    if plan is not None and plan.status != "awaiting_approval":  # answered since: shown closed
+                    if plan is not None and plan.status not in ("awaiting_approval", "awaiting_guardian"):  # answered since: shown closed
                         words = STATUS_WORDS.get(plan.status)
                         reply = {**reply, "closed": True, "good": plan.status in ("done", "scheduled", "running"),
                                  "result": (words[0] if lang == "zh" else words[1]) if words else reply["text"]}
@@ -448,11 +448,18 @@ async def plan_status(request: Request, plan_id: str, lang: Literal["zh", "en"] 
         view = plan_view(plan, Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang, plan=plan))
         zh = lang == "zh"
         waiting = plan.status == "awaiting_approval"
+        held = plan.status == "awaiting_guardian"  # verified in the app; a family guardian's yes is still to come
         base = (runtime.settings.wecom_app_url or runtime.settings.public_base_url).rstrip("/")
         words = STATUS_WORDS.get(plan.status)
         outcome, how = money_outcome(session, plan, lang) if plan.status == "done" else (None, None)
+        from app.agent import guardian
+
+        family = guardian.request_view(session, guardian.latest_request(session, plan.id), lang)
         if waiting:
             text = "需要你在中联银行 App 里确认：" if zh else "This needs your OK in the Central Union Bank app:"
+        elif held and family:
+            text = (f"你已在 App 里验证，正在等{family['who']}确认，{family['until']} 前没有回复会自动取消。" if zh else
+                    f"Verified in the app; waiting for your {family['who']} to confirm. Cancelled if not answered by {family['until']}.")
         elif outcome == "arrived":
             text = "已在 App 里确认，钱已到账。" if zh else "Confirmed in the app. The money has arrived."
         elif outcome == "waiting":
@@ -465,8 +472,9 @@ async def plan_status(request: Request, plan_id: str, lang: Literal["zh", "en"] 
             text = "这项请求还没有准备好。" if zh else "This isn't ready yet."
         ctx = Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang, plan=plan)
         previews = [charts.preview(s["action"], s.get("resolved"), lang) for s in plan.steps if s.get("status") == "pending"]
-        return {"kind": "confirm", "plan_id": plan.id, "status": plan.status, "waiting": waiting, "tier": plan.tier,
-                "outcome": outcome, "results": [] if waiting else step_results(ctx, plan, view),
+        return {"kind": "confirm", "plan_id": plan.id, "status": plan.status, "waiting": waiting or held, "tier": plan.tier,
+                "guardian": family,
+                "outcome": outcome, "results": [] if waiting or held else step_results(ctx, plan, view),
                 "charts": [wechat.masked(c) for c in previews if c] if waiting else [],
                 "lines": [wechat.mask(s["text"]) for s in view["steps"] if not s["removed"]], "text": text,
                 "needs": (("交易密码 + 短信验证码" if zh else "your PIN and an SMS code") if plan.tier == "red"

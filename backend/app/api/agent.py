@@ -93,6 +93,9 @@ def respond(session: Session, ctx: Ctx, plan: Plan, *, on_card: bool = False) ->
     if on_card and plan.status == "awaiting_approval":
         session.commit()
         return {"plan": plan_view(plan, ctx), "messages": []}
+    if plan.status == "awaiting_guardian":  # the card itself says it waits for the family, until when, and can cancel
+        session.commit()
+        return {"plan": plan_view(plan, ctx), "messages": []}
     conversation = session.get(Conversation, plan.conversation_id)
     message = service.reply_for_plan(session, ctx, conversation, plan)
     session.commit()

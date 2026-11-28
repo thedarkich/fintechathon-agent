@@ -132,9 +132,13 @@ export async function wechatSay(token: string, text: string, lang: Lang): Promis
 }
 
 /** 亲情守护, the family member's phone: only the guardian token, never the bank session's cookie. It reads alerts about
- * the person watched over and can only protect (freeze, pause payments, stop a delayed transfer). */
-export type GuardianState = { ward: string; ward_label: string; label: string; cards_active: number; cards_frozen: number; paused: boolean }
-export type GuardianAlert = { id: string; kind: string; at: string; title: string; body: string; handled: string | null; handled_at: string | null; actions: string[] }
+ * the person watched over and can protect (freeze, pause payments, stop a delayed transfer); with that person's consent,
+ * given in their own bank app, it can also read their bills and answer 同意 / 拒绝 on a large payment they verified. */
+export type GuardianState = { ward: string; ward_label: string; label: string; cards_active: number; cards_frozen: number; paused: boolean; sees_bills: boolean; confirms_large: boolean }
+export type GuardianAlert = { id: string; kind: string; at: string; title: string; body: string; handled: string | null; handled_at: string | null; actions: string[]; plan_id?: string | null
+  request?: { status: string; expires_at: string; fen: number; until: string; outcome: string | null } }
+export type GuardianBills = { month: string; start: string; end: string; spend_fen: number; income_fen: number; previous_spend_fen: number
+  categories: { category: string; fen: number }[]; items: { at: string; who: string; fen: number; category: string }[]; count: number }
 export type GuardianLinked = { token: string; ward: string; ward_label: string; label: string }
 
 export async function guardianCall<T>(token: string, method: 'GET' | 'POST', path: string, lang: Lang, data?: unknown): Promise<T> {
@@ -171,7 +175,13 @@ export const api = {
   miniCode: (pin: string) => post<{ code: string; expires_at: number }>('/api/miniprogram/code', { pin }),
   unlinkMini: () => post<MiniLink>('/api/miniprogram/unlink'),
   // 亲情守护: a family member watches over this account from their own Mini Program
-  guardians: () => request<{ items: { id: string; label: string; linked_at: string; verified_by_wechat: boolean }[] }>('/api/guardians'),
+  guardians: () => request<{ items: { id: string; label: string; linked_at: string; verified_by_wechat: boolean; sees_bills: boolean; confirms_large: boolean }[]; confirm_minutes: number }>('/api/guardians'),
+  /** 亲情守护: let one family member see the bills, or confirm large payments, or take it back. The PIN is needed except to hide the bills again. */
+  // 亲情守护 on stage (demo accounts only): link a simulated son with both permissions, and play the parent's side
+  demoGuardianPrepare: (lang: Lang) => post<GuardianLinked>('/api/demo/guardian/prepare', { lang }),
+  demoGuardianScenario: (kind: 'small' | 'large' | 'many', conversation_id: string | null, lang: Lang) =>
+    post<{ kind: string; conversation_id?: string; plan_id?: string | null; status?: string | null; told?: number; text?: string }>('/api/demo/guardian/scenario', { kind, conversation_id, lang }),
+  guardianConsent: (id: string, what: 'bills' | 'confirm', on: boolean, pin?: string) => post<{ changed: boolean; sees_bills: boolean; confirms_large: boolean }>(`/api/guardians/${id}/consent`, { what, on, ...(pin ? { pin } : {}) }),
   guardianCode: (pin: string, label: string) => post<{ code: string; expires_at: number }>('/api/guardians/code', { pin, label }),
   removeGuardian: (id: string) => post<{ removed: boolean }>(`/api/guardians/${id}/remove`),
   health: () => request<{ ok: boolean; planner: 'ai' | 'offline'; demo_tools: boolean; demo_accounts?: boolean; wecom: WecomLink['bot'] }>('/api/health'),

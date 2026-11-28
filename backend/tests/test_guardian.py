@@ -100,7 +100,9 @@ def test_a_guardian_token_reaches_nothing_else(bank):
         assert son.get(path, headers=headers).status_code == 401
     assert son.post("/api/channels/miniprogram/message", json={"text": "我还有多少钱"}, headers=headers).status_code == 401
     state = alerts(son, headers)["state"]
-    assert set(state) == {"ward", "ward_label", "label", "cards_active", "cards_frozen", "paused"}  # no balances, no phone number
+    # no balances, no phone number; what the customer allowed (bills, large-payment confirmation) is off until they say
+    assert set(state) == {"ward", "ward_label", "label", "cards_active", "cards_frozen", "paused", "sees_bills", "confirms_large"}
+    assert not state["sees_bills"] and not state["confirms_large"]
 
 
 def test_the_customer_can_end_it(bank):

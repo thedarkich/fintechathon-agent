@@ -232,4 +232,13 @@ def plan_view(plan: Plan, ctx: Ctx) -> dict:
             "approval_hash": plan.approval_hash if plan.status == "awaiting_approval" else None,
             "cooling_until": cooling.isoformat() if cooling else None, "checks": plan.checks or [],
             "ask": plan.ask, "steps": steps, "created_at": plan.created_at, "request": plan.request,
-            "scope": scope(ctx, plan)}
+            "scope": scope(ctx, plan), "guardian": guardian_view(ctx, plan)}
+
+
+def guardian_view(ctx: Ctx, plan: Plan) -> dict | None:
+    """A large payment held for a family guardian's yes (亲情守护 · 大额确认): who was asked, until when, how it ended."""
+    from app.agent import guardian
+
+    if plan.status not in ("awaiting_guardian", "done", "scheduled", "cancelled", "failed", "rolled_back"):
+        return None
+    return guardian.request_view(ctx.session, guardian.latest_request(ctx.session, plan.id), ctx.lang)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Mic, PanelLeftOpen, Paperclip, SendHorizontal, SquarePen } from 'lucide-react'
@@ -10,6 +10,7 @@ import { FOXY, Foxy } from '../components/Foxy'
 import { FoxyMascot, FoxyThinking } from '../components/FoxyMascot'
 import { Result } from '../components/Results'
 import { ChatHistory } from '../components/ChatHistory'
+import { GuardianLogMessage, useGuardianLogs } from '../components/FamilyPhone'
 import { ReplyText } from '../components/ReplyText'
 import { RequestModal } from '../components/Requests'
 import { useAuth } from '../lib/auth'
@@ -81,7 +82,9 @@ const Recognition: any = typeof window !== 'undefined' ? (window as any).SpeechR
 export default function Assistant() {
   const { tr, lang } = useLang()
   const { user } = useAuth()
-  const { conversationId, messages, pending, error, send, escalated, newConversation, openConversation } = useChat()
+  const { conversationId, messages, pending, error, send, escalated, newConversation, openConversation, reload } = useChat()
+  // 亲情守护 on stage: the son's phone's logs, as messages in this chat (only in a tab where his phone is linked)
+  const family = useGuardianLogs(user?.id)
   const qc = useQueryClient()
   const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang) })
   const chats = useQuery({ queryKey: ['conversations'], queryFn: api.conversations, refetchInterval: 15_000 })  // chats started in the Mini Program appear too
@@ -237,6 +240,13 @@ export default function Assistant() {
       onPick={pick} onNew={fresh} onRemove={(id) => void remove(id)} onClose={() => showHistory(false)} />
   )
 
+  // a payment waiting on the son whose card is in this chat gets his 同意 / 拒绝 inside that card: no second copy here
+  const cardsHere = new Set(messages.map((m) => m.plan_id).filter(Boolean))
+  const logsAfter = (at: string, index: number) => family.token ? [...family.items].reverse()
+    .filter((a) => !(a.kind === 'confirm_request' && a.plan_id && cardsHere.has(a.plan_id)))
+    .filter((a) => a.at > at && (index === messages.length - 1 || a.at <= messages[index + 1].at))
+    .map((a) => <GuardianLogMessage key={a.id} a={a} token={family.token!} who={family.who} state={family.state} onDone={() => { void family.refetch(); void reload() }} />) : null
+
   return (
     <main tabIndex={-1} className="page-content assistant-page !max-w-[1280px]">
       <div className="flex items-start gap-6">
@@ -267,7 +277,7 @@ export default function Assistant() {
         )}
 
         <div ref={log} className="flex-1 space-y-5 py-5" aria-live="polite">
-          {messages.length === 0 && !pending && (
+          {messages.length === 0 && !pending && !family.items.length && (
             <div className="pt-6">
               <div className="foxy-greeting flex items-center gap-4">
                 <FoxyMascot variant="idle" size={56} className="shrink-0" />
@@ -294,7 +304,10 @@ export default function Assistant() {
             </div>
           )}
 
-          {messages.map((m, index) => {
+          {family.token && [...family.items].reverse().filter((a) => !messages.length || a.at <= messages[0].at).map((a) => (
+            <GuardianLogMessage key={a.id} a={a} token={family.token!} who={family.who} state={family.state} onDone={() => { void family.refetch(); void reload() }} />
+          ))}
+          {messages.map((m, index) => <Fragment key={m.id}>{((): ReactNode => {
             if (m.role === 'user') {
               const file = m.cards.find((c) => c.type === 'attachment')
               return (
@@ -330,7 +343,7 @@ export default function Assistant() {
                 </div>
               </div>
             )
-          })}
+          })()}{logsAfter(m.at, index)}</Fragment>)}
           {pending && <>
             <p className="msg-in-user keep ml-auto w-fit max-w-[85%] rounded-tile rounded-br-md bg-[var(--action)] px-4 py-2.5 text-body text-[var(--action-ink)] opacity-70">{pending}</p>
             <FoxyThinking />

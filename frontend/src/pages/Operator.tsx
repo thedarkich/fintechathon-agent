@@ -126,7 +126,7 @@ function Operator() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{p.request}</p>
                           <p className="text-xs" style={{ color: markColor(mark) }}>{statusLabel(p.status, t)}</p>
-                          {['awaiting_approval', 'scheduled', 'clarifying'].includes(p.status) && <button type="button" className="mt-1 text-xs font-semibold text-cinnabar underline decoration-rule underline-offset-4" disabled={busy} onClick={() => { if (window.confirm(tr(`Cancel “${p.request}”? The customer will see it was cancelled.`, `取消“${p.request}”？客户会看到计划已被取消。`))) void act(() => api.operatorCancel(p.id)) }}>{tr('Cancel plan', '取消计划')}</button>}
+                          {['awaiting_approval', 'awaiting_guardian', 'scheduled', 'clarifying'].includes(p.status) && <button type="button" className="mt-1 text-xs font-semibold text-cinnabar underline decoration-rule underline-offset-4" disabled={busy} onClick={() => { if (window.confirm(tr(`Cancel “${p.request}”? The customer will see it was cancelled.`, `取消“${p.request}”？客户会看到计划已被取消。`))) void act(() => api.operatorCancel(p.id)) }}>{tr('Cancel plan', '取消计划')}</button>}
                         </div>
                       </li>
                     )

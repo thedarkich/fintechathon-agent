@@ -85,6 +85,7 @@ A step approved at one tier is checked again when it actually runs. If the tier 
 - **Red**: confirmation plus the 6-digit transaction PIN plus a second factor: an SMS code (simulated; delivered to the in-app phone panel with the operation details in the text) or a passkey (WebAuthn: device face/fingerprint unlock or a security key). Codes and PINs go to a separate endpoint and are never shown to the AI or written to the audit log.
 - Codes expire after 5 minutes and allow 3 attempts.
 - **Compliance checks** (`agent/compliance.py`): a plan that spends money set aside, or buys an investment, carries `checks` (BUDGET; SUITABLE, NO_PROMISE, RISK_WARNING), recomputed whenever it changes; while one fails the plan can be neither approved nor verified (`409 CHECK_FAILED`). Answers that offer investments carry the same checks on their card. Audited as `compliance`.
+- **Family confirmation (亲情守护 · 大额确认)**: when the customer has asked a linked family guardian to confirm large payments (in the bank app, with their PIN), a plan they have approved and verified that holds a pending payment step (`transfer`, `phone_transfer`, `schedule_transfer`, `merchant_order`) at red does not run: it becomes `awaiting_guardian` and waits for that guardian's 同意 in their own Mini Program. A no cancels it; so does no answer within 30 minutes (`guardian.CONFIRM_MINUTES`). The customer can still cancel it. The gate is fixed code over the tiers above (thresholds unchanged), comes after the customer's own PIN and code (never instead of them), and on a yes the plan runs through the executor, which checks every step against the rules again. A guardian can answer only a payment they were asked about and can never start, change or approve anything else.
 - **Cooling-off**: a plan with a pending step carrying `S_SCAM_PURPOSE` or `S_SCAM_WORDS` can be neither approved nor verified until `COOLING_OFF_SECONDS` (15, setting `cooling_off_seconds`) after it last changed: the server answers `409 COOLING_OFF`, checked before the PIN and code are used, and the plan view carries `cooling_until` for the card's countdown.
 
 ## 5. Plan format (planner output)
@@ -109,7 +110,7 @@ A step approved at one tier is checked again when it actually runs. If the tier 
 
 ## 6. Execution, interruption, rollback, takeover
 
-- Plan states: `clarifying`, `awaiting_approval`, `running`, `scheduled`, `done`, `failed`, `cancelled`, `rolled_back`, `escalated`.
+- Plan states: `clarifying`, `awaiting_approval`, `awaiting_guardian` (verified, waiting for a family guardian's yes, §4), `running`, `scheduled`, `done`, `failed`, `cancelled`, `rolled_back`, `escalated`.
 - Step states: `pending`, `waiting` (for time or approval), `running`, `done`, `failed`, `skipped`, `cancelled`, `compensated`.
 - **Stop**: a plan can be cancelled at any time before its last step; pending and scheduled steps are cancelled. The customer can do this from the plan's card or by saying so (`plan_cancel`: "停止生日计划"), and can stop a scheduled or monthly transfer the same way (`scheduled_cancel`).
 - **Rollback**: each action declares a compensation. On failure or on request, finished steps are compensated in reverse order. A compensation never moves the account into a less safe state (a freeze is not undone automatically; a transfer that has arrived cannot be undone and the reply says so, while a delayed one can be cancelled until it arrives, §6a). Money for multi-step plans is set aside first (reserve) and spent last.
@@ -144,7 +145,7 @@ Every lock and unlock is audited and shown to the customer.
 
 ## 8. Audit log
 
-Append-only rows per customer: `seq`, `kind`, `plan_id`, `data`, `at`, `prev_hash`, `hash` where `hash = sha256(prev_hash + canonical_json(seq, kind, plan_id, data, at))`. `GET /api/audit/verify` recomputes the chain. Kinds: `request`, `screening`, `plan_proposed`, `plan_rejected`, `resolution`, `clarification`, `policy`, `approval_requested`, `approved`, `verification_failed`, `verified`, `step_started`, `step_done`, `step_failed`, `compensated`, `cancelled`, `transfer` (each stage of a transfer in the bank), `lock`, `unlock`, `operator`, `notification`. Secrets (PINs, codes, passwords) are never logged.
+Append-only rows per customer: `seq`, `kind`, `plan_id`, `data`, `at`, `prev_hash`, `hash` where `hash = sha256(prev_hash + canonical_json(seq, kind, plan_id, data, at))`. `GET /api/audit/verify` recomputes the chain. Kinds: `request`, `screening`, `plan_proposed`, `plan_rejected`, `resolution`, `clarification`, `policy`, `approval_requested`, `approved`, `verification_failed`, `verified`, `step_started`, `step_done`, `step_failed`, `compensated`, `cancelled`, `transfer` (each stage of a transfer in the bank), `lock`, `unlock`, `operator`, `notification`, and for 亲情守护 `guardian_invited`, `guardian_linked`, `guardian_removed`, `guardian_alert`, `guardian_action` (a protective step, or 同意 / 拒绝), `guardian_consent`, `guardian_bills_viewed`, `guardian_confirm_requested`, `guardian_confirm_expired`, `guardian_confirm_withdrawn`. Secrets (PINs, codes, passwords) are never logged.
 
 ## 9. Sandbox (open-ended analysis)
 
@@ -164,6 +165,16 @@ The brief's IM channel, simulated until the WeChat Mini Program exists. Ask in t
 - The chat side calls `POST /api/channels/wechat/message` with that credential as a bearer token, never with the app's session. The message goes through `service.handle` like any chat message (conversation kind `wechat`, request audited with `channel: wechat`); rate limit 20 a minute per link.
 - No other route accepts the credential. A plan waiting for approval is returned as a `confirm` reply with a link to `/#/confirm/{plan_id}`, the app's own confirm card, with the same approval hash, PIN and code.
 - Replies are written by code as in the app, then turned into chat messages: phone numbers and account numbers masked, at most 12 lines with a link to the app for the rest, choices numbered.
+
+## 10b. 亲情守护 (family guardian)
+
+A family member links their own Mini Program with a one-time code the customer gets in the bank app for their PIN (`models.Guardian`, its own token, stored as a hash). On their own they get alerts (scam scripts, risky payments, delayed transfers, locks) and can only protect: freeze the cards, pause payments through the assistant, stop a delayed transfer. They never see a balance and never start or change a payment.
+
+Two permissions exist only when the customer turns them on for that one guardian in the bank app (`POST /api/guardians/{id}/consent`, each with the PIN; hiding the bills again needs none, turning confirmation off does, since it removes a protection, and that guardian is told). The guardian's token reaches no route that sets them.
+
+- **Bills** (`sees_bills_at`): `GET /api/channels/miniprogram/guardian/bills` gives a month's spending by category and its transactions, read-only, masked like the Mini Program; no balance, account numbers or notes. Without the permission: `403 NO_CONSENT`. Each read is audited.
+- **A day of many payments**: with the bills permission, 5 or more payments out in one day (cards in shops included) adding up to ¥2,000 or more raise one `daily_activity` alert that day; a transfer that went straight through is a quiet `payment_note`.
+- **Large-payment confirmation** (`confirms_large_at`): see §4. The held payment is a `GuardianRequest` and an alert with 同意 / 拒绝 (`POST /api/channels/miniprogram/guardian/act`, `approve` | `reject`), shown only to the guardians asked.
 
 ## 11. Evaluation support
 

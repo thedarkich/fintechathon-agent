@@ -42,8 +42,8 @@ export default function Home() {
   const recent = useQuery({ queryKey: ['transactions', 'home'], queryFn: () => api.transactions(30, '', 5) })
   // what waits for the customer's yes, wherever it was asked: a transfer planned in the Mini Program or a chat app is
   // confirmed here. Requests the screening flagged are left to History, so Home never invites a yes to a scam script.
-  const plans = useQuery({ queryKey: ['plans', 'waiting', lang], queryFn: () => api.plans(lang, 30), refetchInterval: 15000 })
-  const waiting = (plans.data?.items ?? []).filter((p) => p.status === 'awaiting_approval' && !p.flags.length).slice(0, 3)
+  const plans = useQuery({ queryKey: ['plans', 'waiting', lang], queryFn: () => api.plans(lang, 30), refetchInterval: (q) => (q.state.data?.items.some((p) => p.status === 'awaiting_guardian') ? 5000 : 15000) })
+  const waiting = (plans.data?.items ?? []).filter((p) => (p.status === 'awaiting_approval' || p.status === 'awaiting_guardian') && !p.flags.length).slice(0, 3)
   const forYou = (notes.data?.items ?? []).filter((n) => n.suggestion).slice(0, 2)
   const [hidden, setHidden] = useState(hiddenStored)
   const [ask, setAsk] = useState('')
@@ -111,10 +111,10 @@ export default function Home() {
                 <li key={p.id} className="todo-row">
                   <span className={`todo-icon tint-${p.tier === 'red' ? 'red' : 'amber'}`} aria-hidden><Icon name="lock" size={18} /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug">{tr('Waiting for your OK', '等你确认')}{CHANNELS[p.via ?? ''] ? ` · ${tr(`from ${CHANNELS[p.via ?? ''][1]}`, `来自${CHANNELS[p.via ?? ''][0]}`)}` : ''}</p>
+                    <p className="font-medium leading-snug">{p.guardian ? tr(`Waiting for your ${p.guardian.who} to confirm · until ${p.guardian.until}`, `等${p.guardian.who}确认 · ${p.guardian.until} 前`) : tr('Waiting for your OK', '等你确认')}{CHANNELS[p.via ?? ''] ? ` · ${tr(`from ${CHANNELS[p.via ?? ''][1]}`, `来自${CHANNELS[p.via ?? ''][0]}`)}` : ''}</p>
                     <p className="mt-0.5 line-clamp-2 text-sm text-ink2">{p.request}{p.fen ? ` · ${money(p.fen)}` : ''}</p>
                   </div>
-                  <Link to={`/confirm/${p.id}`} className="btn btn-ink todo-action">{tr('Review', '去确认')}</Link>
+                  <Link to={`/confirm/${p.id}`} className={`btn ${p.guardian ? 'btn-line' : 'btn-ink'} todo-action`}>{p.guardian ? tr('View', '查看') : tr('Review', '去确认')}</Link>
                 </li>
               ))}
               {forYou.map((n) => {

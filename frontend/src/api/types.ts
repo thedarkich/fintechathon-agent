@@ -1,7 +1,7 @@
 // Shapes returned by the bank backend (backend/app/api). Amounts are integer fen.
 
 export type Tier = 'green' | 'yellow' | 'red'
-export type PlanStatus = 'clarifying' | 'awaiting_approval' | 'running' | 'scheduled' | 'done' | 'failed' | 'cancelled' | 'rolled_back'
+export type PlanStatus = 'clarifying' | 'awaiting_approval' | 'awaiting_guardian' | 'running' | 'scheduled' | 'done' | 'failed' | 'cancelled' | 'rolled_back'
 export type StepStatus = 'new' | 'pending' | 'waiting' | 'running' | 'done' | 'failed' | 'skipped' | 'cancelled' | 'compensated'
 
 export interface User {
@@ -157,6 +157,7 @@ export interface Plan {
   cooling_until?: string | null // a scam-like payment can be confirmed only after this
   checks?: { code: string; ok: boolean; zh: string; en: string }[] // 合规检查 run by the bank's rules
   scope?: { label: string; value: string }[] | null // what a yes to this card authorises: amount, who, when, how often
+  guardian?: GuardianHold | null // 亲情守护 · 大额确认: a large payment held for a family guardian's yes
   ask: { field: string; zh: string; en: string; options: any[] } | null // eslint-disable-line @typescript-eslint/no-explicit-any
   steps: PlanStep[]
   created_at: string
@@ -177,6 +178,13 @@ export interface PlanRow {
   reason: string | null
   outcome: 'returned' | 'cancelled' | 'waiting' | null  // what the bank did with a finished plan's transfer
   via?: string | null  // where it was asked: the conversation's kind (miniprogram, wechat, wecom, wechat_ai, screens…)
+  guardian?: GuardianHold | null  // waiting for a family guardian's yes: who and until when
+}
+
+/** A large payment the customer verified, held until a family guardian they chose says yes (亲情守护 · 大额确认). */
+export interface GuardianHold {
+  id: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'; who: string
+  expires_at: string; until: string; fen: number; decided_by: string | null; minutes: number
 }
 
 export interface ChatResult {
