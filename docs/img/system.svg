@@ -118,7 +118,7 @@
   <rect class="ai" x="770" y="234" width="360" height="60" rx="10"/>
   <circle cx="796" cy="264" r="12" fill="#e2a24c"/><text x="796" y="268" class="n" text-anchor="middle">2</text>
   <text x="818" y="259" class="t">路由 + 规划 <tspan class="te">Router + planner · the only AI</tspan></text>
-  <text x="818" y="280" class="e">quick or smart model; picks from 55 fixed actions</text>
+  <text x="818" y="280" class="e">quick or smart model; picks from 81 fixed actions</text>
 
   <line class="flow" x1="950" y1="294" x2="950" y2="306" marker-end="url(#a)"/>
   <rect class="box" x="770" y="308" width="360" height="60" rx="10"/>

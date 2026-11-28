@@ -17,7 +17,7 @@ Several ways in, one core. The web app is the only place a plan is approved. The
 | Part | Folder | What is in it |
 |---|---|---|
 | HTTP routes | `backend/app/api/` | One module per surface: `agent.py` (chat, plans), `bank.py` and `screens.py` (the app's own screens), `places.py`, `accounts.py` and `security.py` (sign-in, sessions, rate limits), `wechat.py`, `wecom.py`, `miniprogram.py` (linking, chat, a plan's status), `miniprogram_skill.py` (the WeChat AI skill's interfaces), `operator.py`, `uploads.py`, `demo.py`, `views.py` (how a plan is sent to a client). |
-| Agent core | `backend/app/agent/` | Screening, router, planner, validation, resolution, policy and locks, approval and verification, executor and scheduler, replies, audit. `actions/` holds the 57 actions, each with its own arguments, resolution and reply. |
+| Agent core | `backend/app/agent/` | Screening, router, planner, validation, resolution, policy and locks, approval and verification, executor and scheduler, replies, audit. `actions/` holds the 81 actions, each with its own arguments, resolution and reply. |
 | Simulated bank | `backend/app/bank/` | Ledger, transfers and clearing, bill analysis, categories, the phone directory, the seed. |
 | Chat channels | `backend/app/channels/` | How a reply is written for a chat (masked numbers, short text, cards for the Mini Program) and the WeCom long connection. |
 | Isolated work | `backend/app/sandbox/`, `backend/app/pipeline/` | The analysis sandbox and the receipt reader. |
@@ -138,7 +138,7 @@ The audit log holds every stage; the History page shows it and verifies the chai
 
 ### 3.1 Planning with a closed action catalogue
 
-The catalogue has 57 typed actions (`agent/actions/`). Each declares its argument schema, how to resolve it, its tier rule, its payment amount (if any), whether it can be scheduled, its compensation and how to describe and reply to it. The planner can only choose actions and fill arguments.
+The catalogue has 81 typed actions (`agent/actions/`). Each declares its argument schema, how to resolve it, its tier rule, its payment amount (if any), whether it can be scheduled, its compensation and how to describe and reply to it. The planner can only choose actions and fill arguments.
 
 The model's output must match `PlanOut` exactly (unknown fields rejected). Validation then checks: known actions; arguments valid for each action; at most 8 steps; dependencies exist and form a DAG (topological sort); a step that uses another step's result (`"$s1.birthday"`) must list it as a dependency; only schedulable actions may have `run_at`; and a clarifying question may not contain numbers the customer did not write, so the model cannot state facts even when asking. Five rejected plans in 10 minutes pause the assistant (a model misbehaving).
 
