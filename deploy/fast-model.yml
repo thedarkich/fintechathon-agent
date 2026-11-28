@@ -1,0 +1,10 @@
+# Optional deployment profile: keep model settings separate from provider credentials.
+# docker compose -f docker-compose.yml -f fast-model.yml up -d --build
+services:
+  api:
+    environment:
+      AI_MODEL: qwen3.8-flash
+      AI_FAST_MODEL: qwen3.8-flash
+      AI_VISION_MODEL: qwen3.8-flash
+      LLM_THINKING: "true"
+      LLM_THINKING_BUDGET: "1024"

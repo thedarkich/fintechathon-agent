@@ -76,12 +76,16 @@ class ModelGateway:
         clock=time.monotonic,
         budget=None,
         thinking: bool = True,
+        thinking_budget: int = 2048,
     ):
         if hourly_cap < 1 or not 1 <= max_tokens <= 4096:
             raise ValueError("invalid model limits")
         self.client = client
         self.enabled = enabled
         self.thinking = thinking
+        if not 1 <= thinking_budget <= 32768:
+            raise ValueError("invalid thinking budget")
+        self.thinking_budget = thinking_budget
         self.hourly_cap = hourly_cap
         self.max_tokens = max_tokens
         self.clock = clock
@@ -101,6 +105,7 @@ class ModelGateway:
         timeout: float = 30.0,
         budget=None,
         thinking: bool = True,
+        thinking_budget: int = 2048,
     ):
         """Any provider with an OpenAI-compatible chat API. No automatic retries: each call is paid."""
         client = AsyncOpenAI(
@@ -111,7 +116,7 @@ class ModelGateway:
         )
         return cls(
             client, enabled=enabled, hourly_cap=hourly_cap, max_tokens=max_tokens, budget=budget,
-            thinking=thinking,
+            thinking=thinking, thinking_budget=thinking_budget,
         )
 
     def exhausted(self):
@@ -169,7 +174,7 @@ class ModelGateway:
             # Qwen reasoning mode does not support JSON response_format. The final
             # answer still has to pass the exact Pydantic schema below.
             reasoning = self.thinking and model.lower().startswith("qwen")
-            options = ({"extra_body": {"enable_thinking": True, "thinking_budget": 2048}}
+            options = ({"extra_body": {"enable_thinking": True, "thinking_budget": self.thinking_budget}}
                        if reasoning else {"response_format": {"type": "json_object"},
                        **({} if self.thinking else {"extra_body": {"enable_thinking": False}})})
             response = await self.client.chat.completions.create(

@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=45.0, ge=5, le=180)
     # Qwen reasoning is bounded in ModelGateway; final structured output is still validated.
     llm_thinking: bool = True
+    llm_thinking_budget: int = Field(default=2048, ge=1, le=32768)
 
     admin_token: SecretStr = Field(default=SecretStr(""), repr=False)
     session_ttl_hours: int = Field(default=168, ge=1, le=720)

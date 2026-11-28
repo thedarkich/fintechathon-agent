@@ -98,7 +98,8 @@ def test_model_plan_goes_through_policy(tmp_path):
     assert "Customer: pay my landlord the rent" in gateway.calls[0]["user"]
 
 
-def test_qwen_reasoning_is_explicit_bounded_and_still_schema_validated():
+@pytest.mark.parametrize('thinking_budget', [1024, 2048])
+def test_qwen_reasoning_is_explicit_bounded_and_still_schema_validated(thinking_budget):
     sent = []
 
     async def create(**kwargs):
@@ -107,10 +108,10 @@ def test_qwen_reasoning_is_explicit_bounded_and_still_schema_validated():
             message=SimpleNamespace(content='{"steps": [{"id":"s1", "action":"balance", "args":{}}]}'))])
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    gateway = ModelGateway(client, enabled=True, thinking=True)
+    gateway = ModelGateway(client, enabled=True, thinking=True, thinking_budget=thinking_budget)
     result = asyncio.run(gateway.json_response(model='qwen3.8-max', system='s', user='u', schema=PlanOut))
     assert result.steps[0].action == 'balance'
-    assert sent[0]['extra_body'] == {'enable_thinking': True, 'thinking_budget': 2048}
+    assert sent[0]['extra_body'] == {'enable_thinking': True, 'thinking_budget': thinking_budget}
     assert 'response_format' not in sent[0]
 
 

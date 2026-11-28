@@ -155,6 +155,13 @@ One host with Docker Compose and Caddy (automatic HTTPS). Copy `deploy/runtime.e
 cd deploy && DOMAIN=bank.example.org docker compose up -d --build
 ```
 
+For the tested faster Foxy configuration, use
+`docker compose -f docker-compose.yml -f fast-model.yml up -d --build`
+with the same domain setting. This selects Qwen3.8-Flash for all model routes,
+keeps reasoning enabled with a 1,024-token budget, and retains the provider credentials
+from the existing runtime configuration. Use both Compose files on subsequent deployments
+to retain this model profile. Wallet calculations, validation and approvals are unchanged.
+
 Passkeys need HTTPS and `PASSKEY_RP_ID` equal to the public host name. Give an account operator access with `docker compose exec api python -m app.ops make-operator someone@example.com`. Demo tools and one-click demo accounts are on by default; set `DEMO_TOOLS_ENABLED=false` for any deployment with real customers. The image build installs npm packages from `registry.npmmirror.com` by default (override with `NPM_REGISTRY`).
 
 ## Contributing and security
