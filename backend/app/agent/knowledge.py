@@ -42,6 +42,8 @@ DEPOSIT_INSURANCE = Source("《存款保险条例》（国务院令第660号，2
 CREDIT = Source("《征信业管理条例》；中国人民银行征信中心", "Regulations on the credit reporting industry; PBOC Credit Reference Center",
                 "https://www.pbccrc.org.cn")
 WEALTH = Source("《商业银行理财业务监督管理办法》（2018年）", "Measures on commercial banks' wealth management business (2018)")
+MARKET_CALC = Source("中联银行（演示）行情计算：近一年真实日收盘价，见“行情”页和各基金页", "Central Union Bank (demo) market figures: "
+                     "a year of real daily closes, on the Markets and fund pages", "/#/markets")
 IBPS = Source("中国人民银行网上支付跨行清算系统（超级网银）", "PBOC Internet Banking Payment System (超级网银)")
 # checked against the notice's full text on 11 November 2026: one Type I account per bank is 一（一）1, the 24-hour ATM
 # delay 二（八）2, the choice of arrival speed 二（八）1
@@ -217,6 +219,23 @@ ENTRIES: tuple[Entry, ...] = (
         (WEALTH, RULES),
         (r"(风险等级|r[1-5]|pr[1-5]).{0,6}(是什么|什么意思|啥意思|怎么分|指什么)", r"为什么.{0,8}(不能|买不了|不让我)买", r"适当性",
          r"risk (level|rating)s?.{0,12}(mean|what)", r"why can'?t i buy"),
+    ),
+    Entry(
+        "beta", ("贝塔（β）是什么", "What beta (β) means"),
+        ("贝塔（β）看的是一只股票或基金跟着大盘涨跌的幅度。中联银行用近一年的日收盘价，把它每天的涨跌和所在市场的大盘指数比："
+         "A股和场内基金对沪深300，港股对恒生指数，美股对标普500。β 1.2 表示大盘涨跌 1% 时它平均涨跌约 1.2%，波动比大盘大；"
+         "β 0.5 表示只跟一半；接近 0 表示和大盘关系不大（比如黄金、国债，或跟踪海外市场的基金）；小于 0 表示常和大盘反着走。"
+         "β 只说过去跟大盘的关系，不说会不会涨，也不是买卖建议。在“行情”页和每只基金页都能看到，问“纳指ETF的贝塔是多少”也行。",
+         "Beta (β) is how far a share or fund has moved with the market. This bank compares its daily moves over the past "
+         "year with its own market's index: CSI 300 for A-shares and China-listed funds, the Hang Seng for Hong Kong, the "
+         "S&P 500 for US shares. β 1.2 means that when the index moved 1% it moved about 1.2% on average, so it swung more; "
+         "β 0.5 means it followed by half; near 0 means it had little to do with the market (gold, government bonds, a fund "
+         "on an overseas market); below 0 means it tended to go the other way. Beta only describes the past link with the "
+         "market: it doesn't say whether a price will rise and isn't advice. It is on the Markets and fund pages, or ask "
+         "“what's the beta of 513100”."),
+        (MARKET_CALC,),
+        (r"(贝塔|β|beta).{0,6}(是什么|什么意思|啥意思|指什么|怎么看|怎么理解|代表什么)", r"什么是(贝塔|β|beta)",
+         r"what('?s| is| does) (a )?(beta|β)( mean)?\b", r"\bbeta (mean|means)\b", r"explain (the )?beta"),
     ),
     Entry(
         "ibps", ("超级网银是什么", "What 超级网银 is"),

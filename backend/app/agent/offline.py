@@ -1086,7 +1086,8 @@ def stocks(text: str, money: list[float]) -> PlanOut | None:
     if has(text, "关注", "盯着", "盯一下", "帮我看着", "watch", "keep an eye"):
         return one("market_watch", {"symbol": symbols[0]})
     if has(text, "能买吗", "可以买吗", "能不能买", "该不该买", "要不要买", "值得买", "值不值得", "适合买", "适合我买", "合适吗", "能入手",
-           "分析", "怎么看", "should i buy", "worth buying", "good time to buy", "is it a buy", "analy", "a good buy"):
+           "分析", "怎么看", "should i buy", "worth buying", "good time to buy", "is it a buy", "analy", "a good buy",
+           "贝塔", "β", "beta", "跟大盘", "跟着大盘", "和大盘相关", "follows the market", "moves with the market"):
         shares = share_count(text)
         amount = None if shares else next((m for m in money if m >= 1), None)
         return one("market_analysis", {"symbol": symbols[0], "shares": shares, "amount_yuan": amount})

@@ -252,15 +252,17 @@ def compare_reply(ctx: Ctx, r: dict, res: dict) -> str:
         lot = yuan(x["lot_fen"]) if x["lot_fen"] else "—"
         fee = (f"{x['bank_fee_bp'] / 100:.2f}%" if x["bank_fee_bp"] else ("免申购费" if zh else "no fee"))
         size = (f"，规模约 {x['size_yi']:,.0f} 亿" if zh else f", about ¥{x['size_yi'] / 10:,.1f}bn in size") if x.get("size_yi") else ""
+        beta = (ctx.t(f"，β {x['beta']:.2f}（相对{x['beta_index_name'][0]}）", f", β {x['beta']:.2f} vs {x['beta_index_name'][1]}")
+                if x.get("beta") is not None else "")
         lines.append(ctx.t(
             f"· {x['name']} {x['symbol']}（{x['manager_name']}）：跟踪{x['tracks'] or x['group_name']}，{x['group_name']}，R{x['risk']}；"
             f"现价 {x['price_text']}（今日 {pct_text(x['change_pct'])}），近1月 {pct_text(x['r1m'])}、近3月 {pct_text(x['r3m'])}、"
             f"近1年 {pct_text(x['r1y'])}，近一年最大回撤 {pct_text(-x['max_dd_1y'] if x['max_dd_1y'] is not None else None)}；"
-            f"一手约 {lot}，本行代销申购费 {fee}{size}",
+            f"一手约 {lot}，本行代销申购费 {fee}{size}{beta}",
             f"· {x['name']} {x['symbol']} ({x['manager_name']}): follows the {x['tracks'] or x['group_name']}, {x['group_name']}, "
             f"R{x['risk']}; {x['price_text']} now ({pct_text(x['change_pct'])} today), 1 month {pct_text(x['r1m'])}, "
             f"3 months {pct_text(x['r3m'])}, 1 year {pct_text(x['r1y'])}, worst fall in a year "
-            f"{pct_text(-x['max_dd_1y'] if x['max_dd_1y'] is not None else None)}; one lot about {lot}, bank fee to buy {fee}{size}"))
+            f"{pct_text(-x['max_dd_1y'] if x['max_dd_1y'] is not None else None)}; one lot about {lot}, bank fee to buy {fee}{size}{beta}"))
     tracks = {x["tracks"] for x in items}
     if len(tracks) == 1 and "" not in tracks:
         lines.append(ctx.t(f"区别：它们跟踪同一个指数（{items[0]['tracks']}），走势几乎一样，主要差在基金公司、规模、价格和交易活跃度。",
@@ -270,6 +272,17 @@ def compare_reply(ctx: Ctx, r: dict, res: dict) -> str:
         lines.append(ctx.t("区别：它们跟踪的东西不同，所以涨跌不会同步。" + "；".join(f"{x['name']}看的是{x['tracks'] or x['group_name']}" for x in items) + "。",
                            "The difference: they follow different things, so they won't rise and fall together: "
                            + "; ".join(f"{x['name']} follows the {x['tracks'] or x['group_name']}" for x in items) + "."))
+    betas = [x for x in items if x.get("beta") is not None]
+    if len(betas) >= 2:
+        high, low = max(betas, key=lambda x: x["beta"]), min(betas, key=lambda x: x["beta"])
+        if high["beta"] - low["beta"] >= 0.2:
+            lines.append(ctx.t(f"β 是近一年跟着大盘（{high['beta_index_name'][0]}）涨跌的幅度：{high['name']}（{high['beta']:.2f}）跟得更紧、波动更大，"
+                               f"{low['name']}（{low['beta']:.2f}）受大盘影响更小。",
+                               f"Beta is how far each moved with the market ({high['beta_index_name'][1]}) over the past year: {high['name']} "
+                               f"({high['beta']:.2f}) followed it more closely, {low['name']} ({low['beta']:.2f}) less."))
+        else:
+            lines.append(ctx.t(f"两只的 β 接近（{high['beta']:.2f} 和 {low['beta']:.2f}），跟大盘涨跌的幅度差不多。",
+                               f"Their betas are close ({high['beta']:.2f} and {low['beta']:.2f}): they moved with the market by about as much."))
     if any(x["group"] == "overseas" for x in items):
         lines.append(ctx.t("海外 QDII 基金还多一层汇率风险，交易时间和国内市场也不同，有时会有溢价。",
                            "An overseas (QDII) fund also carries currency risk, trades against markets in other hours, and can trade at a premium."))

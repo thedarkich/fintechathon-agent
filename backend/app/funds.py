@@ -69,8 +69,11 @@ def drawdown(points: list[list]) -> float | None:
 
 def stats(session: Session, instrument: market.Instrument) -> dict:
     points = market.series(session, instrument, 366)
+    b = market.beta(session, instrument)
     return {"r1m": change(points, 30), "r3m": change(points, 91), "r1y": change(points, 365),
-            "max_dd_1y": drawdown(points), "days": len(points)}
+            "max_dd_1y": drawdown(points), "days": len(points), "beta": b["beta"] if b else None,
+            "beta_corr": b["corr"] if b else None, "beta_index": b["index"] if b else None,
+            "beta_index_name": (b["index_name"], b["index_name_en"]) if b else None}
 
 
 def view(session: Session, instrument: market.Instrument, lang: str, level: int | None) -> dict | None:

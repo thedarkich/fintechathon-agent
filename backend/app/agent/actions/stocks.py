@@ -626,7 +626,7 @@ def analysis_run(ctx: Ctx, r: dict) -> dict:
                  "gap": round(q["change_pct"] - iq["change_pct"], 2)} if same_day else None
     result = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(ctx.session, instrument, 92)},
               "move": moved, "profile": profile_now, "rsi": None if rsi is None else round(rsi, 1), "bars": len(bars), "ms": clock_ms,
-              "benchmark": benchmark,
+              "benchmark": benchmark, "beta": market.beta(ctx.session, instrument),
               "fit": None, "tradable": can_trade(ctx, instrument), "shares": None, "cost_fen": None}
     t4 = time.perf_counter()
     if result["tradable"] and q["fx"]:
@@ -713,6 +713,8 @@ def analysis_reply(ctx: Ctx, r: dict, res: dict) -> str:
         lines.append(ctx.t(f"同一交易日{b['name']} {b['change_pct']:+.2f}%，{name}比大盘{more} {abs(b['gap']):.2f} 个百分点。",
                            f"The same session {b['name_en']} moved {b['change_pct']:+.2f}%: {name} was {abs(b['gap']):.2f} points "
                            f"{'below' if b['gap'] < 0 else 'above'} the market."))
+    if res.get("beta"):
+        lines.append(market.beta_words(res["beta"], ctx.lang))
     if res["profile"]:
         lines += market_analysis.profile_lines(res["profile"], zh, show)
     if not res["move"] and not res["profile"]:

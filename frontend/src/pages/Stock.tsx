@@ -131,8 +131,11 @@ function StockDetail({ symbol }: { symbol: string }) {
                   [tr('Volume', '成交量'), volumeText(c.stats.volume, zh)], [tr('20-day avg. volume', '20日均量'), volumeText(c.stats.avg_volume, zh)],
                   [tr('1-year change', '近一年涨跌'), c.stats.change_1y == null ? '—' : fmt(c.stats.change_1y) + '%'],
                   [tr('Market cap', '总市值'), c.stats.market_cap ?? '—'],
+                  ...(c.kind === 'index' ? [] : [[c.stats.beta_index ? tr(`Beta (vs ${c.stats.beta_index}, 1y)`, `贝塔 β（相对${c.stats.beta_index}，近一年）`) : tr('Beta (1y)', '贝塔 β（近一年）'),
+                    c.stats.beta == null ? '—' : c.stats.beta.toFixed(2)]]),
                 ] as [string, string][]).map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-rule2 pb-2"><dt className="text-ink2">{label}</dt><dd className="num text-right font-semibold">{value}</dd></div>)}
               </dl>
+              {c.stats.beta_text && <p className="mt-3 text-xs text-ink2" data-testid="beta-text">{c.stats.beta_text}</p>}
             </section>
             <section className="card p-5 max-sm:p-4">
               <h2 className="mb-3 text-sm font-semibold">{tr('Technical indicators (daily)', '技术指标（日线）')}</h2>

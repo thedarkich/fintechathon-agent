@@ -447,6 +447,7 @@ function Funds({ d }: { d: FundShelf }) {
             <Cell lg label={tr('1 year', '近1年')} className="lg:text-right">
               <p className={`num ${moveTone(f.r1y ?? 0, lang)}`}>{pctText(f.r1y)}</p>
               {f.max_dd_1y !== null && <p className="num text-xs text-ink2">{tr(`max fall −${f.max_dd_1y.toFixed(1)}%`, `最大回撤 −${f.max_dd_1y.toFixed(1)}%`)}</p>}
+              {f.beta !== null && f.beta !== undefined && <p className="num text-xs text-ink2" title={tr('How far it moved with its market index over the past year', '近一年跟着大盘涨跌的幅度')}>β {f.beta.toFixed(2)}</p>}
             </Cell>
             <Cell lg label={tr('One lot', '一手约')} className="lg:text-right"><p className="num text-sm">{f.lot_fen ? yuan(f.lot_fen) : '—'}</p><p className="text-xs text-ink2">{tr(`${f.lot} units`, `${f.lot} 股`)}</p></Cell>
             <div className="col-span-2 flex gap-2 lg:col-span-1 lg:justify-end">

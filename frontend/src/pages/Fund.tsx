@@ -166,6 +166,8 @@ export default function FundPage() {
                   [tr('52-week high', '52周最高'), px(p.high_52w)], [tr('52-week low', '52周最低'), px(p.low_52w)],
                   [tr('1 month', '近1月'), pctText(p.r1m)], [tr('3 months', '近3月'), pctText(p.r3m)],
                   [tr('1 year', '近1年'), pctText(p.r1y)], [tr('Largest fall in a year', '近一年最大回撤'), p.max_dd_1y === null ? '—' : `−${p.max_dd_1y.toFixed(2)}%`],
+                  [p.beta_index_name ? tr(`Beta (vs ${p.beta_index_name[1]}, 1y)`, `贝塔 β（相对${p.beta_index_name[0]}，近一年）`) : tr('Beta (1y)', '贝塔 β（近一年）'),
+                    p.beta === null || p.beta === undefined ? '—' : p.beta.toFixed(2)],
                 ] as [string, string][]).map(([k, v]) => (
                   <div key={k} className="flex items-baseline justify-between gap-3 border-b border-[var(--rule)] pb-2">
                     <dt className="text-ink2">{k}</dt><dd className="num text-right font-semibold">{v}</dd>

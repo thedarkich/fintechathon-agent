@@ -200,6 +200,11 @@ async def candles(request: Request, symbol: str, lang: Lang = "zh", user_id: str
         "change_1y": round((year[-1][1] / year[0][1] - 1) * 100, 2) if len(year) >= 2 else None,
         "market_cap": market.cap_text(q["market_cap"], q["currency"], lang),
     }
+    with Session(request.app.state.runtime.engine) as session:
+        b = market.beta(session, instrument)
+    stats.update(beta=b["beta"] if b else None, beta_corr=b["corr"] if b else None,
+                 beta_index=(b["index_name"] if zh else b["index_name_en"]) if b else None,
+                 beta_text=market.beta_words(b, lang) if b else None)
     return {
         "symbol": instrument.symbol, "name": instrument.name if zh else instrument.name_en, "kind": instrument.kind,
         "market": instrument.market, "exchange": exchange(instrument, row.full_code if row else None, zh),

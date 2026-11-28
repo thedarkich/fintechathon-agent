@@ -43,7 +43,8 @@ register(Action(
          "person, scammed, getting money back), codes (sharing a PIN or SMS code), privacy (what the AI sees, is my data "
          "safe), tiers (why confirm or verify), lock (the safety lock), arrival (how long a transfer takes), name_check "
          "(the payee name check), limits (transfer limits), fees (transfer fees), deposit_insurance, credit_report "
-         "(征信), risk_levels (investment risk levels, why I can't buy a product), ibps (超级网银).",
+         "(征信), risk_levels (investment risk levels, why I can't buy a product), beta (what β / 贝塔 means in general; "
+         "the beta OF a named share or fund is market_analysis), ibps (超级网银).",
     resolve=lambda ctx, a: {"topic": a.topic}, run=lambda ctx, r: {"topic": r["topic"]},
     describe=lambda ctx, r: ctx.t(f"解答：{knowledge.BY_TOPIC[r['topic']].title[0]}", f"Explain: {knowledge.BY_TOPIC[r['topic']].title[1]}"),
     reply=explain_reply, card=explain_card,

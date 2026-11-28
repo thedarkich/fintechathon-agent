@@ -381,7 +381,8 @@ export interface Candles {
   bars: { t: string; o: number; h: number; l: number; c: number; v: number }[]
   ind: Record<string, (number | null)[]>
   stats: { open: number | null; high: number | null; low: number | null; prev_close: number; volume: number | null; avg_volume: number | null
-    high_52w: number | null; low_52w: number | null; change_1y: number | null; market_cap: string | null }
+    high_52w: number | null; low_52w: number | null; change_1y: number | null; market_cap: string | null
+    beta: number | null; beta_corr: number | null; beta_index: string | null; beta_text: string | null }
   notes: { name: string; value: number | null; note: string }[]
 }
 export interface StockHolding { symbol: string; name: string; shares: number; cost_fen: number; value_fen: number | null; gain_fen: number | null }
@@ -419,6 +420,7 @@ export interface Fund {
   risk: number; price: number; price_text: string; change_pct: number; open: boolean; checked: boolean; at: string
   lot: number; lot_fen: number | null; suitable: boolean
   r1m: number | null; r3m: number | null; r1y: number | null; max_dd_1y: number | null; days: number
+  beta: number | null; beta_corr: number | null; beta_index: string | null; beta_index_name: [string, string] | null
   channels?: FundChannel[]
 }
 /** One fund in full (backend app/funds.py profile): today's trading, its size, its year, its chart and channels. */

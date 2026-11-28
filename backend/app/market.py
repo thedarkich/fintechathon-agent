@@ -154,7 +154,7 @@ MARKET = {"us": ("美股", "US market"), "hk": ("港股", "Hong Kong market"), "
 TIME_NAME = {"us": ("美东时间", "New York time"), "hk": ("香港时间", "Hong Kong time"), "cn": ("北京时间", "Beijing time")}
 # a weak alias needs one of these next to it ('腾讯股价', '茅台涨了吗'), and none of the shopping words after it
 MARKET_WORDS = ("股价", "股票", "股份", "市值", "行情", "走势", "k线", "涨", "跌", "收盘", "开盘", "股", "持仓", "指数",
-                "分析", "能买", "该买", "值得买", "能不能买", "入手",
+                "分析", "能买", "该买", "值得买", "能不能买", "入手", "大盘", "贝塔", "beta",
                 "stock", "share", "price", "market cap", "ticker", "quote", "chart", "doing", "trading", "invest")
 NOT_MARKET = ("视频", "会员", "vip", "音乐", "外卖", "打车", "充电", "手机", "电脑", "显卡", "专卖", "官网", "旗舰店", "耳机",
               "一瓶", "两瓶", "酒")
@@ -479,6 +479,55 @@ def series(session: Session, instrument: Instrument, days: int) -> list[list]:
     last = date.fromisoformat(row.points[-1][0])
     start = (last - timedelta(days=days)).isoformat()
     return [p for p in row.points if p[0] >= start]
+
+
+# --- beta: how much an instrument has moved with its market ---
+
+BETA_MIN_DAYS = 60  # fewer daily returns than this say too little
+
+
+def beta(session: Session, instrument: Instrument, days: int = 365) -> dict | None:
+    """The instrument's beta against its own market's broad index (BENCHMARK: S&P 500, Hang Seng, CSI 300), from the
+    daily closes both have on the same days over about a year: cov(its returns, the index's) / var(the index's).
+    β 1.2 means that on the days the index moved 1%, this moved about 1.2% the same way on average; 0.3 that it
+    barely followed; below 0 that it tended to go the other way. Also the correlation, which says how closely it
+    followed at all. Past data only. None for the index itself, or with fewer than BETA_MIN_DAYS shared days."""
+    index = BY_SYMBOL.get(BENCHMARK[instrument.market])
+    if index is None or index.symbol == instrument.symbol:
+        return None
+    mine = {p[0]: p[1] for p in series(session, instrument, days) if p[1]}
+    theirs = {p[0]: p[1] for p in series(session, index, days) if p[1]}
+    shared = sorted(set(mine) & set(theirs))
+    pairs = [(mine[b] / mine[a] - 1, theirs[b] / theirs[a] - 1) for a, b in zip(shared, shared[1:], strict=False)]
+    if len(pairs) < BETA_MIN_DAYS:
+        return None
+    n = len(pairs)
+    mx = sum(x for x, _ in pairs) / n
+    my = sum(y for _, y in pairs) / n
+    cov = sum((x - mx) * (y - my) for x, y in pairs) / (n - 1)
+    var_x = sum((x - mx) ** 2 for x, _ in pairs) / (n - 1)
+    var_y = sum((y - my) ** 2 for _, y in pairs) / (n - 1)
+    if var_y <= 0:
+        return None
+    corr = cov / (var_x ** 0.5 * var_y ** 0.5) if var_x > 0 else 0.0
+    return {"beta": round(cov / var_y, 2), "corr": round(corr, 2), "days": n, "index": index.symbol,
+            "index_name": index.name, "index_name_en": index.name_en}
+
+
+def beta_words(b: dict, lang: str) -> str:
+    """One sentence for a customer: what the number means for this instrument, in the past."""
+    zh = lang == "zh"
+    name = b["index_name"] if zh else b["index_name_en"]
+    v = b["beta"]
+    if b["corr"] < 0.3 and abs(v) < 0.5:
+        return (f"β {v:.2f}（相对{name}，近一年）：和大盘关系不大，走势基本独立。" if zh else
+                f"β {v:.2f} (vs {name}, past year): it has had little to do with the market, moving mostly on its own.")
+    if v < 0:
+        return (f"β {v:.2f}（相对{name}，近一年）：大盘涨时它往往跌，反之亦然。" if zh else
+                f"β {v:.2f} (vs {name}, past year): it has tended to fall when the market rose, and the other way round.")
+    how = ("比大盘波动更大" if v > 1.1 else "和大盘差不多" if v >= 0.9 else "比大盘波动更小") if zh else           ("swung more than the market" if v > 1.1 else "moved about as much as the market" if v >= 0.9 else "swung less than the market")
+    return (f"β {v:.2f}（相对{name}，近一年）：大盘涨跌 1% 时它平均涨跌约 {v:.2f}%，{how}。" if zh else
+            f"β {v:.2f} (vs {name}, past year): when the index moved 1% it moved about {v:.2f}% on average; it {how}.")
 
 
 # --- words ---

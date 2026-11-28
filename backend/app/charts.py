@@ -615,8 +615,9 @@ def fund_compare_chart(card: dict, lang: str) -> dict:
     rows = [{"label": f"{i['name']} · {i['symbol']}", "value": i["price_text"],
              "detail": t(lang, f"跟踪{i.get('tracks') or i.get('group_name', '')} · {i['manager_name']} · R{i['risk']}",
                          f"Follows {i.get('tracks') or i.get('group_name', '')} · {i['manager_name']} · R{i['risk']}"),
-             "hint": t(lang, f"近1年 {pct(i.get('r1y'))} · 近一年最大回撤 {pct(-i['max_dd_1y'] if i.get('max_dd_1y') is not None else None)}",
-                       f"1 year {pct(i.get('r1y'))} · worst fall {pct(-i['max_dd_1y'] if i.get('max_dd_1y') is not None else None)}"),
+             "hint": t(lang, f"近1年 {pct(i.get('r1y'))} · 最大回撤 {pct(-i['max_dd_1y'] if i.get('max_dd_1y') is not None else None)}",
+                       f"1 year {pct(i.get('r1y'))} · worst fall {pct(-i['max_dd_1y'] if i.get('max_dd_1y') is not None else None)}")
+                     + (f" · β {i['beta']:.2f}" if i.get("beta") is not None else ""),
              "actions": [{"label": t(lang, "机构、详情与定投", "Providers, details & monthly"), "url": f"/#/fund/{i['symbol']}"}]}
             for i in items]
     tracks = {i.get("tracks") for i in items}

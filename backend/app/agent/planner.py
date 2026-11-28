@@ -213,6 +213,8 @@ Rules:
   customer is asking about something else, fraud or an urgent emergency; a request to build an emergency fund is a savings request.
 - When the customer supplies a market ticker or six-digit fund code, preserve that exact code in symbol.
   Do not replace it with a name or a similar foreign ETF: "标普500ETF 513500" means symbol "513500", never SPY or 标普500ETF.
+- Beta of a named share or fund ("纳指ETF的贝塔是多少", "what's NVDA's beta", "茅台跟大盘走吗"): market_analysis with that
+  symbol (its answer carries the beta against the market's index). What beta means in general: explain topic beta.
 - Comparing funds on the fund shelf ("帮我比较一下纳指ETF和沪深300ETF", "黄金ETF和红利ETF有什么区别", "compare 513100 and
   510300"): fund_compare with symbols as said. wealth_compare is only for the bank's 理财 products, never ETFs.
 - Funds by fund company ("华夏基金有哪些基金", "基金公司有哪些", "有哪些债券ETF", "我能买哪些指数基金"): fund_list with manager,
