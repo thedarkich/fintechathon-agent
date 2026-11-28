@@ -604,7 +604,41 @@ def shortlist_chart(card: dict, lang: str) -> dict:
                         "Screened by risk, minimum lot and concentration, not predicted returns. Stocks can lose value; demo trades."))
 
 
+def fund_compare_chart(card: dict, lang: str) -> dict:
+    """fund_compare on the phone: each fund with what it follows and its past figures, then the difference, said the
+    same way as the bank's reply (actions/funds.py compare_reply): past data, never which one to buy."""
+    items = card.get("items") or []
+
+    def pct(v):
+        return "—" if v is None else f"{v:+.2f}%"
+
+    rows = [{"label": f"{i['name']} · {i['symbol']}", "value": i["price_text"],
+             "detail": t(lang, f"跟踪{i.get('tracks') or i.get('group_name', '')} · {i['manager_name']} · R{i['risk']}",
+                         f"Follows {i.get('tracks') or i.get('group_name', '')} · {i['manager_name']} · R{i['risk']}"),
+             "hint": t(lang, f"近1年 {pct(i.get('r1y'))} · 近一年最大回撤 {pct(-i['max_dd_1y'] if i.get('max_dd_1y') is not None else None)}",
+                       f"1 year {pct(i.get('r1y'))} · worst fall {pct(-i['max_dd_1y'] if i.get('max_dd_1y') is not None else None)}"),
+             "actions": [{"label": t(lang, "机构、详情与定投", "Providers, details & monthly"), "url": f"/#/fund/{i['symbol']}"}]}
+            for i in items]
+    tracks = {i.get("tracks") for i in items}
+    if len(tracks) == 1 and "" not in tracks and None not in tracks:
+        lines = [t(lang, f"跟踪同一个指数（{items[0]['tracks']}），走势几乎一样，主要差在基金公司、规模和价格。",
+                   f"Same index ({items[0]['tracks']}): they move almost together; company, size and price differ.")]
+    else:
+        lines = [t(lang, "跟踪的东西不同，涨跌不会同步：" + "；".join(f"{i['name']}看{i.get('tracks') or i.get('group_name', '')}" for i in items),
+                   "They follow different things, so they won't move together: "
+                   + "; ".join(f"{i['name']} follows {i.get('tracks') or i.get('group_name', '')}" for i in items))]
+    if any(i.get("group") == "overseas" for i in items):
+        lines.append(t(lang, "海外 QDII 基金多一层汇率风险，有时会有溢价。", "An overseas (QDII) fund adds currency risk and can trade at a premium."))
+    lines.append(t(lang, "这是过去的数据，不代表以后，也不是买哪只的建议。", "Past data, not a forecast, and not advice on which to buy."))
+    return chart(t(lang, "基金对比", "Fund comparison"),
+                 [{"type": "offers", "rows": rows}, facts(t(lang, "区别", "The difference"), [{"mark": "·", "text": x} for x in lines])],
+                 big={"label": t(lang, "对比", "Comparing"), "value": t(lang, f"{len(items)} 只基金", f"{len(items)} funds")},
+                 note=t(lang, "基金有风险，历史表现不代表未来收益。", "Funds carry risk. Past performance does not predict future returns."))
+
+
 def funds_chart(card: dict, lang: str) -> dict:
+    if card.get("compare"):
+        return fund_compare_chart(card, lang)
     items = card.get("items") or []
     rows = []
     for i in items:

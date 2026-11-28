@@ -345,3 +345,15 @@ def test_without_enough_closes_the_comparison_doesn_t_say_which_swung_less(bank,
     market.refresh(bank.runtime.engine, FakeMarket(), checks=80, series=0)
     said = texts(bank.chat(COMPARE))
     assert "比不出哪只波动更小" in said and "波动差不多" not in said and "波动更小的是" not in said, said
+
+
+def test_the_phone_shows_a_comparison_as_a_comparison_with_the_difference(bank, prices, monkeypatch):
+    from app import charts
+
+    monkeypatch.setitem(PRICES, "513100", NASDAQ)
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=80, series=80)
+    built = charts.for_card(card_of(bank.chat(COMPARE), "funds"), "zh")
+    said = str(built)
+    assert built["title"] == "基金对比" and "符合筛选条件" not in said, said
+    assert "纳斯达克100指数" in said and "沪深300指数" in said and "汇率风险" in said and "不是买哪只的建议" in said
+
