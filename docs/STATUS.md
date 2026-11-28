@@ -1067,6 +1067,20 @@ start or change a payment.
   card → 同意 → 「儿子已同意这笔 ¥5,000.00 … 已到账」. Full backend suite on Windows (live market data off):
   1,256 passed, 36 failed: the 35 that need Linux's `resource` module and one timing flake in `test_desk.py` that
   passes on its own.
+- **The three stage scenarios, each time.** After a few runs on one account, ① ¥200 was held for the son (the day's
+  ¥1,000 total had passed: the brief's rule) and the day's notice reached the son when 准备 was pressed (today's
+  earlier runs were already over the line), so ③ then showed nothing (once a day). Now: a payment of ¥1,000 or less
+  sends the son nothing (`payment_note` skips it; many of them in a day is still told); 准备 / 重新准备 moves the demo
+  clock to a new morning when the last 24 hours hold the demo's own payments (`demo.fresh_day`; the page says so);
+  and the day's notice comes again for every 5 more payments (key per `count // DAILY_COUNT`). Checked in the
+  browser on a heavily used account: 重新准备 → 11-29 10:03 → ① straight through, nothing to the son → ③ 「已提醒儿子」,
+  and on 助手 the son's notice 「妈妈今天付了 6 笔，共 ¥3,600.00」.
+- **③ as the user meant it:** Mom sends 「给王芳转200」 ten times through the assistant (`MANY_TIMES`), each in the 助手
+  chat. The first five go straight through; from the sixth the day's total passes ¥1,000 (the brief's rule), so each
+  is verified and waits for the son (his 同意 / 拒绝 in each card). The day's check now counts payments waiting for the
+  family as well (dated by the bank's clock), so the son's notice reads 「妈妈今天已付 5 笔，还有 5 笔等你确认，共
+  ¥2,000.00」. 重新准备 closes a payment still waiting from the run before quietly (it used to time out on the new day
+  and tell Mom 「家人 30 分钟内没有确认」). Checked in the browser. Tests in `test_guardian_consent.py` (19).
 
 ## Still to do
 

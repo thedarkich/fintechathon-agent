@@ -139,7 +139,7 @@ export type GuardianAlert = { id: string; kind: string; at: string; title: strin
   request?: { status: string; expires_at: string; fen: number; until: string; outcome: string | null } }
 export type GuardianBills = { month: string; start: string; end: string; spend_fen: number; income_fen: number; previous_spend_fen: number
   categories: { category: string; fen: number }[]; items: { at: string; who: string; fen: number; category: string }[]; count: number }
-export type GuardianLinked = { token: string; ward: string; ward_label: string; label: string }
+export type GuardianLinked = { token: string; ward: string; ward_label: string; label: string; new_day?: string | null }
 
 export async function guardianCall<T>(token: string, method: 'GET' | 'POST', path: string, lang: Lang, data?: unknown): Promise<T> {
   let res: Response

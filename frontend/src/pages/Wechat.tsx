@@ -361,23 +361,27 @@ function FamilyDemoSection() {
   }
 
   const prepare = () => run('prepare', async () => {
-    keepGuardian(user.id, await api.demoGuardianPrepare(lang))
+    const linked = await api.demoGuardianPrepare(lang)
+    keepGuardian(user.id, linked)
+    void qc.invalidateQueries()  // a new day: balances, Home and the chat read again
+    const day = linked.new_day ? linked.new_day.slice(5, 16).replace('T', ' ') : ''
     return tr('The son is linked and has both permissions: he can see the bills and confirms large payments.', '儿子已绑定，并开启了两项权限：可以查看账单、大额转账要他确认。')
+      + (day ? tr(` The demo clock moved to ${day}, a new day without the earlier runs' payments.`, `演示时钟已到 ${day}，新的一天，之前演示的付款不算在今天。`) : '')
   })
   const scenario = (kind: 'small' | 'large' | 'many') => run(kind, async () => {
     const out = await api.demoGuardianScenario(kind, conversationId, lang)
     if (out.conversation_id) void openConversation(out.conversation_id)
-    if (kind === 'many') return out.text ?? ''
-    if (kind === 'small') return tr('Mom sent ¥200 to Wang Fang: it went straight through. The son is only told.', '妈妈给王芳转了 ¥200：直接到账，儿子只收到一条通知。')
+    if (kind === 'many') return (out.text ?? '') + (out.told ? tr(" The son was told: over the day's line.", ' 已提醒儿子：今天超过了提醒线。') : '')
+    if (kind === 'small') return tr("Mom sent ¥200 to Wang Fang: it went straight through. An everyday amount, so the son isn't bothered.", '妈妈给王芳转了 ¥200：直接到账。日常小额，不打扰儿子。')
     return out.status === 'awaiting_guardian'
       ? tr('Mom sent ¥5,000 to Wang Fang and verified it: it now waits for the son’s yes.', '妈妈给王芳转 ¥5,000，已输入密码和验证码：现在等儿子确认。')
       : tr(`Mom sent ¥5,000: ${out.status}. Set up the son first for it to wait.`, `妈妈转 ¥5,000：${out.status}。先点“准备演示”，才会等儿子确认。`)
   })
 
   const tiles: { key: 'small' | 'large' | 'many'; n: string; name: string; amount: string; what: string; outcome: string; tone: 'green' | 'amber' | 'red' }[] = [
-    { key: 'small', n: '1', name: tr('A small payment', '小额转账'), amount: '¥200', what: tr('Mom sends Wang Fang', '妈妈转给王芳'), outcome: tr('Goes straight through; the son is only told', '直接到账，只通知儿子'), tone: 'green' },
+    { key: 'small', n: '1', name: tr('A small payment', '小额转账'), amount: '¥200', what: tr('Mom sends Wang Fang', '妈妈转给王芳'), outcome: tr("Goes straight through; the son isn't bothered", '直接到账，不打扰儿子'), tone: 'green' },
     { key: 'large', n: '2', name: tr('A large payment', '大额转账'), amount: '¥5,000', what: tr('Mom sends Wang Fang, with her PIN', '妈妈转给王芳，已输入密码'), outcome: tr('Waits for the son’s yes', '等儿子同意才转出'), tone: 'amber' },
-    { key: 'many', n: '3', name: tr('Many in a day', '一天多笔'), amount: '¥680 × 5', what: tr('Mom pays a health-products shop', '妈妈在保健品店刷卡'), outcome: tr('The son is alerted', '提醒儿子'), tone: 'red' },
+    { key: 'many', n: '3', name: tr('Many in a day', '一天多笔'), amount: '¥200 × 10', what: tr('Mom sends Wang Fang again and again', '妈妈连着给王芳转账'), outcome: tr('Past ¥1,000 they wait; the son is alerted', '超过 ¥1,000 要等，提醒儿子'), tone: 'red' },
   ]
   return (
     <Section title={tr('Demo: three scenarios', '演示场景')} aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Ready', '已准备') : tr('Set up first', '请先准备')}</Badge>}>
