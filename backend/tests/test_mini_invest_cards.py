@@ -19,20 +19,23 @@ def test_savings_graph_basis_cta_and_history(tmp_path, lang):
     response = mini(bank, "/message", {"text": text, "lang": lang, "new": True}, token)
     assert response.status_code == 200, response.text
     body = response.json()
-    drawn = next(r for r in body["replies"] if r["kind"] == "chart")
+    drawn = next(r for r in body["replies"] if r["kind"] == "chart" and any(p['type'] == 'line' for p in r['parts']))
     line = next(p for p in drawn["parts"] if p["type"] == "line")
     assert len(line["points"]) == 2 and line["points"][0]["y"] == 0
     assert line["to"] == ("第 1 月" if lang == "zh" else "Month 1")
     assert "5,005" in drawn["big"]["sub"]
     assert any("16,800" in r["text"] for p in drawn["parts"] if p["type"] == "facts" for r in p["rows"])
-    assert drawn["actions"][0]["say"]
+    options = next(p['rows'] for p in drawn['parts'] if p['type'] == 'offers')
+    assert len(options) == 2 and options[0]['actions'][0]['say']
+    assert not options[1]['actions']  # a one-year fixed term does not fit a one-month goal
+    action = options[0]['actions'][0]
     saved = phone(bank).get("/api/channels/miniprogram/conversations/" + body["conversation"],
                            headers={"Authorization": "Bearer " + token}).json()
-    assert any(i.get("kind") == "chart" and i.get("actions") == drawn["actions"] for i in saved["items"])
+    assert any(i.get("kind") == "chart" and i.get("parts") == drawn["parts"] for i in saved["items"])
     # The button only prepares a deposit; approval stays in the bank app under the normal policy tier.
     gateway.reply = {"steps": [{"id": "s1", "action": "deposit_open", "args": {
         "product": "FL01", "amount_yuan": 3000, "name": "Trip"}}]}
-    following = mini(bank, "/message", {"text": drawn["actions"][0]["say"], "lang": lang,
+    following = mini(bank, "/message", {"text": action["say"], "lang": lang,
                                       "conversation": body["conversation"]}, token).json()["replies"]
     assert any(r["kind"] == "confirm" and r["url"].endswith("/#/confirm/" + r["plan_id"]) for r in following), following
 

@@ -19,16 +19,15 @@ import { seconds, stamp, yuan } from '../lib/format'
 import { prepareUpload } from '../lib/upload'
 
 /** Things to try, one per kind of task, in the words a customer would use. */
-const SUGGESTIONS: [IconName, string, string][] = [
-  ['wallet', "What's my balance?", '我卡里还有多少钱'],
-  ['arrow', 'Send Mom 200', '给妈妈转200'],
+const SUGGESTIONS: [IconName, string, string, string?, string?][] = [
+  ['clock', 'Plan a ¥10,000 Japan trip', '规划一万元日本旅行',
+    "I plan a trip to Japan in one year, budget of 10,000 yuan, but I haven't saved any money yet. Make a plan based on my income and spending.",
+    '我计划一年后去日本旅行，预算10000元，但还没存钱，请根据我平时的收入和消费习惯帮我制定计划'],
+  ['trend', 'Does Nvidia fit my account?', '英伟达适合我买吗？'],
+  ['wallet', 'Compare fixed and flexible deposits', '比较定期存款和灵活存款'],
   ['chart', 'Where did my money go last month?', '上个月钱都花哪了'],
+  ['bell', 'Review my subscriptions for unnecessary spending', '检查我的自动续费，哪些可能重复了？'],
   ['flag', 'Anything suspicious?', '有没有可疑交易'],
-  ['card', 'Freeze my virtual card', '冻结我的虚拟卡'],
-  ['bell', 'What subscriptions do I have?', '我有哪些自动续费'],
-  ['trend', 'Recommend a low-risk product', '推荐一个稳健的理财'],
-  ['clock', "Plan my wife's birthday next month", '下个月老婆生日，帮我准备一下'],
-  ['search', 'Good hot pot nearby?', '附近有什么好吃的火锅'],
 ]
 
 /** Answers whose card holds the details: the chat shows only the reply's first line, its headline. */
@@ -38,6 +37,8 @@ const DATA_CARDS = new Set(['balances', 'transactions', 'spending', 'report', 'a
 function SourceNote({ cards }: { cards: Card[] }) {
   const { tr } = useLang()
   const source = cards.find((c) => c.type === 'source')
+  const review = cards.find((c) => c.interpretation?.source === 'ai')?.interpretation
+  if (review) return <p className="text-[11px] text-ink2">{tr(`AI account review (${review.model}) · bank-calculated figures`, `AI 财务分析（${review.model}）· 数字由银行计算`)}</p>
   if (!source || cards.some((c) => c.type === 'approval')) return null
   const by: Record<string, [string, string]> = {
     ai: [`AI model (${source.model || 'AI'})`, `AI 模型（${source.model || 'AI'}）`],
@@ -286,7 +287,7 @@ export default function Assistant() {
             <div className="pt-6">
               <div className="foxy-greeting flex items-center gap-4">
                 <FoxyMascot variant="idle" size={56} className="shrink-0" />
-                <h1 className="cond keep text-[2rem] font-semibold leading-tight">{name ? tr(`Hi ${name}, I'm ${FOXY.en}. What can I do for you?`, `${name}，你好，我是${FOXY.zh}。今天想办点什么？`) : tr(`I'm ${FOXY.en}. What can I do for you?`, `我是${FOXY.zh}，今天想办点什么？`)}</h1>
+                <h1 className="cond keep text-[2rem] font-semibold leading-tight">{name ? tr(`Hi ${name}, I'm ${FOXY.en}. What would you like to plan or understand?`, `${name}，你好，我是${FOXY.zh}。今天想规划什么，或了解什么？`) : tr(`I'm ${FOXY.en}. What would you like to plan or understand?`, `我是${FOXY.zh}，今天想规划什么，或了解什么？`)}</h1>
               </div>
               {tips.length > 0 && (
                 <div className="mt-6 space-y-2">
@@ -299,8 +300,8 @@ export default function Assistant() {
                 </div>
               )}
               <div className="mt-6 flex flex-wrap gap-2">
-                {SUGGESTIONS.map(([icon, en, zh]) => (
-                  <button key={zh} type="button" disabled={!!pending} onClick={() => void send(lang === 'zh' ? zh : en)} className="card flex min-h-10 items-center gap-2 !rounded-full px-4 py-2 text-left text-body font-medium hover:bg-field">
+                {SUGGESTIONS.map(([icon, en, zh, promptEn, promptZh]) => (
+                  <button key={zh} type="button" disabled={!!pending} onClick={() => void send(lang === 'zh' ? (promptZh ?? zh) : (promptEn ?? en))} className="card flex min-h-10 items-center gap-2 !rounded-full px-4 py-2 text-left text-body font-medium hover:bg-field">
                     <Icon name={icon} size={16} className="shrink-0 text-[var(--action)]" />
                     <span>{lang === 'zh' ? zh : en}</span>
                   </button>
@@ -325,7 +326,8 @@ export default function Assistant() {
             if (m.role === 'system') return <p key={m.id} data-msg={m.id} className="msg-in mx-auto max-w-[90%] text-center text-xs text-ink2">{m.text}</p>
             const resultCards = m.cards.filter(card => card.type !== 'receipt')
             const shortlist = resultCards.find(card => card.type === 'stock_shortlist')
-            const orderedCards = shortlist ? [shortlist, ...resultCards.filter(card => card !== shortlist)] : resultCards
+            const wallet = resultCards.find(card => card.type === 'wallet_insight')
+            const orderedCards = wallet ? [wallet, ...resultCards.filter(card => card !== wallet)] : shortlist ? [shortlist, ...resultCards.filter(card => card !== shortlist)] : resultCards
             const savingsOnly = m.cards.some(c => ['savings_plan', 'market_analysis'].includes(c.type)) &&
               m.cards.every(c => ['savings_plan', 'market_analysis', 'receipt', 'source'].includes(c.type))
             return (
@@ -333,8 +335,10 @@ export default function Assistant() {
                 <span className="mt-0.5 shrink-0">{m.role === 'operator' ? <span className="agent-avatar !h-7 !w-7"><Icon name="users" size={14} /></span> : <Foxy size={28} />}</span>
                 <div className="min-w-0 flex-1 space-y-2.5">
                   {m.role === 'operator' && <p className="text-xs font-semibold text-ink2">{tr('Bank staff', '人工客服')}</p>}
-                  {m.text && !savingsOnly && <div className="bot-bubble card w-fit max-w-full !rounded-tile !rounded-tl-md px-4 py-2.5"><ReplyText text={m.cards.some((c) => DATA_CARDS.has(c.type)) ? m.text.split('\n')[0].replace(/[:：]\s*$/, '') : m.text} /></div>}
-                  {orderedCards.map((card, i) => <Result key={`${m.id}-${i}`} card={card} explanation={savingsOnly ? m.text : undefined} />)}
+                  {m.text && !savingsOnly && !wallet && <div className="bot-bubble card w-fit max-w-full !rounded-tile !rounded-tl-md px-4 py-2.5"><ReplyText text={m.cards.some((c) => DATA_CARDS.has(c.type)) ? m.text.split('\n')[0].replace(/[:：]\s*$/, '') : m.text} /></div>}
+                  {orderedCards.map((card, i) => wallet && ['transactions', 'report', 'spending', 'analysis', 'balances', 'holdings'].includes(card.type)
+                    ? <details key={`${m.id}-${i}`} className="card p-3"><summary className="cursor-pointer text-sm font-semibold text-ink2">{tr('Detailed breakdown and records', '详细分类和记录')}</summary><div className="mt-3"><Result card={card} /></div></details>
+                    : <Result key={`${m.id}-${i}`} card={card} contextShown={!!wallet} explanation={savingsOnly || card.type === 'wallet_insight' ? m.text : undefined} />)}
                   <SourceNote cards={m.cards} />
                   {m.role === 'assistant' && m.plan_id && (
                     <button type="button" className="text-[11px] font-semibold text-ink2 underline decoration-dotted underline-offset-2 hover:text-ink"

@@ -998,7 +998,8 @@ def fund_plan(text: str, money: list[float]) -> PlanOut | None:
         return one("invest_plan_create", {"symbol": fund, "amount_yuan": next((m for m in money if m >= 1), None),
                                           "day": int(day.group(1)) if day else None, "first_now": first, "channel": channel})
     shelf = has(text, *FUND_SHELF_WORDS)
-    manager = next((code for code, (zh, en) in market.MANAGERS.items() if zh.removesuffix("基金") in text or en.lower() in text.lower()), None)
+    manager = next((code for code, (zh, en) in market.MANAGERS.items()
+                    if zh.removesuffix("基金") in text or re.search(r"\b" + re.escape(en) + r"\b", text, re.I)), None)
     fundish = has(text, "基金", "etf", "fund")
     one_fund = found and found[0].manager is not None and not has(text, "有哪些", "哪些", "都有", "有什么基金", "所有", "全部", "list", "which funds", "all funds")
     if shelf or (manager and fundish and not (found and found[0].manager is None) and not one_fund):  # '嘉实沪深300ETF怎么样': that fund
@@ -1150,6 +1151,12 @@ HAVE_NOW = re.compile(r"(?:现在|目前|已经|手上|手头)(?:有|存了|攒�
                       r"(?:save|put|set aside|keep)\s+(?:rmb|¥)?\s*([\d,.]+\s*k?)\s+(?:[a-z]+\s+){0,4}?(?:rn|right now|now|today)\b|"
                       r"(?:现在|今天|马上)(?:先)?(?:存|攒|拿出|留)\s*([\d,.]+\s*[万千]?)",
                       re.IGNORECASE)
+ZERO_SAVED = re.compile(r"(?:还没|尚未|没有|没)(?:有)?(?:存|攒)(?:下|到|过|好)?(?:任何|一分)?钱|(?:还没|尚未|没有)(?:任何)?积蓄|"
+                        r"haven['’]?t (?:saved|started saving)|have not (?:saved|started saving)|nothing saved|no (?:money |savings? )?(?:saved|yet)|saved (?:nothing|zero)", re.I)
+GOAL_BUDGET = re.compile(r"(?:预算|目标金额)(?:是|为|约|大概)?\s*([\d,.]+\s*[万千]?|[一二两三四五六七八九十百千万]+)|"
+                         r"budget(?: of| is|:)?\s*(?:rmb|¥)?\s*([\d,.]+\s*k?)", re.I)
+
+
 EACH_MONTH = re.compile(r"每(?:个)?月(?:能|想|打算|准备|要)?(?:存|拿出|攒|给|放|投|省)?(?:出)?\s*(?:¥|￥)?\s*([\d,.]+\s*[万千]?|[零一二两三四五六七八九十百千万]+)|"
                         r"(?:each|every|per|a) month[^\d]{0,40}?([\d,.]+\s*k?)|([\d,.]+\s*k?)\s*(?:rmb|yuan)?\s*(?:a|per|each|every) month|"
                         r"(?:save|put|set|add)\s+(?:aside\s+)?(?:another|an extra|extra|a further)\s+([\d,.]+\s*k?)|(?:再|另外|还能|还要)(?:存|攒)\s*([\d,.]+\s*[万千]?)|"
@@ -1233,7 +1240,7 @@ def savings(text: str, money: list[float]) -> PlanOut | None:
             and not has(text, "订", "花", "蛋糕", "转", "取消", "停止", "order", "book", "flowers", "cake", "send", "transfer", "cancel", "stop"):
         return one("savings_plan", {"intent": "goal", "months": months, "goal": trip_name(text), "asked": True})
     have_m, month_m = HAVE_NOW.search(text), EACH_MONTH.search(text)
-    own = bool(have_m or month_m)  # their own saving figures invite the analysis, like asking for it
+    own = bool(have_m or month_m or ZERO_SAVED.search(text))  # their own saving figures invite the analysis, like asking for it
     if amount and months and (GOAL_THING.search(text) or asked or own) \
             and not has(text, "转给", "付给", "还款", "send", "transfer", "pay back") \
             and not has(text, "预留", "留出", "留一笔", "订花", "订蛋糕", "蛋糕", "鲜花", "预订", "订座", "订餐", "order", "book a",
@@ -1242,11 +1249,13 @@ def savings(text: str, money: list[float]) -> PlanOut | None:
             and not has(text, "存钱计划", "攒钱计划", "储蓄计划", "存钱目标", "攒钱目标", "savings plan", "savings goal") \
             and (asked or own or not GOAL.search(text)) \
             and (asked or own or has(text, "想", "要", "打算", "准备", "计划", "want", "need", "plan", "going to", "hope")):
-        have = amount_in(next(g for g in have_m.groups() if g)) if have_m else None
+        have = 0 if ZERO_SAVED.search(text) else amount_in(next(g for g in have_m.groups() if g)) if have_m else None
         monthly = amount_in(next(g for g in month_m.groups() if g)) if month_m else None
         rest = [m for m in money if m >= 1 and m not in (have, monthly)]
+        budget = GOAL_BUDGET.search(text)
+        target = amount_in(next(g for g in budget.groups() if g)) if budget else (rest[0] if rest else None)
         return one("savings_plan", {"intent": "goal", "months": months, "goal": trip_name(text), "have_yuan": have, "monthly_yuan": monthly,
-                                    "target_yuan": rest[0] if rest else None, "asked": asked})
+                                    "target_yuan": target, "asked": asked})
     return None
 
 
@@ -1255,7 +1264,7 @@ def stated_savings_goal(text: str, today: date) -> PlanOut | None:
     if not re.search(r"\b(?:sav(?:e|ing|ed)|put aside|set aside)\b|存|攒", text, re.I):
         return None
     explicit_birthday = months_from(text) is not None and has(text, "birthday", "生日")
-    if not (HAVE_NOW.search(text) or EACH_MONTH.search(text) or explicit_birthday):
+    if not (HAVE_NOW.search(text) or EACH_MONTH.search(text) or ZERO_SAVED.search(text) or explicit_birthday):
         return None
     # An additional errand or request about a person can legitimately require another step.
     if re.search(r"\b(?:look up|find|contact|call|remind|order|book|send|transfer)\b|查联系人|提醒|联系|预订|下单|转给", text, re.I):
@@ -1263,7 +1272,7 @@ def stated_savings_goal(text: str, today: date) -> PlanOut | None:
     candidate = plan(text, today)
     if len(candidate.steps) == 1 and candidate.steps[0].action == "savings_plan":
         args = candidate.steps[0].args
-        if args.get("intent") == "goal" and (args.get("have_yuan") or args.get("monthly_yuan") or explicit_birthday):
+        if args.get("intent") == "goal" and (args.get("have_yuan") or args.get("monthly_yuan") or (ZERO_SAVED.search(text) and args.get("target_yuan")) or explicit_birthday):
             return candidate
     return None
 
@@ -1360,6 +1369,9 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
         return asked
     if (selection := stock_selection(text)) is not None:
         return selection
+    if has(text, "wealth management products", "理财产品") and has(text, "suit me", "risk tolerance", "适合我"):
+        return one("wealth_recommend", {"amount_yuan": money[0] if money else None,
+                                        "horizon_months": months_from(text)})
     if (saved := savings(text, money)) is not None:
         return saved
     if (planned := fund_plan(text, money)) is not None:

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -20,6 +21,11 @@ Model = TypeVar("Model", bound=BaseModel)
 def unwrap(payload: str) -> str:
     """The model sometimes wraps the one requested object in a list or a JSON string ("model_type"
     errors in the logs). Unwrap exactly that case; anything else goes to strict validation unchanged."""
+    # Thinking mode has no provider JSON format; accept a single fenced object,
+    # never extract an object from arbitrary prose or a hidden reasoning trace.
+    fenced = re.fullmatch(r"\s*```(?:json)?\s*\n(.*?)\n```\s*", payload, re.S | re.I)
+    if fenced:
+        payload = fenced.group(1)
     try:
         data = json.loads(payload)
     except ValueError:
@@ -160,13 +166,17 @@ class ModelGateway:
             + json.dumps(schema.model_json_schema())
         )
         try:
+            # Qwen reasoning mode does not support JSON response_format. The final
+            # answer still has to pass the exact Pydantic schema below.
+            reasoning = self.thinking and model.lower().startswith("qwen")
+            options = ({"extra_body": {"enable_thinking": True, "thinking_budget": 2048}}
+                       if reasoning else {"response_format": {"type": "json_object"},
+                       **({} if self.thinking else {"extra_body": {"enable_thinking": False}})})
             response = await self.client.chat.completions.create(
                 model=model,
                 temperature=0,
                 max_tokens=self.max_tokens,
-                response_format={"type": "json_object"},
-                # skip the model's thinking step: same plans, a few seconds instead of up to a minute
-                **({} if self.thinking else {"extra_body": {"enable_thinking": False}}),
+                **options,
                 messages=[
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": content},
@@ -196,6 +206,11 @@ class ModelGateway:
                     "Model returned incomplete output.", code="MODEL_OUTPUT_INCOMPLETE"
                 )
             payload = response.choices[0].message.content
+            if reasoning:
+                logging.getLogger(__name__).info(
+                    "Model reasoning: requested=True present=%s schema=%s",
+                    bool(getattr(response.choices[0].message, "reasoning_content", None)), schema.__name__,
+                )
             if payload is None or payload == "":
                 raise ModelUnavailable("Model returned empty output.", code="MODEL_OUTPUT_EMPTY")
             if not isinstance(payload, str):

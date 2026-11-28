@@ -232,7 +232,11 @@ def detect_recurring(txns: list[Txn], today: date) -> list[dict]:
     groups: dict[tuple[str, int], list[Txn]] = defaultdict(list)
     per_merchant: Counter = Counter()
     for t in txns:
-        if t.status == "posted" and t.amount_fen < 0 and t.kind in {"card", "direct_debit"}:
+        # Repetition is not authorization to renew. Require a debit/auto channel or
+        # explicit membership evidence before offering cancellation or future billing.
+        mandate = t.kind == "direct_debit" or t.channel == "auto" or bool(re.search(
+            r"自动续费|年费|会员|subscription|membership|auto.?renew", t.counterparty, re.I))
+        if t.status == "posted" and t.amount_fen < 0 and t.kind in {"card", "direct_debit"} and mandate:
             groups[(merchant_key(t.counterparty), t.amount_fen)].append(t)
             per_merchant[merchant_key(t.counterparty)] += 1
     found = []

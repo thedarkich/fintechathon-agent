@@ -101,7 +101,8 @@ def test_watching_a_share_that_just_moved_sharply_tells_the_customer_once(bank, 
     plan = bank.chat("关注英伟达")["plan"]
     assert plan["steps"][0]["tier"] == "yellow"
     done = bank.approve(plan)
-    assert done.status_code == 200 and "提醒已发到首页" in texts(done.json())
+    assert done.status_code == 200 and "3%" in texts(done.json())
+    assert "小狐专属提醒对话" in texts(done.json())
     assert market_alerts.scan(bank.runtime.engine) == 0  # told already: never twice
     with Session(bank.runtime.engine) as session:
         [note] = session.exec(select(Notification).where(Notification.kind == "market")).all()

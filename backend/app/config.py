@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     env_path: Path | None = ROOT / ".env"
     llm_max_output_tokens: int = Field(default=1200, ge=1, le=4096)
     llm_timeout_seconds: float = Field(default=45.0, ge=5, le=180)
-    # False asks the model to skip its thinking step (Qwen's enable_thinking=false): about 4 s instead of 7-60 s per plan
+    # Qwen reasoning is bounded in ModelGateway; final structured output is still validated.
     llm_thinking: bool = True
 
     admin_token: SecretStr = Field(default=SecretStr(""), repr=False)

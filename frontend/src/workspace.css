@@ -273,3 +273,13 @@
   .market-product-actions > .btn { flex: 1 1 auto; justify-content: center; }
   .market-action-meta { width: 100%; margin-left: 0; }
 }
+
+/* Foxy is a primary destination, visible alongside the banking tabs. */
+.site-header.is-workspace .site-mainnav a.nav-foxy {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin: 5px 0; padding: 7px 14px; border-radius: 999px;
+  background: #dcecc9; color: #103e32; font-weight: 700;
+}
+.site-header.is-workspace .site-mainnav a.nav-foxy:hover { background: #edf5e3; color: #103e32; }
+.site-header.is-workspace .site-mainnav a.nav-foxy.is-active { background: white; color: #103e32; }
+.site-header.is-workspace .site-mainnav a.nav-foxy.is-active::after { background: #103e32; left: 14px; right: 14px; bottom: 2px; }

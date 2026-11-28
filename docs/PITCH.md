@@ -1,3 +1,16 @@
+# Current presentation direction — 28 November judge feedback
+
+Lead with **personalized goals → understandable choices → controlled action**. The main product entry is **Foxy / 小狐**, the customer assistant; the judge's translated reference to a “staff social media assistant” did not describe a separate feature.
+
+1. **Japan travel planning:** start with the goal, show the account-based savings calculation and graph, then explain accessible versus fixed deposits. A next-month trip should not lock its money away for twelve months.
+2. **Investment learning:** show the trend interpretation and chart, explain conflicting signals and the customer's risk profile, and make the evidence inspectable. Present learning and decision support, not guaranteed stock picks.
+3. **Bank value:** connect the same experience to goal planning, understandable product choices and a reviewable path to banking actions. Do not claim measured commercial impact without pilot evidence.
+4. **Safety proof, briefly:** one confirmation flow, or guardian approval if time permits. Routine transfers are supporting functionality.
+
+Use [DEMO_DAY.md](DEMO_DAY.md) for the current live route. Keep numbers tied to the current release and displayed account. The outline below is historical material: its statistics, timings, feature counts and channel status require revalidation before reuse.
+
+---
+
 # Pitch outline (the live deck: 9:20 in Chinese, 9:50 in English; limit 10)
 
 Seventeen slides, with speaker time in brackets (updated for the final on 13 November: slides 7, 8, 13 and 17). The talk is in Chinese. The demo is live (one click on 打开演示银行 opens a fresh demo bank, with the Qwen planner on), with the demo video as backup.

@@ -201,7 +201,12 @@ Rules:
   A purchase, trip or event with a time, even with no banking word ("想6个月后买一台8000的电脑", "trip
   to Japan in 6 months, I have 3000 now and want to give 2000 a month, help me analyze it"): savings_plan intent goal with
   goal, months, target_yuan only if a cost was said, have_yuan (already set aside), monthly_yuan (what they'll put in each
-  month), asked=true when they ask for help, a plan or an analysis. Money not needed for a year ("1万块大概一年用不到"):
+  month), asked=true when they ask for help, a plan or an analysis. A trip in one year with a budget and nothing saved is
+  intent goal, months=12, target_yuan=the budget, have_yuan=0, never idle or deposit_open. The budget is not an existing
+  balance. Follow-up savings questions retain the prior goal, target, saved amount and deadline unless
+  explicitly changed. A hypothetical monthly spending INCREASE uses extra_monthly_spending_yuan;
+  never replace monthly_yuan (the savings contribution) with that expense. This remains a read-only savings_plan.
+  Code compares flexible monthly saving with a fixed lump sum from available cash; never invent funds. Money not needed for a year ("1万块大概一年用不到"):
   intent idle, need_within_year=no. Trouble saving ("我总是存不下钱"): intent struggle. The bank works out salary,
   spending, surplus and the emergency cash from the account itself: never ask the customer for them. Opening one ("存1万定期", "开一个灵活存款叫电脑，存2000"): deposit_open with
   product FD01 or FL01, amount_yuan, name, need_months when they said when the money is needed ("两个月后的聚会" → 2).
@@ -254,6 +259,9 @@ Rules:
   sentence. null when the steps answer everything.
 - Which investment or fund to buy, what is good to invest in ("什么基金好", "what's a good fund to buy"): wealth_recommend,
   and no "say"; the bank recommends only what suits the customer's risk level.
+  "Idle funds for the next year; which wealth management products suit my risk tolerance": wealth_recommend
+  with amount_yuan and horizon_months=12. Do not add savings_plan unless a deposit/savings comparison was requested.
+  savings_plan.need_within_year and consent are the strings "yes" or "no", never booleans.
 - Small talk, advice outside banking or anything no action covers: no steps; answer it in "say". "ask" is only for
   something you need from the customer to plan a request.
   A message that takes back its own request ("send mom 500, actually, I want to ask...", "给妈妈转500，算了，先问你个事"):

@@ -170,9 +170,10 @@ def quote_run(ctx: Ctx, r: dict) -> dict:
     items = [q for s in r["symbols"] if (q := market.quote(ctx.session, BY_SYMBOL[s])) is not None]
     if not items:
         raise Refuse("MARKET_UNAVAILABLE", "行情暂时读不到，请稍后再试。", "Market prices can't be read right now. Try again shortly.")
-    first = BY_SYMBOL[items[0]["symbol"]]
+    histories = [{"symbol": q["symbol"], "points": market.series(ctx.session, BY_SYMBOL[q["symbol"]], PERIOD_DAYS[r["period"]])}
+                 for q in items]
     return {"items": items, "period": r["period"], "missing": r["missing"],
-            "series": {"symbol": first.symbol, "points": market.series(ctx.session, first, PERIOD_DAYS[r["period"]])}}
+            "series": histories[0], "histories": histories}
 
 
 def quote_line(ctx: Ctx, q: dict) -> str:
@@ -780,7 +781,8 @@ class WatchArgs(Args):
 
 def watch_resolve(ctx: Ctx, args: WatchArgs) -> dict:
     instrument = instrument_or_refuse(ctx, args.symbol)
-    return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "stop": args.stop}
+    return {"symbol": instrument.symbol, "name": instrument.name, "name_en": instrument.name_en, "stop": args.stop,
+            "threshold_pct": market_analysis.SHARP.get(instrument.kind, 3.0)}
 
 
 def watch_run(ctx: Ctx, r: dict) -> dict:
@@ -799,12 +801,12 @@ register(Action(
     name="market_watch", args=WatchArgs,
     help="Watch a share, fund or index: the bank tells the customer about sharp moves (关注英伟达). stop=true to stop watching.",
     resolve=watch_resolve, run=watch_run,
-    describe=lambda ctx, r: ctx.t(f"{'取消关注' if r['stop'] else '关注'}{r['name']}，大幅涨跌时提醒你", f"{'Stop watching' if r['stop'] else 'Watch'} {r['name_en']}: you're told about sharp moves"),
-    reply=lambda ctx, r, res: ctx.t(f"已取消关注{r['name']}。" if not res["watching"] else
-                                    f"已关注{r['name']}：单日涨跌超过 3%（基金 2%、指数 1.5%）时会提醒你。" + ("上一交易日就是这样，提醒已发到首页。" if res["told"] else ""),
-                                    f"Stopped watching {r['name_en']}." if not res["watching"] else
-                                    f"Watching {r['name_en']}: you'll be told when it moves 3% or more in a day (2% for a fund, 1.5% for an index)."
-                                    + (" The last session did: the notice is on your home page." if res["told"] else "")),
+    describe=lambda ctx, r: ctx.t(f"{'取消关注' if r['stop'] else '关注'}{r['name']}，单日涨跌达到 {r['threshold_pct']:g}% 时发送首页通知并建立小狐提醒对话", f"{'Stop watching' if r['stop'] else 'Watch'} {r['name_en']}: daily rise or fall of {r['threshold_pct']:g}% or more; home notification and a separate Foxy alert chat"),
+    reply=lambda ctx, r, res: ctx.t(
+        f"已取消关注{r['name']}。" if not res["watching"] else
+        f"已关注{r['name']}：单日涨跌达到 {r['threshold_pct']:g}% 时发送首页通知，并建立小狐专属提醒对话。已连接的小程序也会收到提醒。只提醒，不会自动交易。",
+        f"Stopped watching {r['name_en']}." if not res["watching"] else
+        f"Watching {r['name_en']}: a daily rise or fall of {r['threshold_pct']:g}% or more triggers a home notification and a dedicated Foxy alert chat. Your linked Mini Program also receives it. Alerts never place trades."),
     rule="Y_ALERT",
     examples=["关注英伟达", "watch AMD for me"],
 ))

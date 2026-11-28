@@ -8,7 +8,7 @@ import { SiteHeader } from './SiteChrome'
 
 const PAGE_TITLES: Record<string, [string, string]> = {
   home: ['Home', '首页'], send: ['Transfers', '转账'], bills: ['Spending', '账单'], wealth: ['Invest', '理财'],
-  controls: ['Cards', '卡片'], subscriptions: ['Subscriptions', '自动续费'], assistant: ['Assistant', '助手'],
+  controls: ['Cards', '卡片'], subscriptions: ['Subscriptions', '自动续费'], assistant: ['Foxy', '小狐'],
   markets: ['Markets', '行情'], stock: ['Stock details', '股票详情'], fund: ['Fund details', '基金详情'],
   confirm: ['Review action', '确认操作'], wechat: ['WeChat', '微信助手'],
   ledger: ['History', '记录'], operator: ['Staff', '客服'],

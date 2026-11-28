@@ -79,7 +79,8 @@ def test_the_mini_program_gets_the_answer_before_the_confirm_card(tmp_path):
     bank, _ = bank_with(tmp_path, plan_with(PHONE_ZH))
     token = linked(bank)
     replies = mini(bank, "/message", {"text": "给妈妈转200，够她买个新手机吗", "new": True}, token).json()["replies"]
-    assert [r["kind"] for r in replies] == ["text", "confirm"] and replies[0]["text"] == PHONE_ZH
+    assert [r["kind"] for r in replies] == ["text", "chart", "confirm"] and replies[0]["text"] == PHONE_ZH
+    assert replies[1]['parts']  # account review comes before the still-required confirmation
 
 
 def test_a_question_alone_gets_a_short_answer(tmp_path):

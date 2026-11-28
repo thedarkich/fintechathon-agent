@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 from app.agent import offline, router
 from app.agent.planner import PlanOut
+from app.agent.wallet import WalletBrief
 from app.llm import ModelUnavailable
 from app.main import create_app
 from app.models import AuditEntry
@@ -28,8 +29,13 @@ class TwoModels:
     def __init__(self, replies):
         self.replies = replies
         self.calls = []
+        self.review_calls = []
 
     async def json_response(self, *, model, system, user, schema, images=None, on_model=None):
+        if schema is WalletBrief:
+            self.review_calls.append(model)
+            return WalletBrief(takeaway='Review the account figures.', reason='Keep the upcoming bills covered.',
+                               watch='Other accounts are unknown.', evidence=['balances', 'buffer'])
         self.calls.append(model)
         reply = self.replies[model]
         if isinstance(reply, Exception):
@@ -83,6 +89,7 @@ def test_a_plain_request_is_planned_by_the_quick_model_alone(tmp_path):
     bank, models = bank_with(tmp_path, {QUICK: BALANCE, SMART: BALANCE})
     body = bank.chat(PLAIN)
     assert models.calls == [QUICK]
+    assert models.review_calls == [SMART]  # account interpretation is separate from action routing
     card = source(body)
     assert card["by"] == "ai" and card["model"] == QUICK and card["route"]["tier"] == "quick"
     assert kinds(bank, "plan_proposed")[-1]["route"]["tier"] == "quick"
@@ -165,6 +172,6 @@ def test_switching_models_releases_the_database_for_other_requests(tmp_path, mon
 
     monkeypatch.setattr(models, "json_response", with_concurrent_writer)
     body = bank.chat("周末晚上8点后我的余额一般还剩多少" if fallback else PLAIN)
-    assert checked == [True]
+    assert checked == [True, True]  # both the second planning call and the wallet review release the DB
     assert body["plan"]["source"] == "ai" and body["plan"]["status"] == "done"
     assert models.calls == ([SMART, QUICK] if fallback else [QUICK, SMART])

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { Foxy } from './Foxy'
 import { Menu } from 'lucide-react'
 import { useLang } from '../i18n'
 import { Icon, type IconName } from './Icon'
@@ -11,7 +12,7 @@ const TABS: [string, IconName, string, string][] = [
   ['/home', 'home', 'Home', '首页'],
   ['/wealth', 'wallet', 'Invest', '理财'],
   ['/markets', 'trend', 'Markets', '行情'],
-  ['/assistant', 'chat', 'Assistant', '助手'],
+  ['/assistant', 'chat', 'Foxy', '小狐'],
 ]
 
 export function TabBar() {
@@ -26,7 +27,7 @@ export function TabBar() {
     <nav className="tabbar" aria-label={tr('Main navigation', '主导航')}>
       {TABS.map(([to, icon, en, zh]) => (
         <Link key={to} to={to} className={section === to ? 'is-active' : ''} aria-current={section === to ? 'page' : undefined}>
-          <Icon name={icon} size={22} /><span>{tr(en, zh)}</span>
+          <span aria-hidden="true">{to === '/assistant' ? <Foxy size={24} /> : <Icon name={icon} size={22} />}</span><span>{tr(en, zh)}</span>
         </Link>
       ))}
       <button type="button" onClick={() => setOpen(true)} className={!MOBILE_PRIMARY.includes(section) ? 'is-active' : ''} aria-expanded={open} aria-haspopup="dialog">

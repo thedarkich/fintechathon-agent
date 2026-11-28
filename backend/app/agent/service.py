@@ -412,7 +412,7 @@ def locked_turn(session: Session, ctx: Ctx, conversation: Conversation, out: lis
     return conversation, out, None
 
 
-async def handle(session: Session, user: UserAccount, planner: Planner, text: str, *, conversation_id: str | None = None,
+async def _handle(session: Session, user: UserAccount, planner: Planner, text: str, *, conversation_id: str | None = None,
                  lang: str = "zh", attachment_id: str | None = None, channel: str | None = None
                  ) -> tuple[Conversation, list[Message], Plan | None]:
     now = clock.now(session, user.id)
@@ -654,6 +654,12 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     if proposed.say is not None:
         said, dropped = say_check.check(proposed.say.zh if ctx.lang == "zh" else proposed.say.en, ctx.lang, clean,
                                         flagged=bool(flags or warning or proposed.suspicious))
+        # These requests have a separate evidence-fed interpreter or an exact bank
+        # threshold/terms card. The planner has no tool results and cannot explain them.
+        grounded = {'savings_plan', 'market_quote', 'market_analysis', 'gold_quote', 'market_watch', 'price_alert'}
+        if said and any(step.action in grounded for step in proposed.steps):
+            said = None
+            dropped.append('USE_GROUNDED_RESULT')
         audit.append(session, user.id, "say_checked", {"shown": said is not None, "dropped": dropped})
     if not proposed.steps:
         if warning:  # a scam script with nothing to plan: the warning, not a question that helps it along ('转给谁？')
@@ -710,31 +716,71 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     if said:  # the answer to the question in the message, above the card for its request
         out.append(add_message(session, ctx, conversation, "assistant", said, summary="[said]"))
     out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
-    inputs = [(message, list(message.cards or [])) for message in out
-              if any(c.get("type") == "market_analysis" for c in message.cards or [])]
-    user_id, plan_id, lang = user.id, plan.id, ctx.lang
     session.commit()
-    # Snapshot facts before commit; finish all optional model calls before reopening a DB transaction.
-    if not flags and inputs:
-        from app.agent.investment_brief import interpret
-        updates = []
-        for message, cards in inputs:
-            statuses = []
-            for i, card in enumerate(cards):
-                if card.get("type") == "market_analysis":
-                    brief = await interpret(planner, card, clean, lang)
-                    status = "done" if brief else "unavailable" if planner.online else "facts_only"
-                    cards[i] = {**card, "interpretation_status": status, **({"interpretation": brief} if brief else {})}
-                    statuses.append(status)
-            updates.append((message, cards, statuses))
-        for message, cards, statuses in updates:
-            message.cards = cards
-            session.add(message)
-            for status in statuses:
-                audit.append(session, user_id, "investment_interpretation",
-                             {"model": planner.model, "status": status, "read_only": True}, plan_id)
-        session.commit()
     return conversation, out, plan
+
+
+async def handle(session: Session, user: UserAccount, planner: Planner, text: str, *, conversation_id: str | None = None,
+                 lang: str = "zh", attachment_id: str | None = None, channel: str | None = None
+                 ) -> tuple[Conversation, list[Message], Plan | None]:
+    """Shared by web and Mini Program, including follow-ups and confirmation reviews."""
+    from app.agent import wallet
+    from app.agent.investment_brief import interpret as investment_brief
+    from app.agent.savings_brief import interpret as savings_brief
+
+    user_id = user.id
+    conversation, out, plan = await _handle(session, user, planner, text, conversation_id=conversation_id,
+                                            lang=lang, attachment_id=attachment_id, channel=channel)
+    clean, _ = screening.redact(text)
+    if not planner.online or conversation.escalated or screening.screen(clean) or not wallet.eligible(plan, out, clean):
+        return conversation, out, plan
+    message = next((m for m in reversed(out) if m.role == 'assistant'), None)
+    if message is None:
+        return conversation, out, plan
+    ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=detect_lang(text, lang))
+    try:
+        facts = wallet.snapshot(ctx)
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning('Wallet snapshot unavailable: %s', type(exc).__name__)
+        session.commit()
+        return conversation, out, plan
+    language, plan_id = ctx.lang, plan.id if plan else None
+    cards = list(message.cards or [])
+    operations = wallet.operations_for(plan)
+    from app.agent import guardian
+    guardian_required = bool(plan and guardian.needs_confirmation(session, plan))
+    for operation in operations:
+        operation['guardian_confirmation_required'] = guardian_required
+    session.commit()  # model call-budget writes must never compete with a held read transaction
+    special = next((c for c in cards if c.get('type') == 'market_analysis' or
+                    (c.get('type') == 'savings_plan' and c.get('options'))), None)
+    if special:
+        enriched = {**special, 'wallet': facts}
+        reader = savings_brief if special['type'] == 'savings_plan' else investment_brief
+        brief = await reader(planner, enriched, clean, language)
+        status = 'done' if brief else 'unavailable'
+        cards[cards.index(special)] = {**enriched, 'interpretation_status': status,
+                                      **({'interpretation': brief} if brief else {})}
+        kind = 'savings_interpretation' if special['type'] == 'savings_plan' else 'investment_interpretation'
+    else:
+        brief = await wallet.interpret(planner, facts, cards, operations, clean, language)
+        status = 'done' if brief else 'unavailable'
+        from app import charts
+        focus = next((charts.for_card(c, language) for c in cards if c.get('type') in ('report', 'spending', 'analysis', 'holdings', 'market', 'gold')), None)
+        insertion = next((i for i, c in enumerate(cards) if c.get('type') == 'source'), len(cards))
+        cards.insert(insertion, {'type': 'wallet_insight', 'wallet': facts, 'interpretation': brief,
+                         'interpretation_status': status, 'operations': operations, 'focus_chart': focus,
+                         'presentation': 'market' if any(c.get('type') in ('market', 'gold') for c in cards) else
+                                         'compact' if plan and plan.status == 'awaiting_approval' else 'wallet'})
+        kind = 'wallet_interpretation'
+    message.cards = cards
+    session.add(message)
+    audit.append(session, user_id, kind, {'model': planner.model, 'status': status, 'read_only': True,
+                 'context': 'owner_aggregates', 'sections': list(facts)}, plan_id)
+    session.commit()
+    return conversation, out, plan
+
 
 
 def shelf_fund_steps(session: Session, plan: PlanOut) -> tuple[PlanOut, list[str]]:

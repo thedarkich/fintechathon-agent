@@ -6,6 +6,7 @@ import { clearAdminToken, getAdminToken } from '../api/client'
 import { isOperator, useAuth } from '../lib/auth'
 import { useLang } from '../i18n'
 import { BrandMark } from './Seal'
+import { Foxy, FOXY } from './Foxy'
 import { LangSwitch, ThemeSwitch } from './Toggles'
 import { workspaceSection } from '../lib/navigation'
 
@@ -30,14 +31,14 @@ export function useSignOut() {
   return { signOut, busy, error }
 }
 
-/** The pages of the signed-in app, in menu order: Home, the brief's five scenario pages, the assistant, the record. */
+/** Keep Foxy beside Home so planning and learning are visible from every workspace page. */
 export function useWorkspaceLinks(): [string, string][] {
   const { tr } = useLang()
   const { user } = useAuth()
   return ([
-    ['/home', tr('Home', '首页')], ['/send', tr('Transfers', '转账')], ['/bills', tr('Spending', '账单')],
+    ['/home', tr('Home', '首页')], ['/assistant', tr(FOXY.en, FOXY.zh)], ['/send', tr('Transfers', '转账')], ['/bills', tr('Spending', '账单')],
     ['/wealth', tr('Invest', '理财')], ['/markets', tr('Markets', '行情')], ['/controls', tr('Cards', '卡片')], ['/subscriptions', tr('Subscriptions', '自动续费')],
-    ['/assistant', tr('Assistant', '助手')], ['/wechat', tr('WeChat', '微信')], ['/ledger', tr('History', '记录')], ['/operator', tr('Staff', '客服')],
+    ['/wechat', tr('WeChat', '微信')], ['/ledger', tr('History', '记录')], ['/operator', tr('Staff', '客服')],
   ] as [string, string][]).filter(([to]) => to !== '/operator' || isOperator(user))
 }
 
@@ -125,7 +126,7 @@ export function SiteHeader({ workspace = false, status, extra }: { workspace?: b
       <nav ref={nav} className="site-mainnav" aria-label={tr('Main navigation', '主导航')}>
         {links.map(([to, label]) => {
           const active = workspace ? workspaceSection(pathname) === to : to === '/how' && pathname === '/how'
-          return <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={active ? 'is-active' : ''}>{label}</Link>
+          return <Link key={to} to={to} aria-current={active ? 'page' : undefined} className={[active ? 'is-active' : '', to === '/assistant' ? 'nav-foxy' : ''].filter(Boolean).join(' ')}>{to === '/assistant' && <span aria-hidden="true"><Foxy size={24} /></span>}{label}</Link>
         })}
 
       </nav>

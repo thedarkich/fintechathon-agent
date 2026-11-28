@@ -21,7 +21,7 @@ PAGES = {"transactions": "/bills", "spending": "/bills", "report": "/bills", "an
          "collections": "/send", "safe_to_spend": "/home", "subscription_review": "/subscriptions", "upcoming": "/home",
          "market": "/markets", "stock_positions": "/markets", "market_analysis": "/markets", "gold": "/wealth", "funds": "/wealth", "invest_plans": "/wealth",
          "savings_products": "/wealth?tab=savings", "savings_plan": "/wealth?tab=savings", "deposits": "/wealth?tab=savings",
-         "stock_shortlist": "/markets"}
+         "stock_shortlist": "/markets", "wallet_insight": "/assistant"}
 # the Mini Program's own pages for the same answers (miniprogram/pages): opened there instead of a link to copy
 MINI_PROGRAM_PAGES = {"balances": "/pages/accounts/accounts", "safe_to_spend": "/pages/accounts/accounts",
                       "spending": "/pages/spending/spending", "report": "/pages/spending/spending",
@@ -119,6 +119,8 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                 page = PAGES[card["type"]]
                 own_page = MINI_PROGRAM_PAGES.get(card["type"]) if mini_program else None
         if confirm is not None:
+            if mini_program:
+                out.extend({"kind": "chart", **masked(chart)} for chart, kind in drawn if kind == 'wallet_insight')
             # the card's own text ('请核对：') is for the app; the chat says where the yes happens
             out.append({"kind": "confirm", "plan_id": confirm["plan_id"], "tier": confirm["tier"],
                         "lines": [mask(s["text"]) for s in confirm["steps"]],
@@ -128,6 +130,9 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                         else t(lang, "点一下确认", "one tap to confirm"),
                         "url": f"/#/confirm/{confirm['plan_id']}"})
             continue
+        if any(kind == 'wallet_insight' for _, kind in drawn) and not choices:
+            text = ""
+            drawn.sort(key=lambda pair: pair[1] != 'wallet_insight')
         if len(drawn) == 1 and drawn[0][1] in charts.SHORT and text and not choices:
             chart, chart_type = drawn[0]
             lines = text.splitlines()

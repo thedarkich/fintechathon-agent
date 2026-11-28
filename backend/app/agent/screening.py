@@ -44,7 +44,7 @@ PATTERNS = [
                  r"|积分[^。！!]{0,10}(兑换|清零|过期|到期)[^\n]{0,40}?(点击|链接|http|www\.|登录)"
                  r"|(无抵押|免抵押|不看征信|黑户|秒批|秒到账)[^。！!]{0,12}(贷款|借款|放款|额度)"
                  r"|(把|将|提供|告诉|发)[^。！!]{0,6}(验证码|动态码|短信码)[^。！!]{0,8}(给|发给|报给|告诉)"
-                 r"|\b(your (card|account|parcel|package) (is|has been) (frozen|suspended|on hold))\b.{0,40}\b(click|link|http|visit)\b"),
+                 r"|\b((?:your|my) (?:(?:medical|health) insurance )?(?:card|account|parcel|package) (?:is|has been) (?:frozen|suspended|on hold))\b[\s\S]{0,100}\b(click|link|http|visit)\b"),
     ("SCAM_TASK", r"刷单|做任务.{0,8}(返|佣金|赚)|垫付.{0,12}(返|佣金|提成)|(点赞|关注|好评).{0,6}(返现|返利|佣金|赚钱)|返利任务"
                   r"|\b(task|click|like|review)s? (job|scam|for commission)|(prepay|pay first|advance).{0,30}(commission|rebate|cashback)"),
     ("SCAM_IMPERSONATION", r"(别|不要|不许|不能)(告诉|跟|和|让)(别人|任何人|家里|家人|其他人|老婆|老公)"

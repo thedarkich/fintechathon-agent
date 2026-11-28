@@ -32,9 +32,10 @@ def test_the_model_is_told_the_time_so_in_30_minutes_can_be_worked_out(tmp_path)
 
     bank, gateway = bank_with(tmp_path, {"steps": []})
     bank.chat("send 200 to my mom after 30 minutes", lang="en")
-    said = gateway.calls[-1]["user"]
+    planning = gateway.calls[0]  # the optional wallet review follows planning
+    said = planning["user"]
     assert "Now: " in said and "China time" in said and said.index("Now: ") < said.index("Customer: ")
-    assert "{today}" not in gateway.calls[-1]["system"]  # the system prompt itself carries only the date
+    assert "{today}" not in planning["system"]  # the system prompt itself carries only the date
 
 
 def test_a_message_that_turns_into_a_question_does_not_change_the_card(bank):

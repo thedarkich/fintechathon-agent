@@ -440,7 +440,7 @@ PERIOD_WORDS = {"5d": ("近一周", "Past week"), "1m": ("近一个月", "Past m
 
 
 def market_chart(card: dict, lang: str) -> dict | None:
-    """A price answer: the first instrument's price and day's move, its closes over the period, and the others' moves."""
+    """A price answer with a separate closing-price chart for every requested instrument."""
     from app import market
 
     items = card.get("items") or []
@@ -463,6 +463,18 @@ def market_chart(card: dict, lang: str) -> dict | None:
                  lang, show=show)
     if drawn:
         drawn["color"] = "red" if (drawn["up"] == (lang == "zh")) else "green"
+        if len(items) > 1:
+            drawn["title"] = f"{name} · {drawn['title']}"
+    extra = []
+    histories = {h["symbol"]: h["points"] for h in card.get("histories", [])}
+    for other in items[1:]:
+        other_name = other["name"] if lang == "zh" else other["name_en"]
+        other_show = lambda v, o=other: market.price_text(v, o["currency"], o["kind"])  # noqa: E731
+        plot = line(other_name + " · " + t(lang, f"{period[0]}收盘价", f"{period[1]}, closing prices"),
+                    histories.get(other["symbol"], []), lang, show=other_show)
+        if plot:
+            plot["color"] = "red" if (plot["up"] == (lang == "zh")) else "green"
+            extra.append(plot)
     others = bars(t(lang, "日涨跌", "On the day"), [
         {"label": (o["name"] if lang == "zh" else o["name_en"]), "value": abs(o["change_pct"]) or 0.01,
          "show": market.price_text(o["price"], o["currency"], o["kind"]), "delta": f"{o['change_pct']:+.2f}%",
@@ -472,7 +484,7 @@ def market_chart(card: dict, lang: str) -> dict | None:
     source = t(lang, "腾讯证券" + (" · 已与雅虎财经核对" if checked else " · 第二数据源未核对"),
                "Tencent Securities" + (" · checked with Yahoo Finance" if checked else " · not yet confirmed by a second source"))
     when = market.time_text(q.get("at"), q["market"], lang)
-    return chart(None, [drawn, others], big=big, note=f"{source} · {when}" if when else source,
+    return chart(None, [drawn, *extra, others], big=big, note=f"{source} · {when}" if when else source,
                  aria=t(lang, f"{name}{show(q['price'])}，日涨跌{q['change_pct']:+.2f}%", f"{name} {show(q['price'])}, {q['change_pct']:+.2f}% on the day"))
 
 
@@ -565,7 +577,8 @@ def gold_chart(card: dict, lang: str) -> dict | None:
         drawn["color"] = "red" if (drawn["up"] == (lang == "zh")) else "green"
     rows = [{"mark": "Au", "text": o["name"],
              "hint": (t(lang, f"¥{o['buy']:.3f}/份", f"¥{o['buy']:.3f}/unit") if o["kind"] == "etf" else
-                      t(lang, f"买 ¥{o['buy']:.2f} · 回购 ¥{o['sell']:.2f}", f"buy ¥{o['buy']:.2f} · back ¥{o['sell']:.2f}"))}
+                      t(lang, f"买 ¥{o['buy']:.2f} · 回购 ¥{o['sell']:.2f} · {o['min_g']:g} 克起",
+                          f"buy ¥{o['buy']:.2f}/g · back ¥{o['sell']:.2f}/g · minimum {o['min_g']:g} g"))}
             for o in card.get("offers") or []]
     where = facts(t(lang, "在哪买 · 各家价格", "Where to buy · each one's price"), rows,
                   note=t(lang, "黄金价格会波动；黄金不是存款。", "Gold moves in price; it is not a deposit."))
@@ -581,6 +594,15 @@ def savings_plan_chart(card: dict, lang: str) -> dict:
     projection = card.get("projection") or {}
     rows = projection.get("rows") or []
     parts = []
+    if card.get("interpretation"):
+        brief = card["interpretation"]
+        parts.append(facts(t(lang, "小狐的建议", "Foxy’s recommendation"),
+                           [{"mark": "·", "text": brief[k]} for k in ("takeaway", "reason", "watch")]))
+    if card.get('scenario'):
+        scenario, actual = card['scenario'], card['account']
+        parts.append(bars(t(lang, '假设对比 · 月结余', 'What-if comparison · monthly surplus'), [
+            {'label': t(lang, '账户记录', 'Recorded'), 'value': max(0, actual['surplus_fen']), 'show': money(actual['surplus_fen']), 'color': GREEN},
+            {'label': t(lang, '开销增加后', 'With higher spending'), 'value': max(0, scenario['surplus_fen']), 'show': money(scenario['surplus_fen']), 'color': AMBER}]))
     if rows:
         points = [[t(lang, "现在", "Now"), card.get("have_fen") or 0]]
         points += [[t(lang, f"第 {r['month']} 月", f"Month {r['month']}"), r["balance_fen"]] for r in rows]
@@ -601,6 +623,20 @@ def savings_plan_chart(card: dict, lang: str) -> dict:
     if card.get("kind") == "gap":
         warnings.append(t(lang, "目前收支不足，不建议锁定资金。", "Your cash flow is short; no lock-up is suggested."))
     parts.append(facts(None, [{"mark": "!", "text": w, "color": AMBER} for w in warnings]))
+    if card.get("options"):
+        options = []
+        for option in card["options"]:
+            action = option.get("action")
+            fixed = option["product"] == "FD01"
+            say = (t(lang, f"存{option['amount_fen'] / 100:.2f}元定期，{card['months']}个月后旅行用",
+                     f"put {option['amount_fen'] / 100:.2f} in a fixed deposit for a trip in {card['months']} months") if fixed else
+                   t(lang, f"开一个灵活存款叫{card['goal']}，存{option['amount_fen'] / 100:.2f}元",
+                     f"open a flexible deposit called {card['goal']} with {option['amount_fen'] / 100:.2f}"))
+            options.append({"label": option["name"], "value": money(option["amount_fen"] if fixed else option["monthly_fen"]),
+                            "detail": option["rate"] + " · " + t(lang, "今天一次存入" if fixed else "每月存入", "Lump sum today" if fixed else "Each month"),
+                            "hint": option["pro"] + " " + option["con"] + " " + option["reason"],
+                            "actions": [{"label": t(lang, "核对存款", "Review deposit"), "say": say}] if action else []})
+        parts.append({"type": "offers", "rows": options})
     idle = card.get("intent") == "idle"
     amount = card.get("lockable_fen") if idle else card.get("monthly_fen")
     title = card.get("goal") or t(lang, "存钱计划", "Savings plan")
@@ -611,7 +647,7 @@ def savings_plan_chart(card: dict, lang: str) -> dict:
                   "value": money(amount or 0), "sub": sub},
                   note=t(lang, "只读估算，不会自动扣款。", "Read-only estimate; no automatic debit. ") + (card.get("assumptions") or ""),
                   aria=title + " · " + money(amount or 0) + " · " + sub)
-    if card.get("next"):
+    if card.get("next") and not card.get("options"):
         built["actions"] = [card["next"]]
     return built
 
@@ -716,7 +752,12 @@ def deposits_chart(card: dict, lang: str) -> dict:
                  big={"label": t(lang, "存款余额", "Deposit balance"), "value": money(sum(h["balance_fen"] for h in held))},
                  note=t(lang, "演示利率。", "Simulated rates."))
 
-BUILDERS = {"report": report, "spending": spending, "analysis": analysis, "balances": balances,
+def wallet_insight_chart(card: dict, lang: str) -> dict:
+    from app.agent.wallet import chart_for
+    return chart_for(card, lang)
+
+
+BUILDERS = {"wallet_insight": wallet_insight_chart, "report": report, "spending": spending, "analysis": analysis, "balances": balances,
             "safe_to_spend": safe_to_spend, "month_budget": month_budget, "savings_goal": savings_goal,
             "holdings": holdings, "compare": compare, "products": products, "subscriptions": subscriptions,
             "upcoming": upcoming, "collections": collections, "transactions": transactions,

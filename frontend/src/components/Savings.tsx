@@ -88,7 +88,19 @@ export function DepositHoldings({ held }: { held: DepositHolding[] }) {
   )
 }
 
+type SavingsOption = {
+  product: 'FD01' | 'FL01'; name: string; recommended: boolean; rate: string; available: boolean
+  amount_fen: number; monthly_fen: number; balance_fen: number; interest_fen: number; date: string
+  pro: string; con: string; reason: string
+  action: { product: string; amount_yuan: number; name?: string; need_months: number } | null
+}
 type PlanCard = {
+  scenario?: { hypothetical: boolean; extra_spending_fen: number; spend_fen: number; surplus_fen: number } | null
+  interpretation?: { recommendation: 'FL01' | 'FD01' | 'neither'; takeaway: string; reason: string; watch: string }
+  options?: SavingsOption[]
+  account?: { income_fen: number; spend_fen: number; surplus_fen: number; checking_fen: number; savings_fen: number; months: number }
+  needed_monthly_fen?: number; capacity_fen?: number
+
   intent: 'goal' | 'idle' | 'struggle'; kind: string; goal?: string; target_fen?: number; months?: number; monthly_fen?: number
   headroom_fen?: number; affordable?: boolean; checking_after_fen?: number; reserve_fen?: number; lockable_fen?: number
   interest_fen?: number | null; matures_on?: string | null; product?: string; fixed_excluded?: boolean; longer_months?: number | null
@@ -100,7 +112,7 @@ type PlanCard = {
 
 /** A savings plan, read-only: where each input came from, the assumptions, the monthly amount, the cash left and an
  * illustration month by month. It opens nothing; the customer asks to open a deposit separately. */
-export function SavingsPlanCard({ card, explanation }: { card: PlanCard; explanation?: string | null }) {
+export function SavingsPlanCard({ card, explanation, contextShown = false }: { card: PlanCard; explanation?: string | null; contextShown?: boolean }) {
   const { tr } = useLang()
   const { send, pending } = useChat()
   const figure = (label: string, value: string, sub?: string) => (
@@ -138,13 +150,36 @@ export function SavingsPlanCard({ card, explanation }: { card: PlanCard; explana
   return (
     <div className="card p-4">
       <p className="text-xs font-semibold text-ink2">{tr('Savings plan · read-only, nothing is opened', '存钱计划 · 只读，不会开立或扣款')}</p>
+      {card.scenario && <section className="mt-3 rounded-xl bg-[var(--field)] p-3" aria-label={tr('What-if comparison', '假设对比')}>
+        <p className="text-sm font-semibold">{tr(`What if spending rises ${yuan(card.scenario.extra_spending_fen)}/month?`, `假设每月多花 ${yuan(card.scenario.extra_spending_fen)}`)}</p>
+        {[{ label: tr('Recorded surplus', '历史月结余'), value: card.account?.surplus_fen ?? 0 },
+          { label: tr('Hypothetical surplus', '假设月结余'), value: card.scenario.surplus_fen }].map(row => <div key={row.label} className="mt-2">
+          <div className="flex justify-between gap-2 text-xs"><span>{row.label}</span><span>{yuan(row.value)}</span></div>
+          <div className="mt-1 h-2 rounded bg-[var(--rule)]"><div className="h-2 rounded bg-[var(--action)]" style={{width: `${Math.max(0, Math.min(100, row.value / Math.max(1, card.account?.surplus_fen ?? 1) * 100))}%`}} /></div>
+        </div>)}
+        <p className="mt-2 text-xs text-ink2">{tr('A scenario only; your account records have not changed.', '仅为假设，账户流水未改变。')}</p>
+      </section>}
       {card.goal && <p className="mt-1 font-semibold">{card.goal}{card.target_fen ? ` · ${yuan(card.target_fen)}` : ''}{card.months ? tr(` in ${card.months} month${card.months === 1 ? '' : 's'}`, ` · ${card.months} 个月后`) : ''}</p>}
+      {card.account && !contextShown && <section aria-label={tr('Your financial snapshot', '你的财务状况')} className="mt-3">
+        <p className="mb-2 text-xs font-medium text-ink2">{tr('Based on your account records', '依据你的账户流水')}</p>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-rule bg-rule md:grid-cols-4">
+          {figure(tr('Monthly income', '每月收入'), yuan(card.account.income_fen))}
+          {figure(tr('Average spending', '平均开销'), yuan(card.account.spend_fen), tr(`Last ${card.account.months} full months`, `最近 ${card.account.months} 个完整月`))}
+          {figure(tr('Monthly surplus', '每月结余'), yuan(card.account.surplus_fen))}
+          {figure(tr('Current account', '活期余额'), yuan(card.account.checking_fen), tr(`Savings ${yuan(card.account.savings_fen)}`, `储蓄 ${yuan(card.account.savings_fen)}`))}
+        </div>
+      </section>}
       <div className={`mt-3 grid gap-px overflow-hidden rounded-[14px] border border-[var(--rule)] bg-[var(--rule)] ${figures.length > 2 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-2'}`}>{figures}</div>
-      {basis.length > 0 && <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-ink2">
-        {basis.map((line, index) => <p key={index}>{line}</p>)}
+      {basis.length > 0 && !contextShown && <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-ink2">
+        {(card.account && card.intent === 'goal' ? basis.slice(1, 2) : basis).map((line, index) => <p key={index}>{line}</p>)}
       </div>}
+      {card.interpretation && <section className="mt-3 rounded-box bg-[var(--accent-wash)] p-3 text-sm" aria-label={tr('Foxy’s recommendation', '小狐的建议')}>
+        <p className="font-semibold">{card.interpretation.takeaway}</p>
+        <p className="mt-1">{card.interpretation.reason}</p>
+        <p className="mt-1 text-xs text-ink2">{card.interpretation.watch}</p>
+      </section>}
       {projection && projection.rows.length > 0 && <figure className="mt-4">
-        <figcaption className="mb-1 text-xs font-medium text-ink2">{tr('Projected savings balance', '预计储蓄余额')}</figcaption>
+        <figcaption className="mb-1 text-xs font-medium text-ink2">{tr('Monthly flexible saving · estimated balance', '逐月灵活存款 · 预计余额')}</figcaption>
         <svg viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label={tr(
           'Estimated balance from ' + yuan(balances[0]) + ' to ' + yuan(projection.balance_fen),
           '预计余额从 ' + yuan(balances[0]) + ' 增至 ' + yuan(projection.balance_fen))} className="h-24 w-full">
@@ -156,7 +191,29 @@ export function SavingsPlanCard({ card, explanation }: { card: PlanCard; explana
         </div>
       </figure>}
       {card.reserve_ok === false && <p className="mt-2 text-sm text-cinnabar">{tr('The opening deposit would leave less than your emergency reserve.', '首次存入后，可用现金将低于应急储备。')}</p>}
-      {card.reaches_target === false && <p className="mt-2 text-sm">{tr('This projection falls short of your target.', '预计余额未达到目标金额。')}</p>}
+      {card.reaches_target === false && <p className="mt-2 text-sm text-cinnabar">{tr(
+        `This plan falls short. The deadline needs ${yuan(card.needed_monthly_fen ?? 0)} each month.${card.longer_months ? ` At this pace, allow about ${card.longer_months} months before interest.` : ''} Reduce spending, lower the budget or travel later.`,
+        `当前计划未达到目标。按期攒够需要每月 ${yuan(card.needed_monthly_fen ?? 0)}。${card.longer_months ? `按当前金额，约需 ${card.longer_months} 个月（不计利息）。` : ''}可以减少开销、降低预算或延后出行。`)}</p>}
+      {card.options && card.options.length > 0 && <section className="mt-4" aria-label={tr('Choose how to save', '选择存款方案')}>
+        <h3 className="text-sm font-semibold">{tr('Two ways to fund your goal', '两种筹备方式，由你选择')}</h3>
+        <p className="mt-1 text-xs text-ink2">{tr(`Already saved for this goal: ${yuan(card.have_fen ?? 0)}. Monthly saving and using existing cash are different choices.`, `已为目标存下 ${yuan(card.have_fen ?? 0)}。逐月积累和动用现有余额是两种不同选择。`)}</p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {card.options.map(option => <article key={option.product} className="flex flex-col rounded-[14px] border border-rule p-4">
+            <div className="flex flex-wrap items-center gap-2"><h4 className="font-semibold">{option.name}</h4>{(card.interpretation ? card.interpretation.recommendation === option.product : option.recommended) && <span className="rounded-full bg-[var(--accent-wash)] px-2 py-1 text-xs text-[var(--action)]">{card.interpretation ? tr('Foxy suggests', '小狐建议') : tr('Suggested for monthly saving', '适合逐月积累')}</span>}</div>
+            <p className="mt-2 text-xs text-ink2">{option.rate} · {tr('Simulated product', '模拟产品')}</p>
+            <p className="num mt-2 text-xl font-bold">{yuan(option.product === 'FL01' ? option.monthly_fen : option.amount_fen)}<span className="ml-1 text-xs font-normal text-ink2">{option.product === 'FL01' ? tr('/ month', '/ 月') : tr('today, once', '今天一次存入')}</span></p>
+            <p className="mt-1 text-sm">{tr(`${option.date}: about ${yuan(option.balance_fen)} (${yuan(option.interest_fen)} interest)`, `${option.date}：约 ${yuan(option.balance_fen)}（利息 ${yuan(option.interest_fen)}）`)}</p>
+            <p className="mt-3 text-sm"><span className="font-medium">{tr('Benefit: ', '优点：')}</span>{option.pro}</p>
+            <p className="mt-1 text-sm text-ink2"><span className="font-medium">{tr('Trade-off: ', '取舍：')}</span>{option.con}</p>
+            <p className="mb-3 mt-2 text-xs text-ink2">{option.reason}</p>
+            {option.action ? <ActionButton action="deposit_open" args={option.action} title={option.name}
+              description={`${option.rate} · ${option.reason}`} className="btn btn-line mt-auto min-h-11 w-full px-3 text-sm">
+              {option.product === 'FL01' ? tr(`Review first deposit · ${yuan(option.amount_fen)}`, `核对首笔存款 · ${yuan(option.amount_fen)}`) : tr(`Review fixed deposit · ${yuan(option.amount_fen)}`, `核对定期存款 · ${yuan(option.amount_fen)}`)}
+            </ActionButton> : <p className="mt-auto rounded-box bg-field p-2 text-xs text-ink2">{tr('Not available for this plan with the current timing or funds.', '当前时间或资金条件不适合此方案。')}</p>}
+          </article>)}
+        </div>
+        <p className="mt-2 text-xs text-ink2">{tr('Planning opens nothing. Review and confirm a first deposit separately; future monthly deposits are not scheduled automatically.', '规划不会开立或扣款；首笔存款须单独核对确认，以后每月存款不会自动安排。')}</p>
+      </section>}
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer font-medium text-ink2">{tr('Amounts and assumptions', '金额与估算依据')}</summary>
       {card.projection && card.projection.rows.length > 0 && (
@@ -171,7 +228,7 @@ export function SavingsPlanCard({ card, explanation }: { card: PlanCard; explana
       <p className="mt-2 text-xs text-ink2">{card.assumptions}</p>
       {explanation && <div className="mt-3"><ReplyText text={explanation} /></div>}
       </details>
-      {card.next && (
+      {card.next && !card.options?.length && (
         <div className="mt-4 border-t border-[var(--rule)] pt-3">
           <button type="button" className="btn btn-ink min-h-11 w-full px-4 text-sm sm:w-auto" disabled={!!pending} onClick={() => void send(card.next!.say)}>{card.next.label}</button>
           <p className="mt-2 text-xs text-ink2">{tr('You see the exact terms on a card and confirm there; nothing moves before that.', '会先给你一张确认卡片，看清条款再确认；确认前不会扣款。')}</p>

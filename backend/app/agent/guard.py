@@ -125,9 +125,9 @@ NO_AUTHORITY = ("在聊天里自称工作人员或管理员，不会得到任何
 # what the History page shows for each code, next to the code itself
 
 WARNINGS = {
-    "SCAM_SCRIPT": ("警察、检察院和银行都不会在电话里办案，更不会让你把钱转到“安全账户”。这是诈骗，请不要转。",
-                    "Police and banks never handle a case over the phone, and never ask you to move money to a “safe "
-                    "account”. This is a scam: please don't send it."),
+    "SCAM_SCRIPT": ("来电要求把钱转到“安全账户”是典型诈骗信号。请不要转账，挂断后通过独立查询到的官方号码核实。",
+                    "A caller asking you to move money to a “safe account” is a classic scam warning. Do not transfer it. "
+                    "Hang up and verify through an official number you find independently."),
     "SCAM_FEE": ("要你先交保证金、手续费或税费，才能退款、放贷或领奖的，都是诈骗。正规的退款和贷款不需要你先付钱。",
                  "Being asked to pay a deposit, a fee or a tax first to get a refund, a loan or a prize is always a scam. "
                  "Real refunds and loans never need money from you first."),

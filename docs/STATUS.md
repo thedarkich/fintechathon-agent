@@ -1,3 +1,23 @@
+## Shared wallet advice — local, 28 November
+
+Financial assistant replies now use a shared owner-scoped wallet snapshot, including income/spending history, accessible/reserved/fixed balances, bills, subscriptions, goals, recurring investing, portfolio risk and assessment validity. A separate read-only AI review provides the recommendation and concise explanation; code provides figures, graphs and all action checks. Web replies put the useful evidence first and expand underlying records on demand. Mini Program uses the same chart format. Specialized savings and investment analysis now receive this account context too, superseding the earlier boolean-only investment interpretation described below.
+
+Real Qwen checks covered spending, subscriptions, budgeting, products, stock shortlists, affordability, pending transfers, the Japan goal and the same investing question with different cash buffers. English/Chinese desktop and mobile checks passed. All 18 browser scenarios passed; backend regression failures from the additional review call and new deposit-option placement were updated and retested. Build/lint passed. See [wallet adviser rehearsal](WALLET_ADVISER_REHEARSAL.md) for exact test coverage, initial failures and limitations. Local preview only; not committed or deployed.
+
+## Japan goal comparison — local, 28 November
+
+A dated travel budget with nothing saved remains a goal, not idle money or permission to open a deposit. Goal cards show account income, average spending, monthly surplus and balances, a target/contribution calculation, a flexible savings graph, and two separate choices. Flexible saving builds monthly; the fixed alternative requires a lump sum today from current-account cash after bills and emergency funds. Each fixed deposit has its own twelve-month maturity, so future contributions are not counted as accessible by the same trip deadline. Unavailable options explain timing or cash constraints. Review buttons use structured screen actions with normal confirmation/verification.
+
+For an inferred contribution with a target, the monthly recommendation is the lesser of the principal-only goal requirement (rounded up to a yuan) and half the monthly surplus (rounded down to a yuan). The half-surplus allowance is an explicit planning assumption, not a regulatory threshold. High spending lowers the contribution and exposes the target shortfall and approximate longer timeline. Explicit customer contributions remain unchanged. All projections are read-only, prototype rates, and do not create recurring deposits.
+
+Validation: 49 savings/goal/chart backend checks and all 17 browser scenarios passed; build and lint passed. The exact one-year Japan goal with a ¥10,000 budget and zero saved returned both choices through real Qwen in Chinese and English on the local AI preview. Review buttons were exercised without confirming deposits; the existing preview database was retained. Local only, not committed or deployed.
+
+## Judge-feedback polish — local, 28 November
+
+Foxy / 小狐 is now beside Home in the desktop menu with its avatar and a highlighted tab; the mobile tab and page title use the same name. Welcome suggestions lead with Japan travel savings, investment understanding and deposit comparison. The main demo route in DEMO_DAY.md and the current direction in PITCH.md prioritize personalized planning and investment learning; older pitch content is explicitly historical.
+
+Validation: production build passed. Browser checks passed in Chinese and English at 1440, 1024, 768 and 390 pixels, with no horizontal page overflow or page errors. Four read-only live Qwen prompt checks passed (Japan in both languages, deposit comparison in Chinese, account-fit analysis in English). Menu and copy changes are local, not released.
+
 ## Research, risk questions and concise analysis — 28 November
 
 AI research is available to every signed-in customer, independent of risk score. Invest now shows the five-question assessment, the scoring bands and whether a profile is merely seeded (no recorded answers). Assessment submission uses the normal confirmation card on the same page.

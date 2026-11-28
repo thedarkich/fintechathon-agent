@@ -353,7 +353,7 @@ function StockShortlist({ card }: { card: Card }) {
   </section>
 }
 
-export function Result({ card, explanation }: { card: Card; explanation?: string | null }) {
+export function Result({ card, explanation, contextShown = false }: { card: Card; explanation?: string | null; contextShown?: boolean }) {
   const { lang, tr } = useLang()
   const navigate = useNavigate()
   const { send, pending } = useChat()
@@ -474,6 +474,28 @@ export function Result({ card, explanation }: { card: Card; explanation?: string
         }))} />
       )
     // a share price or the shares held (backend app/charts.py): the price, its line over the period, the source and time
+    case 'wallet_insight': {
+      const w = card.wallet
+      return <div className="card p-4">
+        {card.chart && <ChartSpec spec={card.chart} />}
+        <details className="mt-3 border-t border-rule pt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-ink2">{tr('What Foxy considered', '小狐参考了什么')}</summary>
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <dt>{tr('Spending history', '开销记录')}</dt><dd>{w.coverage.recorded_months} {tr('full months', '个完整月')}</dd>
+            <dt>{tr('Earmarked savings', '已预留资金')}</dt><dd>{yuan(w.balances.earmarked_fen)}</dd>
+            <dt>{tr('Locked deposits', '未到期定期')}</dt><dd>{yuan(w.balances.fixed_locked_fen)}</dd>
+            <dt>{tr('Subscriptions / month', '订阅折合每月')}</dt><dd>{yuan(w.subscriptions.monthly_equivalent_fen)}</dd>
+            <dt>{tr('Monthly goal contributions', '储蓄目标每月存入')}</dt><dd>{yuan(w.commitments.monthly_saving_goals_fen)}</dd>
+            <dt>{tr('Monthly investing', '每月定投')}</dt><dd>{yuan(w.commitments.monthly_investing_fen)}</dd>
+            <dt>{tr('Recurring transfers', '每月预约转账')}</dt><dd>{yuan(w.commitments.monthly_transfers_fen)}</dd>
+            <dt>{tr('Investment value', '投资估值')}</dt><dd>{yuan(w.investments.value_fen)}</dd>
+            <dt>{tr('Risk profile', '风险等级')}</dt><dd>{w.risk.level ? `C${w.risk.level}` : tr('Unknown', '未知')} · {w.risk.questionnaire_completed ? tr('Assessed', '已测评') : tr('Starter profile', '初始等级')}</dd>
+          </dl>
+          <p className="mt-3 text-xs text-ink2">{tr('Subscriptions and recurring transfers may already be included in spending; these figures are not added together. Income and spending may change.', '订阅和预约转账可能已计入历史开销，这些数字不重复相加。未来收入和开销可能变化。')}</p>
+          {explanation && <p className="mt-3 whitespace-pre-line text-sm text-ink2">{explanation}</p>}
+        </details>
+      </div>
+    }
     case 'market':
     case 'market_analysis':
     case 'stock_positions':
@@ -521,7 +543,7 @@ export function Result({ card, explanation }: { card: Card; explanation?: string
     case 'stock_shortlist':
       return <StockShortlist card={card} />
     case 'savings_plan':
-      return <SavingsPlanCard card={card as never} explanation={explanation} />
+      return <SavingsPlanCard card={card as never} explanation={explanation} contextShown={contextShown} />
     case 'invest_plans': {
       type P = { id: string; symbol: string; name: string; amount_fen: number; day: number; next_on: string; status: string; runs: number; invested_fen: number; units: number; value_fen: number | null }
       const status: Record<string, string> = { active: tr('active', '进行中'), paused: tr('paused', '已暂停'), stopped: tr('stopped', '已停止') }

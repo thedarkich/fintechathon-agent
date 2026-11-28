@@ -342,3 +342,74 @@ test('investment questions show the score on-page and practice keeps that score 
     assert.ok(tab.url().endsWith('#/wealth'), 'questionnaire must stay on the investment page');
   } finally { await context.close(); }
 });
+
+test('wallet advice stays concise without hiding the pending confirmation', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const tab = await context.newPage();
+  tab.setDefaultTimeout(20000);
+  try {
+    await tab.goto(BASE);
+    await tab.locator('.lp-hero .site-button.cta').click();
+    await tab.waitForURL(/#\/home/);
+    await tab.goto(`${BASE}/#/assistant`);
+    // Stub only the optional AI presentation; the real server still creates the pending transfer.
+    await tab.route('**/api/chat', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      assert.equal(body.plan.status, 'awaiting_approval');
+      body.messages.at(-1).cards.push({ type: 'wallet_insight',
+        interpretation: { source: 'ai', model: 'test' },
+        wallet: { coverage: { recorded_months: 3 }, balances: { earmarked_fen: 0, fixed_locked_fen: 0 },
+          subscriptions: { monthly_equivalent_fen: 10000 }, commitments: { monthly_saving_goals_fen: 0,
+            monthly_investing_fen: 0, monthly_transfers_fen: 0 }, investments: { value_fen: 0 },
+          risk: { level: 4, questionnaire_completed: false } },
+        chart: { title: '小狐 · 结合你的财务状况', parts: [{ type: 'facts', rows: [{ mark: '·', text: '这笔转账仍需你的确认。' }] }] },
+      });
+      await route.fulfill({ response, json: body });
+    });
+    await tab.getByRole('textbox', { name: '消息', exact: true }).fill('给妈妈转200');
+    await tab.getByRole('button', { name: '发送', exact: true }).click();
+    await tab.getByText('这笔转账仍需你的确认。', { exact: true }).waitFor();
+    const summary = tab.locator('summary').filter({ hasText: '小狐参考了什么' });
+    assert.equal(await summary.locator('..').getAttribute('open'), null);
+    await summary.click();
+    await tab.getByText('已预留资金', { exact: true }).waitFor();
+    await summary.click();
+    await tab.getByRole('button', { name: '确认', exact: true }).waitFor();
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  } finally { await context.close(); }
+});
+
+test('Japan savings compares monthly access and a fixed lump sum without opening either', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'zh-CN' });
+  const tab = await context.newPage();
+  tab.setDefaultTimeout(20000);
+  try {
+    await tab.goto(BASE);
+    await tab.locator('.lp-hero .site-button.cta').click();
+    await tab.waitForURL(/#\/home/);
+    await tab.goto(`${BASE}/#/assistant`);
+    await tab.getByRole('textbox', { name: '消息', exact: true }).fill('我计划一年后去日本旅行，预算10000元，但还没存钱，请根据我平时的收入和消费习惯帮我制定计划');
+    await tab.getByRole('button', { name: '发送', exact: true }).click();
+    const choices = tab.getByRole('region', { name: '选择存款方案', exact: true });
+    await choices.waitFor();
+    assert.equal(await choices.getByRole('article').count(), 2);
+    await choices.getByText('已为目标存下 ¥0.00。逐月积累和动用现有余额是两种不同选择。', { exact: true }).waitFor();
+    await tab.getByRole('region', { name: '你的财务状况', exact: true }).waitFor();
+    await choices.getByRole('button', { name: '核对定期存款 · ¥9,523.81', exact: true }).click();
+    const dialog = tab.getByRole('dialog');
+    await dialog.getByRole('button', { name: '核对信息', exact: true }).click();
+    await dialog.getByText(/交易密码/).first().waitFor();
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await choices.getByRole('button', { name: '核对首笔存款 · ¥834.00', exact: true }).click();
+    await dialog.getByRole('button', { name: '核对信息', exact: true }).click();
+    await dialog.getByRole('button', { name: '确认', exact: true }).waitFor();
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await tab.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await choices.getByRole('article').count(), 2);
+    assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.ok(tab.url().endsWith('#/assistant'));
+  } finally { await context.close(); }
+});

@@ -20,7 +20,7 @@ const DESCRIPTIONS: Record<string, [string, string]> = {
   '/ledger': ['Transactions and action history', '交易与操作记录'],
   '/wealth': ['Savings, holdings, funds and gold', '储蓄、持仓、基金与黄金'],
   '/markets': ['Prices, charts and investment research', '行情、图表与投资研究'],
-  '/assistant': ['Ask Foxy or prepare an action', '咨询小狐或准备办理业务'],
+  '/assistant': ['Plan a goal and understand your finances', '规划目标，了解自己的财务'],
   '/wechat': ['Continue with the WeChat assistant', '使用微信助手'],
   '/operator': ['Staff workspace', '工作人员工作台'],
   '/how': ['Approvals and account protection', '确认流程与账户保护'],
