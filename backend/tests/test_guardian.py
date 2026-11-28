@@ -212,3 +212,17 @@ def test_with_the_model_the_general_scam_explainer_is_not_said_twice(tmp_path):
     bank2, _ = bank_with(tmp_path / "b", {"steps": [{"id": "s1", "action": "explain", "args": {"topic": "scams"}}]})
     asked = bank2.chat("怎么识别电信诈骗")
     assert "常见的几种诈骗" in str(asked["messages"])
+
+
+def test_guardian_stop_then_parent_end_is_idempotent_and_cannot_restore_consent(bank):
+    son, headers = linked_son(bank)
+    [row] = bank.get("/api/guardians").json()["items"]
+    assert son.post("/api/channels/miniprogram/guardian/unlink", json={}, headers=headers).status_code == 200
+    assert bank.get("/api/guardians").json()["items"] == []
+    for _ in range(2):
+        assert bank.post(f"/api/guardians/{row['id']}/remove").status_code == 200
+    assert bank.post(f"/api/guardians/{row['id']}/consent", {
+        "pin": PIN, "what": "confirm", "on": True,
+    }).status_code == 404
+    assert son.get("/api/channels/miniprogram/guardian/alerts", headers=headers).status_code == 401
+    assert bank.post("/api/guardians/unknown/remove").status_code == 404

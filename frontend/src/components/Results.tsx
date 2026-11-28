@@ -356,7 +356,13 @@ function StockShortlist({ card }: { card: Card }) {
 export function Result({ card, explanation }: { card: Card; explanation?: string | null }) {
   const { lang, tr } = useLang()
   const navigate = useNavigate()
+  const { send, pending } = useChat()
   switch (card.type) {
+    case 'market_alert':
+      return <div className="card space-y-3 p-4">
+        <p className="text-sm text-ink2">{tr('This conversation belongs to this alert. Ask Foxy about the move, history or how it fits your wallet. No trade is placed automatically.', '这是本次行情提醒的独立对话。可继续询问涨跌、历史走势或是否适合你的钱包，不会自动交易。')}</p>
+        <button type="button" className="btn btn-ink" disabled={!!pending} onClick={() => void send(lang === 'zh' ? card.suggestion : card.suggestion_en)}>{tr('Analyse this alert', '分析这次提醒')}</button>
+      </div>
     case 'desk_report':
       return <DeskReport card={card as DeskReportCard} />
     case 'subscription_review':

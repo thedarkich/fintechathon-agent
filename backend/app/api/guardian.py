@@ -141,8 +141,10 @@ async def consent(request: Request, guardian_id: str, body: ConsentIn, user_id: 
 async def remove(request: Request, guardian_id: str, user_id: str = Depends(require_user)):
     with Session(request.app.state.runtime.engine) as session:
         row = session.get(Guardian, guardian_id)
-        if row is None or row.user_id != user_id or row.revoked_at:
+        if row is None or row.user_id != user_id:
             raise problem(404, "No such family member.", "没有这位家人守护。", "NOT_FOUND")
+        if row.revoked_at:
+            return {"removed": True}  # the guardian may already have stopped on their own phone
         row.revoked_at = now_iso()
         session.add(row)
         audit.append(session, user_id, "guardian_removed", {"label": row.label, "by": "customer"})
@@ -402,7 +404,7 @@ async def notices(request: Request, after: str | None = None, lang: Literal["zh"
             query = query.where(Notification.at > after[:32])
         items = list(session.exec(query.order_by(Notification.at.desc()).limit(10)))
         zh = lang == "zh"
-        return {"items": [{"id": n.id, "at": n.at, "kind": n.kind, "title": n.title if zh else n.title_en, "body": n.body if zh else n.body_en}
+        return {"items": [{"id": n.id, "at": n.at, "kind": n.kind, "title": n.title if zh else n.title_en, "body": n.body if zh else n.body_en, "conversation_id": n.conversation_id}
                           for n in items], "now": now_iso()}
 
 

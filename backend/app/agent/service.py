@@ -51,15 +51,16 @@ def detect_lang(text: str, fallback: str) -> str:
 
 # the customer's chats with the assistant, wherever they were typed: the bank app (kind None) and the Mini Program.
 # Both show the same list and either can carry on a chat the other started.
-CHAT_KINDS = (None, "miniprogram")
+CHAT_KINDS = (None, "miniprogram", "market_alert")
 
 
 def is_chat(conversation: Conversation) -> bool:
     return conversation.kind in CHAT_KINDS
 
 
-def chat_kinds():
-    return or_(Conversation.kind.is_(None), Conversation.kind == "miniprogram")
+def chat_kinds(include_alerts: bool = False):
+    kinds = ("miniprogram", "market_alert") if include_alerts else ("miniprogram",)
+    return or_(Conversation.kind.is_(None), Conversation.kind.in_(kinds))
 
 
 def latest_chat(session: Session, user_id: str) -> Conversation | None:
@@ -82,11 +83,15 @@ def chat_list(session: Session, user_id: str) -> list[dict]:
         .where(Message.user_id == user_id).group_by(Message.conversation_id))}
     items = []
     for conv in session.exec(select(Conversation).where(Conversation.user_id == user_id, Conversation.hidden.is_not(True),
-                                                        chat_kinds())):
+                                                        chat_kinds(include_alerts=True))):
         if conv.id not in stats:
             continue  # a chat opened but never used
         first = session.exec(select(Message.text).where(Message.conversation_id == conv.id, Message.role == "user")
                              .order_by(Message.at).limit(1)).first()
+        if conv.kind == "market_alert":
+            opening = session.exec(select(Message.text).where(Message.conversation_id == conv.id)
+                                   .order_by(Message.at).limit(1)).first()
+            first = opening.split("\n", 1)[0] if opening else first
         count, last = stats[conv.id]
         items.append({"id": conv.id, "title": (first or "")[:60], "updated_at": last, "messages": count,
                       "escalated": conv.escalated, "via": conv.kind or "app"})

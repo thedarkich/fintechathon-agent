@@ -82,7 +82,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         // nothing typed here yet and no New chat pressed: a chat that began on the phone since is the one to show
         void api.conversations().then(({ items }) => {
           if (stale()) return
-          if (items[0] && items[0].id !== conversationId && shown.current === 0 && !chosenEmpty.current) void openConversation(items[0].id)
+          const latest = items.find(item => item.via !== 'market_alert')
+          if (latest && latest.id !== conversationId && shown.current === 0 && !chosenEmpty.current) void openConversation(latest.id)
         }).catch(() => undefined)
         return
       }
@@ -169,6 +170,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const mine = changes.current
     try {
       const body = await api.conversation(id)
+      void qc.invalidateQueries({ queryKey: ['notifications'] })
       if (changes.current !== mine) return  // something else was opened or sent meanwhile
       onScreen.current = body.conversation_id
       setConversationId(body.conversation_id)
@@ -179,7 +181,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       setError(errorText(err, lang))
     }
-  }, [lang])
+  }, [lang, qc])
 
   return (
     <ChatContext.Provider value={{ conversationId, messages, escalated, pending, error, planId, setPlanId, send, apply, reload, newConversation, openConversation }}>

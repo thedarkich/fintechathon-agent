@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff, SendHorizontal } from 'lucide-react'
 import { api } from '../api/client'
@@ -33,12 +33,13 @@ function hiddenStored(): boolean {
 
 /** Home, laid out like a bank app: the balance with the services under it, the assistant, then what needs you and what just happened. */
 export default function Home() {
+  const navigate = useNavigate()
   const { tr, lang } = useLang()
   const { user } = useAuth()
-  const { send, pending } = useChat()
+  const { send, pending, openConversation } = useChat()
   const overview = useOverview()
   const subs = useQuery({ queryKey: ['subscriptions', lang], queryFn: () => api.subscriptions(lang) })
-  const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang) })
+  const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang), refetchInterval: 6000 })
   const recent = useQuery({ queryKey: ['transactions', 'home'], queryFn: () => api.transactions(30, '', 5) })
   // what waits for the customer's yes, wherever it was asked: a transfer planned in the Mini Program or a chat app is
   // confirmed here. Requests the screening flagged are left to History, so Home never invites a yes to a scam script.
@@ -128,7 +129,7 @@ export default function Home() {
                     </div>
                     {alert
                       ? <Link to="/bills?tab=alerts" className="btn btn-line todo-action">{tr('Take a look', '去看看')}</Link>
-                      : <button type="button" disabled={!!pending} onClick={() => void send(n.suggestion!)} className="btn btn-ink todo-action">{n.kind === 'market' ? tr('Analyse it', '看分析') : tr('Let the assistant do it', '让助手来办')}</button>}
+                      : <button type="button" disabled={!!pending} onClick={() => { if (n.conversation_id) { void openConversation(n.conversation_id); navigate('/assistant') } else void send(n.suggestion!) }} className="btn btn-ink todo-action">{n.kind === 'market' ? tr('Open alert chat', '打开提醒对话') : tr('Let the assistant do it', '让助手来办')}</button>}
                   </li>
                 )
               })}

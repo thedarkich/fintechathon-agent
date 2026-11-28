@@ -86,8 +86,8 @@ export default function Assistant() {
   // 亲情守护 on stage: the son's phone's logs, as messages in this chat (only in a tab where his phone is linked)
   const family = useGuardianLogs(user?.id)
   const qc = useQueryClient()
-  const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang) })
-  const chats = useQuery({ queryKey: ['conversations'], queryFn: api.conversations, refetchInterval: 15_000 })  // chats started in the Mini Program appear too
+  const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang), refetchInterval: 6000 })
+  const chats = useQuery({ queryKey: ['conversations'], queryFn: api.conversations, refetchInterval: 6000 })  // chats started in the Mini Program appear too
   const wide = useWide()
   const [pinned, setPinned] = useState(sidebarStored)  // the desktop choice, remembered
   const [drawer, setDrawer] = useState(false)  // the phone drawer, closed on every visit
@@ -233,7 +233,7 @@ export default function Assistant() {
   }
 
   const name = user?.name ?? ''
-  const tips = (notes.data?.items ?? []).filter((n) => n.suggestion && !n.read).slice(0, 2)
+  const tips = (notes.data?.items ?? []).filter((n) => n.suggestion && !n.read && !n.conversation_id).slice(0, 2)
   const title = chats.data?.items.find((c) => c.id === conversationId)?.title || messages.find((m) => m.role === 'user')?.text || ''
   const history = (first?: typeof drawerStart) => (
     <ChatHistory items={chats.data?.items} active={conversationId} busy={!!pending} first={first}
@@ -277,6 +277,11 @@ export default function Assistant() {
         )}
 
         <div ref={log} className="flex-1 space-y-5 py-5" aria-live="polite">
+          {(notes.data?.items ?? []).filter(n => n.kind === 'market' && !n.read && n.conversation_id && n.conversation_id !== conversationId).slice(0, 3).map(n => (
+            <button key={n.id} type="button" disabled={!!pending} onClick={() => void openConversation(n.conversation_id!)} className="card flex w-full items-center justify-between gap-3 p-4 text-left">
+              <span className="min-w-0 text-sm font-semibold">{n.title}</span><span className="shrink-0 text-sm text-[var(--action)]">{tr('Open alert chat', '打开提醒对话')} →</span>
+            </button>
+          ))}
           {messages.length === 0 && !pending && !family.items.length && (
             <div className="pt-6">
               <div className="foxy-greeting flex items-center gap-4">

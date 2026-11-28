@@ -62,6 +62,7 @@ export function ChatHistory({ items, active, busy, onPick, onNew, onRemove, onCl
                     className={`flex w-full items-center gap-2 rounded-box py-2 pl-3 pr-9 text-left text-body disabled:cursor-wait ${item.id === active ? 'bg-paper font-semibold shadow-[0_1px_3px_var(--shadow)]' : 'hover:bg-paper2'}`}>
                     <span className="truncate">{item.title || tr('Untitled chat', '未命名对话')}</span>
                     {item.via === 'miniprogram' && <span className="shrink-0 rounded-full bg-[var(--accent-wash)] px-1.5 py-px text-[0.68rem] font-semibold text-jade">{tr('Mini Program', '小程序')}</span>}
+                    {item.via === 'market_alert' && <span className="shrink-0 text-xs text-[var(--action)]">{tr('Alert', '提醒')}</span>}
                     {item.escalated && <Icon name="users" size={13} className="shrink-0 text-ink2" />}
                   </button>
                   <button type="button" onClick={() => setConfirm(item.id)} aria-label={tr(`Remove “${item.title}” from the list`, `从列表移除“${item.title}”`)} title={tr('Remove from list', '从列表移除')}

@@ -127,6 +127,11 @@ async def conversation(request: Request, conversation_id: str | None = None, use
     with Session(runtime(request).engine) as session:
         user = session.get(UserAccount, user_id)
         conv = service.conversation_for(session, user, conversation_id)
+        from app.models import Notification
+        for note in session.exec(select(Notification).where(Notification.user_id == user_id,
+                                                            Notification.conversation_id == conv.id)):
+            note.read = True
+            session.add(note)
         session.commit()
         rows = session.exec(select(Message).where(Message.conversation_id == conv.id)
                             .order_by(Message.at.desc()).limit(100)).all()

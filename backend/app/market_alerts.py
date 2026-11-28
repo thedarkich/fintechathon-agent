@@ -17,7 +17,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app import clock, market, market_analysis
-from app.models import MarketWatch, Notification, PriceAlert, StockPosition
+from app.models import (
+    Conversation,
+    MarketWatch,
+    Message,
+    Notification,
+    Plan,
+    PriceAlert,
+    StockPosition,
+)
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +44,25 @@ def session_day(q: dict) -> str:
     return moment.astimezone(market.local_zone(q["market"], moment.date())).date().isoformat()
 
 
-def add_once(session: Session, note: Notification) -> bool:
+def add_once(session: Session, note: Notification, symbol: str) -> bool:
     """A notification under its key, once: the same sharp move or alert is never told twice."""
     if session.exec(select(Notification.id).where(Notification.user_id == note.user_id, Notification.key == note.key)).first():
         return False
+    # Written in the same transaction as the unique notification: retries cannot create orphan chats.
+    latest_plan = session.exec(select(Plan).where(Plan.user_id == note.user_id)
+                               .order_by(Plan.created_at.desc()).limit(1)).first()
+    lang = latest_plan.lang if latest_plan and latest_plan.lang in ("zh", "en") else "zh"
+    conversation = Conversation(user_id=note.user_id, kind="market_alert")
+    session.add(conversation)
+    note.conversation_id = conversation.id
+    zh = lang == "zh"
+    title = note.title if zh else note.title_en
+    body = note.body if zh else note.body_en
+    session.add(Message(user_id=note.user_id, conversation_id=conversation.id, role="assistant", lang=lang,
+                        text=title + "\n\n" + body,
+                        summary=f"Market alert for {symbol}. Follow-up analysis refers to {symbol}.",
+                        cards=[{"type": "market_alert", "symbol": symbol,
+                                "suggestion": note.suggestion, "suggestion_en": note.suggestion_en}]))
     session.add(note)
     return True
 
@@ -51,7 +74,7 @@ def check_user(session: Session, user_id: str) -> int:
     for symbol in sorted(watched(session, user_id)):
         instrument = market.BY_SYMBOL[symbol]
         q = market.quote(session, instrument)
-        if q is None or not q["checked"]:
+        if q is None or not q["checked"] or not q["fresh"]:
             continue
         show = market.price_text(q["price"], q["currency"], q["kind"])
         # a price the customer set
@@ -68,7 +91,7 @@ def check_user(session: Session, user_id: str) -> int:
                     title_en=f"{instrument.name_en} {word[1]} {show} (your alert: {target})",
                     body=f"数据时间 {market.time_text(q['at'], q['market'], 'zh')}，已与第二个数据源核对。不构成投资建议。",
                     body_en=f"As of {market.time_text(q['at'], q['market'], 'en')}, checked against a second source. Not investment advice.",
-                    suggestion=f"分析一下{instrument.name}", suggestion_en=f"Analyse {instrument.name_en}")):
+                    suggestion=f"分析一下{instrument.name}", suggestion_en=f"Analyse {instrument.name_en}"), symbol):
                 told += 1
             alert.fired_at = at
             session.add(alert)
@@ -88,9 +111,9 @@ def check_user(session: Session, user_id: str) -> int:
                 title=f"{instrument.name}{when}{'大跌' if falling else '大涨'} {abs(q['change_pct']):.2f}%，现价 {show}",
                 title_en=f"{instrument.name_en} {'fell' if falling else 'rose'} {abs(q['change_pct']):.2f}% "
                          f"{'today' if q['open'] else 'in the last session'}, now {show}",
-                body=context_zh + "可以让小狐对照它过去一年的走势分析一下。不构成投资建议。",
-                body_en=context_en + "Ask the assistant to set it against the past year. Not investment advice.",
-                suggestion=f"分析一下{instrument.name}", suggestion_en=f"Analyse {instrument.name_en}")):
+                body=f"数据时间 {market.time_text(q['at'], q['market'], 'zh')}。" + context_zh + "可以让小狐对照它过去一年的走势分析一下。不构成投资建议。",
+                body_en=f"As of {market.time_text(q['at'], q['market'], 'en')}. " + context_en + "Ask the assistant to set it against the past year. Not investment advice.",
+                suggestion=f"分析一下{instrument.name}", suggestion_en=f"Analyse {instrument.name_en}"), symbol):
             told += 1
     return told
 

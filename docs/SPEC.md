@@ -181,3 +181,8 @@ Two permissions exist only when the customer turns them on for that one guardian
 - `POST /api/chat` returns structured results: the plan, each step's tier and rule, status and the reply, so a script can check them.
 - `LLM_ENABLED=false` uses the offline planner: deterministic, no API key, used by the test suite.
 - The AI provider is any OpenAI-compatible endpoint (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`), so evaluators can plug in their own.
+
+
+### Market alert conversations (28 November 2026)
+
+`Notification.conversation_id` is nullable for existing and non-market notices. New market events create their notification, `Conversation(kind="market_alert")` and initial assistant `Message` in one transaction. Notification uniqueness remains `(user_id, key)`. These conversations appear in the customer’s chat list and accept normal follow-ups, but are excluded from automatic latest-chat selection. Opening a conversation marks only that customer’s associated notification read. Only checked, fresh quotes may trigger an event; alerts never place trades or call a model unattended. Existing suitability, approval and verification rules apply to any later action the customer requests.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, errorText } from '../api/client'
+import { api, ApiError, errorText } from '../api/client'
 import { useLang } from '../i18n'
 import { Badge, LoadError, PageHead, Section } from '../components/bits'
 import { Icon } from '../components/Icon'
@@ -191,8 +191,13 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
   // a permission being switched: which family member, which one, on or off, and the PIN it takes
   const [editing, setEditing] = useState<{ id: string; what: 'bills' | 'confirm'; on: boolean } | null>(null)
   const [consentPin, setConsentPin] = useState('')
-  const list = useQuery({ queryKey: ['guardians'], queryFn: api.guardians, refetchInterval: code ? 3000 : false })
+  const list = useQuery({ queryKey: ['guardians'], queryFn: api.guardians, refetchInterval: 3000 })
   const items = list.data?.items ?? []
+  useEffect(() => {
+    if (editing && list.data && !items.some(g => g.id === editing.id)) {
+      setEditing(null); setConsentPin(''); setMessage('')
+    }
+  }, [list.data, editing]) // the guardian may stop on another device
   const count = useRef(items.length)
   useEffect(() => { if (items.length > count.current) setCode(null); count.current = items.length }, [items.length])
 
@@ -217,7 +222,11 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
       setEditing(null); setConsentPin('')
       void qc.invalidateQueries({ queryKey: ['guardians'] })
     } catch (err) {
-      setMessage(errorText(err, lang))
+      if (err instanceof ApiError && err.code === 'NOT_FOUND') {
+        setEditing(null); setConsentPin('')
+        await qc.invalidateQueries({ queryKey: ['guardians'] })
+        setMessage(tr('This family member has stopped watching over you.', '这位家人已结束守护。'))
+      } else setMessage(errorText(err, lang))
     } finally {
       setBusy(false)
     }
@@ -227,7 +236,8 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
     setBusy(true); setMessage('')
     try {
       await api.removeGuardian(id)
-      void qc.invalidateQueries({ queryKey: ['guardians'] })
+      setEditing(null); setConsentPin('')
+      await qc.invalidateQueries({ queryKey: ['guardians'] })
     } catch (err) {
       setMessage(errorText(err, lang))
     } finally {

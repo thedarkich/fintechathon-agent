@@ -205,7 +205,7 @@ async def notifications(request: Request, lang: Lang = "zh", user_id: str = Depe
     with Session(request.app.state.runtime.engine) as session:
         rows = session.exec(select(Notification).where(Notification.user_id == user_id)
                             .order_by(Notification.at.desc()).limit(50)).all()
-        return {"items": [{"id": n.id, "at": n.at, "kind": n.kind, "read": n.read,
+        return {"items": [{"id": n.id, "at": n.at, "kind": n.kind, "read": n.read, "conversation_id": n.conversation_id,
                            "title": n.title if lang == "zh" else n.title_en, "body": n.body if lang == "zh" else n.body_en,
                            "suggestion": n.suggestion if lang == "zh" else n.suggestion_en} for n in rows]}
 

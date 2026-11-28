@@ -222,3 +222,68 @@ test('the chat read again in the background (for the WeChat Mini Program) never 
   await page.unroute(reads);
   assert.equal(await messages.count(), sent);
 });
+
+
+test('guardian Stop updates the parent, network failure keeps the link, and parent End updates the phone', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const family = await context.newPage();
+  family.setDefaultTimeout(15000);
+  family.on('dialog', dialog => dialog.accept());
+  try {
+    await family.goto(BASE);
+    await family.locator('.lp-hero .site-button.cta').click();
+    await family.waitForURL(/#\/home/);
+    await family.goto(`${BASE}/#/wechat`);
+    await family.locator('[aria-controls="family-setup"]').click();
+    const demo = family.getByTestId('family-demo');
+    const phone = family.getByTestId('family-phone');
+    const parent = family.getByTestId('guardians');
+    await demo.getByRole('button', { name: '准备亲情守护演示', exact: true }).click();
+    await parent.getByTestId('guardian-儿子').waitFor();
+    const stop = phone.getByRole('button', { name: '结束守护', exact: true });
+    await stop.waitFor();
+    const unlink = '**/api/channels/miniprogram/guardian/unlink*';
+    await family.route(unlink, route => route.fulfill({ status: 500, contentType: 'application/json',
+      body: JSON.stringify({ code: 'TEST_FAILURE', message_en: 'Try again', message_zh: '请重试' }) }));
+    await stop.click();
+    await phone.getByRole('alert').waitFor();
+    assert.equal(await stop.count(), 1, 'a failed unlink must keep the phone linked');
+    assert.equal(await parent.getByTestId('guardian-儿子').count(), 1);
+    await family.unroute(unlink);
+    await stop.click();
+    await parent.getByTestId('guardian-儿子').waitFor({ state: 'hidden' });
+    await phone.getByRole('button', { name: '开始守护', exact: true }).waitFor();
+    assert.equal(await demo.getByTestId('scenario-small').isDisabled(), true);
+    assert.equal(await parent.getByText('没有这位家人守护。', { exact: true }).count(), 0);
+    await demo.getByRole('button', { name: '准备亲情守护演示', exact: true }).click();
+    await stop.waitFor();
+    await parent.getByRole('button', { name: '结束守护', exact: true }).click();
+    await parent.getByTestId('guardian-儿子').waitFor({ state: 'hidden' });
+    await phone.getByRole('button', { name: '开始守护', exact: true }).waitFor();
+  } finally { await context.close(); }
+});
+
+
+test('a background market alert never replaces an empty chat', async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const tab = await context.newPage();
+  let openedAlert = false;
+  const alertId = '00000000-0000-4000-8000-000000000001';
+  try {
+    await tab.goto(BASE);
+    await tab.locator('.lp-hero .site-button.cta').click();
+    await tab.waitForURL(/#\/home/);
+    await tab.route('**/api/conversations', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.items.unshift({ id: alertId, title: 'AMD alert', via: 'market_alert', messages: 1,
+        updated_at: new Date().toISOString(), escalated: false });
+      await route.fulfill({ response, json: body });
+    });
+    tab.on('request', request => { if (request.url().includes(`conversation_id=${alertId}`)) openedAlert = true; });
+    await tab.goto(`${BASE}/#/assistant`);
+    await tab.getByRole('textbox', { name: '消息', exact: true }).waitFor();
+    await new Promise(resolve => setTimeout(resolve, 7500)); // one chat-sync poll
+    assert.equal(openedAlert, false, 'new alerts belong in history; opening one is the customer choice');
+  } finally { await context.close(); }
+});

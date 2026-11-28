@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorText, guardianCall, type GuardianAlert, type GuardianBills, type GuardianLinked, type GuardianState } from '../api/client'
 import { useLang } from '../i18n'
 import { yuan } from '../lib/format'
@@ -78,6 +78,7 @@ function when(at: string, zh: boolean) {
  * parent's chat on the left, the family phone here. It can never see a balance, approve or move money.
  */
 export function FamilyPhone({ userId, offered }: { userId?: string; offered?: string | null }) {
+  const qc = useQueryClient()
   const { tr, lang } = useLang()
   const zh = lang === 'zh'
   const key = guardianKey(userId)
@@ -100,14 +101,18 @@ export function FamilyPhone({ userId, offered }: { userId?: string; offered?: st
   })
   // the parent ended it in their bank app: this phone forgets the link
   useEffect(() => {
-    if (feed.error instanceof ApiError && feed.error.code === 'NOT_GUARDIAN') { keep(key, null); setLinked(null) }
-  }, [feed.error, key])
+    if (feed.error instanceof ApiError && feed.error.code === 'NOT_GUARDIAN') {
+      keep(key, null); setLinked(null); setShowBills(false)
+      void qc.invalidateQueries({ queryKey: ['guardians'] })
+    }
+  }, [feed.error, key, qc])
   async function link(e: FormEvent) {
     e.preventDefault()
     setBusy(true); setMessage('')
     try {
       const out = await guardianCall<GuardianLinked>('', 'POST', '/link', lang, { code, ward_label: wardLabel })
-      keep(key, out); setLinked(out); setCode('')
+      keep(key, out); setLinked(out); setCode(''); setShowBills(false)
+      void qc.invalidateQueries({ queryKey: ['guardians'] })
     } catch (err) {
       setMessage(errorText(err, lang)); setCode('')
     } finally {
@@ -140,8 +145,14 @@ export function FamilyPhone({ userId, offered }: { userId?: string; offered?: st
 
   async function unlink() {
     if (!linked || !window.confirm(tr('Stop watching over them? A new code from their bank app is needed to start again.', '结束守护吗？之后需要TA在银行 App 里重新生成守护码。'))) return
-    await guardianCall(linked.token, 'POST', '/unlink', lang, {}).catch(() => null)
-    keep(key, null); setLinked(null)
+    setBusy(true); setMessage('')
+    try {
+      try { await guardianCall(linked.token, 'POST', '/unlink', lang, {}) }
+      catch (err) { if (!(err instanceof ApiError && err.code === 'NOT_GUARDIAN')) throw err }
+      keep(key, null); setLinked(null); setShowBills(false); setToast('')
+      await qc.invalidateQueries({ queryKey: ['guardians'] })
+    } catch (err) { setMessage(errorText(err, lang)) }
+    finally { setBusy(false) }
   }
 
   const state = feed.data?.state
@@ -212,7 +223,7 @@ export function FamilyPhone({ userId, offered }: { userId?: string; offered?: st
           {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
           <div className="flex items-center justify-between gap-2 text-xs text-ink2">
             <span>{tr('Never balances; never starts or changes a payment.', '看不到余额，也不能发起或修改付款。')}</span>
-            <button type="button" className="min-h-10 px-2 font-semibold text-cinnabar" onClick={() => void unlink()}>{tr('Stop', '结束守护')}</button>
+            <button type="button" className="min-h-10 px-2 font-semibold text-cinnabar" disabled={busy} onClick={() => void unlink()}>{tr('Stop', '结束守护')}</button>
           </div>
         </div>
       )}

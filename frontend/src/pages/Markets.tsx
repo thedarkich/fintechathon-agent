@@ -1,8 +1,8 @@
 import { ActionButton } from '../components/ActionButton'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { MoreHorizontal, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { api } from '../api/client'
 import type { Candles, MarketRow } from '../api/types'
 import { useLang } from '../i18n'
@@ -43,15 +43,6 @@ export default function Markets() {
   // the ⋯ menu for the less-used actions: closes on a pick, a click elsewhere or Escape
   const [desk, setDesk] = useState(false)
   const [tickerPaused, setTickerPaused] = useState(false)
-  const more = useRef<HTMLDetailsElement>(null)
-  const closeMore = () => more.current?.removeAttribute('open')
-  useEffect(() => {
-    const away = (e: Event) => { if (more.current && !more.current.contains(e.target as Node)) closeMore() }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMore() }
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
-  }, [])
   const list = useQuery({ queryKey: ['market', 'watchlist', lang], queryFn: () => api.marketWatchlist(lang), refetchInterval: 30_000 })
   const candles = useQuery({ queryKey: ['market', 'candles', symbol, lang], queryFn: () => api.marketCandles(symbol, lang), refetchInterval: 60_000 })
   const held = useQuery({ queryKey: ['market', 'positions', lang], queryFn: () => api.marketPositions(lang), refetchInterval: 60_000 })
@@ -149,8 +140,6 @@ export default function Markets() {
                   </p>
                 </div>
                 <div className="market-product-actions">
-
-
                   {c.tradable
                     ? <Link className="btn btn-ink px-5" to={c.fund ? "/fund/" + c.symbol + "?mode=buy" : "/stock/" + c.symbol}>{tr('Buy', '买入')}</Link>
                     : <Badge tone="grey">{c.kind === 'index' ? tr('An index: buy a fund that tracks it', '指数：可买跟踪它的基金') : tr('Needs Stock Connect', '需开通港股通')}</Badge>}
@@ -160,16 +149,10 @@ export default function Markets() {
                   )}
                   {mine && <ActionButton className="btn btn-line px-5" action="stock_sell" args={{ symbol: c.symbol }} title={tr('Sell · ', '卖出 · ') + c.name}
                     fields={[{ name: 'shares', label: tr('Shares', '股数'), type: 'number', min: c.lot, step: c.lot, max: mine.shares }]}>{tr('Sell', '卖出')}</ActionButton>}
-                  <details ref={more} className="relative">
-                    <summary className="fold btn btn-line cursor-pointer px-3" aria-label={tr('More actions', '更多操作')} title={tr('More actions', '更多操作')}>
-                      <MoreHorizontal size={18} /></summary>
-                    <div className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-rule2 bg-card p-1 shadow-lg">
-                      {c.fund && <Link to={`/fund/${c.symbol}`} className="ai-menu-item" onClick={closeMore}>{tr('Fund details', '基金详情')}</Link>}
-                      <button type="button" className="ai-menu-item" disabled={!!pending} onClick={() => { closeMore(); ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`)) }}>{tr('Does it fit me?', '适合我买吗')}</button>
-                      <ActionButton className="ai-menu-item" action="market_watch" args={{ symbol: c.symbol }} title={tr('Price alerts · ', '行情提醒 · ') + c.name}
-                        description={tr('Enable alerts on sharp price moves for this instrument.', '开启此证券大涨大跌提醒。')}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</ActionButton>
-                    </div>
-                  </details>
+                  {c.fund && <Link to={`/fund/${c.symbol}`} className="btn btn-line px-4">{tr('Fund details', '基金详情')}</Link>}
+                  <button type="button" className="btn btn-line px-4" disabled={!!pending} onClick={() => ask(tr(`Should I buy ${c.symbol}?`, `${c.name}现在能买吗`))}>{tr('Does it fit me?', '适合我买吗')}</button>
+                  <ActionButton className="btn btn-line px-4" action="market_watch" args={{ symbol: c.symbol }} title={tr('Price alerts · ', '行情提醒 · ') + c.name}
+                    description={tr('Watch checked prices for daily moves of 3% or more (funds 2%, indices 1.5%). Each alert opens its own Foxy conversation. No automatic trades.', '监测已核对的行情：单日涨跌达到 3%（基金 2%、指数 1.5%）时提醒。每条提醒会建立独立的小狐对话，不会自动交易。')}>{tr('Alert me on sharp moves', '大涨大跌提醒我')}</ActionButton>
 
                   <span className="market-action-meta">{c.limit_pct ? <Badge tone="grey">{tr(`Daily limit ±${c.limit_pct}%`, `涨跌幅限制 ±${c.limit_pct}%`)}</Badge> : null}
                   {c.lot > 1 && c.tradable ? <Badge tone="grey">{tr(`Lot ${c.lot}`, `1手=${c.lot}股`)}</Badge> : null}</span>

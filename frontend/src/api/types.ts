@@ -94,7 +94,7 @@ export interface ConversationItem {
   messages: number
   escalated: boolean
   /** where the chat began: the bank app or the WeChat Mini Program (both show the same chats) */
-  via?: 'app' | 'miniprogram'
+  via?: 'app' | 'miniprogram' | 'market_alert'
 }
 
 /** A chart the bank worked out (backend/app/charts.py); drawn by components/ChartSpec. */
@@ -457,7 +457,7 @@ export interface Wealth {
   profile: { level: number; assessed_at: string } | null
 }
 
-export interface Note { id: string; at: string; kind: string; read: boolean; title: string; body: string; suggestion: string | null }
+export interface Note { conversation_id?: string | null; id: string; at: string; kind: string; read: boolean; title: string; body: string; suggestion: string | null }
 
 /** hidden: the code was wiped because it was used or expired (spent), or it was asked for on another device */
 export interface Sms { id: string; at: string; text: string; text_en: string; hidden?: 'spent' | 'other_device' | null }

@@ -1,5 +1,15 @@
 # Project status (29 October 2026)
 
+## Market alerts and guardian unlink repair — 28 November
+
+Markets exposes “Does it fit me?” and “Alert me on sharp moves” beside Buy and AI view. A fresh, checked quote crossing the existing daily threshold (shares 3%, funds 2%, indices 1.5%) creates a notification and a separate `market_alert` conversation atomically. Repeated scans do not duplicate the event; opposite directions have separate events. Price targets also create an alert chat. The initial message records the trigger; “Analyse this alert” invokes the existing AI analysis in that conversation. Opening it marks its notification read. Background alerts do not replace the current chat, including an empty one.
+
+Detection runs after background quote refreshes (30-second sleep plus fetch time); the web Home/Assistant polls notices every six seconds. These are in-app notices, not browser/OS push notifications while the app is closed. The open Mini Program retains its notice polling and can access the shared chat history. No automatic trade or paid model call is made by the scanner.
+
+Guardian Stop now refreshes the parent list; parent End safely succeeds if that same guardian already stopped. Failed network requests retain the family-phone connection and show an error. Both sides poll for revocation, and stale permission forms close. Ownership and permission checks remain enforced.
+
+Validation: 59 market/guardian backend tests and 39 chat/Mini Program channel tests passed; frontend build and Ruff passed. Fourteen browser scenarios passed across the full 13-scenario run and the added empty-chat alert regression. These cover guardian Stop, failed unlink and parent End. Local AI check: AMD alert chat → Analyse → Qwen analysis with chart. Live release checks are reported separately after deployment.
+
 ## WeChat guardian demo integration — 28 November
 
 Integrated Market-AI commits `d98ccc8` and `5351039` into the existing WeChat page without replacing its layout, Mini Program binding card, or optional guardian section. Small transfers no longer send individual family notices. The repeated-payment scenario makes ten ¥200 transfers through the assistant: existing payment tiers and guardian consent still apply, and the daily alert includes both paid and pending amounts.

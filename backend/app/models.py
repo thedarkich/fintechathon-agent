@@ -548,6 +548,7 @@ class Notification(SQLModel, table=True):
     body_en: str
     suggestion: str | None = None
     suggestion_en: str | None = None
+    conversation_id: str | None = None  # dedicated Foxy thread for a triggered market alert
     read: bool = False
 
 
