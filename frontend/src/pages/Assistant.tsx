@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Mic, PanelLeftOpen, Paperclip, SendHorizontal, SquarePen } from 'lucide-react'
+import { Mic, PanelLeftOpen, Paperclip, SendHorizontal, Square, SquarePen } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { Card, UploadResult } from '../api/types'
 import { useLang } from '../i18n'
@@ -77,8 +77,24 @@ function sidebarStored(): boolean {
   try { return localStorage.getItem(SIDEBAR_KEY) !== 'closed' } catch { return true }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const Recognition: any = typeof window !== 'undefined' ? (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition : undefined
+interface BrowserDictation {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  onend: (() => void) | null
+  start(): void
+  stop(): void
+  abort(): void
+}
+
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => BrowserDictation
+  webkitSpeechRecognition?: new () => BrowserDictation
+}
+const speechWindow = typeof window === 'undefined' ? undefined : window as SpeechWindow
+const Recognition = speechWindow?.SpeechRecognition ?? speechWindow?.webkitSpeechRecognition
 
 export default function Assistant() {
   const { tr, lang } = useLang()
@@ -101,7 +117,20 @@ export default function Assistant() {
   const [attachment, setAttachment] = useState<UploadResult | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
-  const [listening, setListening] = useState(false)
+  const [voice, setVoice] = useState<'idle' | 'listening' | 'stopping'>('idle')
+  const [voiceError, setVoiceError] = useState('')
+  const recorder = useRef<BrowserDictation | null>(null)
+  const stopTimer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    setVoice('idle')
+    setVoiceError('')
+    return () => {
+      window.clearTimeout(stopTimer.current)
+      const active = recorder.current
+      recorder.current = null
+      active?.abort()
+    }
+  }, [conversationId])
   const [hint, setHint] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -196,7 +225,7 @@ export default function Assistant() {
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
-    if (!text.trim() && !attachment) return
+    if (recorder.current || (!text.trim() && !attachment)) return
     const value = text.trim() || tr('What does this receipt say?', '这张小票多少钱')
     setText('')
     const id = attachment?.id
@@ -225,18 +254,57 @@ export default function Assistant() {
   }
   /** Voice input where the browser offers speech recognition; the words land in the box to check before sending. */
   function listen() {
-    if (!Recognition || listening) return
+    const active = recorder.current
+    if (active) {
+      if (voice === 'stopping') return
+      setVoice('stopping')
+      // Allow the final words to arrive, even if the browser delays its end event.
+      stopTimer.current = window.setTimeout(() => {
+        if (recorder.current !== active) return
+        recorder.current = null
+        active.abort()
+        setVoice('idle')
+      }, 1500)
+      active.stop()
+      return
+    }
+    if (!Recognition || pending) return
     const recognition = new Recognition()
+    const prefix = text && !/\s$/.test(text) && lang !== 'zh' ? text + ' ' : text
+    const finish = () => {
+      if (recorder.current !== recognition) return
+      window.clearTimeout(stopTimer.current)
+      recorder.current = null
+      setVoice('idle')
+    }
     recognition.lang = lang === 'zh' ? 'zh-CN' : 'en-US'
+    recognition.continuous = true
     recognition.interimResults = true
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    recognition.onresult = (event: any) => setText(Array.from(event.results).map((r: any) => r[0].transcript).join(''))
-    recognition.onend = () => setListening(false)
-    recognition.onerror = () => setListening(false)
-    setListening(true)
-    recognition.start()
+    recognition.onresult = event => {
+      if (recorder.current !== recognition) return
+      const words = Array.from(event.results, result => result[0].transcript).join('')
+      if (words) setText((prefix + words).slice(0, 2000))
+    }
+    recognition.onend = finish
+    recognition.onerror = event => {
+      if (recorder.current !== recognition) return
+      if (event.error !== 'aborted' && event.error !== 'no-speech') {
+        setVoiceError(event.error === 'not-allowed'
+          ? tr('Allow microphone access in your browser to dictate.', '请在浏览器中允许使用麦克风。')
+          : tr('Voice input was interrupted. Tap the mic to try again.', '语音输入中断，请点麦克风重试。'))
+      }
+      finish()
+    }
+    recorder.current = recognition
+    setVoiceError('')
+    setVoice('listening')
+    try { recognition.start() } catch {
+      finish()
+      setVoiceError(tr('Could not start the microphone. Try again.', '麦克风未能启动，请重试。'))
+    }
   }
 
+  const micLabel = voice === 'idle' ? tr('Start dictation', '开始语音输入') : tr('Stop dictation', '停止语音输入')
   const name = user?.name ?? ''
   const tips = (notes.data?.items ?? []).filter((n) => n.suggestion && !n.read && !n.conversation_id).slice(0, 2)
   const title = chats.data?.items.find((c) => c.id === conversationId)?.title || messages.find((m) => m.role === 'user')?.text || ''
@@ -377,6 +445,7 @@ export default function Assistant() {
               <button type="button" onClick={() => setAttachment(null)} className="rounded-box px-2 py-1 text-ink2 hover:bg-paper2" aria-label={tr('Remove attachment', '移除附件')}>✕</button>
             </div>
           )}
+          {voiceError && <p role="alert" className="mb-2 text-xs text-cinnabar">{voiceError}</p>}
           {uploadError && <p role="alert" className="mb-2 text-xs font-semibold text-cinnabar">{uploadError}</p>}
           <div className="flex items-end gap-2 rounded-tile border border-rule2 bg-card p-1.5 shadow-[0_6px_24px_var(--shadow)] focus-within:border-[var(--action)]">
             <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg" className="sr-only" aria-label={tr('Attach a receipt', '添加小票')} onChange={(e) => void attach(e.target.files?.[0])} />
@@ -384,14 +453,14 @@ export default function Assistant() {
               <Paperclip size={18} className={uploading ? 'step-live' : ''} />
             </button>
             {Recognition && (
-              <button type="button" onClick={listen} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-box ${listening ? 'bg-ink text-field' : 'text-ink2 hover:bg-paper2'}`} aria-label={tr('Speak', '语音输入')} aria-pressed={listening} title={tr('Speak', '语音输入')}>
-                <Mic size={18} />
+              <button type="button" onClick={listen} disabled={voice === 'stopping' || (voice === 'idle' && !!pending)} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-box ${voice !== 'idle' ? 'bg-ink text-field' : 'text-ink2 hover:bg-paper2'}`} aria-label={micLabel} aria-pressed={voice !== 'idle'} title={micLabel}>
+                {voice === 'idle' ? <Mic size={18} /> : <Square size={16} fill="currentColor" />}
               </button>
             )}
-            <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={2000}
+            <textarea ref={box} readOnly={voice !== 'idle'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={2000}
               placeholder={hint ? tr(`e.g. ${hint}`, `例如：${hint}`) : tr('What do you need?', '说说你要办的事…')}
               autoComplete="off" aria-label={tr('Message', '消息')} className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body outline-none focus-visible:outline-none" />
-            <button className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-[var(--action)] text-[var(--action-ink)] disabled:opacity-40" disabled={(!text.trim() && !attachment) || !!pending} aria-label={tr('Send', '发送')}><SendHorizontal size={18} /></button>
+            <button className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-[var(--action)] text-[var(--action-ink)] disabled:opacity-40" disabled={voice !== 'idle' || (!text.trim() && !attachment) || !!pending} aria-label={tr('Send', '发送')}><SendHorizontal size={18} /></button>
           </div>
         </form>
       </div>

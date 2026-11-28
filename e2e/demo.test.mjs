@@ -413,3 +413,40 @@ test('Japan savings compares monthly access and a fixed lump sum without opening
     assert.ok(tab.url().endsWith('#/assistant'));
   } finally { await context.close(); }
 });
+
+
+test('the microphone starts and stops one browser dictation session and leaves an editable draft', async () => {
+  const context = await browser.newContext({ locale: 'zh-CN', storageState: await page.context().storageState() });
+  try {
+    await context.addInitScript(() => {
+      window.SpeechRecognition = class {
+        start() { window.testMic = this; }
+        stop() { this.stopped = true; }
+        abort() { this.aborted = true; }
+      };
+    });
+    const chat = await context.newPage();
+    await chat.goto(BASE + '/#/assistant');
+    const field = chat.locator('main textarea').first();
+    await field.fill('计划：');
+    await chat.getByRole('button', { name: '开始语音输入' }).click();
+    await chat.evaluate(() => window.testMic.onresult({ results: [[{ transcript: '去日本' }]] }));
+    assert.equal(await field.inputValue(), '计划：去日本');
+    await chat.getByRole('button', { name: '停止语音输入' }).click();
+    assert.equal(await chat.evaluate(() => window.testMic.stopped), true);
+    await chat.evaluate(() => {
+      window.testMic.onresult({ results: [[{ transcript: '去日本旅行' }]] });
+      window.testMic.onend();
+    });
+    await chat.getByRole('button', { name: '开始语音输入' }).waitFor();
+    assert.equal(await field.inputValue(), '计划：去日本旅行');
+    await field.fill('修改后的草稿');
+    await chat.getByRole('button', { name: '开始语音输入' }).click();
+    await chat.getByRole('button', { name: '停止语音输入' }).click();
+    await chat.getByRole('button', { name: '开始语音输入' }).waitFor();
+    assert.equal(await chat.evaluate(() => window.testMic.aborted), true);
+    assert.equal(await field.inputValue(), '修改后的草稿');
+  } finally {
+    await context.close();
+  }
+});
