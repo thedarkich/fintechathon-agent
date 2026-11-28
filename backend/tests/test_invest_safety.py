@@ -126,3 +126,23 @@ def test_a_registered_customer_still_starts_balanced_and_a_single_share_is_refus
     assert bank.get("/api/bank/wealth").json()["profile"]["level"] == 3
     text = texts(bank.chat("买1股英伟达"))
     assert "R4" in text and "C3" in text
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_analysis_dates_older_history_instead_of_calling_it_the_latest_session(bank, prices, lang):
+    start = date(2026, 7, 27)
+    with Session(bank.runtime.engine) as session:
+        row = session.get(MarketSeries, "NVDA")
+        row.points = [[(start + timedelta(days=i)).isoformat(), 100 + i / 10, 100, 120, 90, 1000] for i in range(120)]
+        row.points[-1][1] = 95  # an older sharp fall, not the latest quote's session
+        day = row.points[-1][0]
+        session.add(row)
+        session.commit()
+    body = bank.chat("英伟达现在能买吗" if lang == "zh" else "Analyze Nvidia", lang=lang)
+    text = texts(body)
+    assert day in text
+    assert "上一交易日" not in text and "in the last session" not in text
+    card = next(c for m in body["messages"] for c in m.get("cards", []) if c.get("type") == "market_analysis")
+    assert card["history_lagging"] and card["history_date"] == day
+    sides = " ".join(card["sides"]["bull"] + card["sides"]["bear"])
+    assert "上一交易日" not in sides and "in the last session" not in sides

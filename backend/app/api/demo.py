@@ -135,6 +135,7 @@ DEMO_FAMILY = "dev-demo-family"  # the openid of the simulated son's phone ('dev
 SCENARIOS = {"small": ("给王芳转200", "Send Wang Fang 200"), "large": ("给王芳转5000", "Send Wang Fang 5000")}
 SHOP = "康寿堂保健品"  # the many-payments scenario: the kind of shop that targets older customers
 SHOP_FEN, SHOP_TIMES = 68_000, 5
+MANY_TIMES = 10  # ③: the ¥200 transfer this many times over
 
 
 class LangIn(BaseModel):
@@ -145,6 +146,76 @@ class ScenarioIn(BaseModel):
     kind: Literal["small", "large", "many"]
     conversation_id: str | None = Field(default=None, max_length=64)
     lang: Literal["zh", "en"] = "zh"
+
+
+def fresh_day(session: Session, user_id: str) -> int:
+    """Before the scenarios, a day with none of the demo's own payments in it: when the last 24 hours already hold a
+    transfer out or the shop's card payments (an earlier run), the demo clock moves to 09:00 the next morning, or to
+    24 hours after the last such payment if that is later. Otherwise the day's ¥1,000 total (the brief's rule) would put
+    ① at red and the day's check would tell the son before ③ is pressed. Returns the seconds moved (0 if none)."""
+    from datetime import datetime, timedelta
+
+    from sqlmodel import select
+
+    from app.agent import executor
+    from app.agent.core import Ctx
+    from app.bank import analysis
+    from app.models import GuardianAlert, GuardianRequest, Plan, now_iso
+
+    now = clock.now(session, user_id)
+    # a payment of the last run still waiting for the old son is closed quietly first: moving the clock would
+    # otherwise time it out and tell the parent 「家人 30 分钟内没有确认」, which no family did
+    user = session.get(UserAccount, user_id)
+    for request in session.exec(select(GuardianRequest).where(GuardianRequest.user_id == user_id,
+                                                              GuardianRequest.status == "pending")).all():
+        request.status, request.decided_at = "cancelled", now_iso()
+        session.add(request)
+        for a in session.exec(select(GuardianAlert).where(GuardianAlert.request_id == request.id)):
+            a.handled, a.handled_at = "cancelled", request.decided_at
+            session.add(a)
+        plan = session.get(Plan, request.plan_id)
+        if plan is not None and plan.status == "awaiting_guardian":
+            executor.cancel(Ctx(session=session, user=user, now=now, lang=plan.lang, plan=plan), plan, rollback=False)
+        audit.append(session, user_id, "demo_reset", {"closed_request": request.id})
+    since = now - timedelta(hours=24)
+    earlier = [clock.parse(t.at) for t in analysis.txns_between(session, user_id, since.date(), now.date() + timedelta(days=1))
+               if t.amount_fen < 0 and (t.kind == "transfer_out" or t.counterparty == SHOP) and clock.parse(t.at) > since]
+    if not earlier:
+        return 0
+    target = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), now.tzinfo).replace(hour=9)
+    target = max(target, max(earlier) + timedelta(hours=24, minutes=1))
+    seconds = int((target - now).total_seconds())
+    clock.advance(session, user_id, seconds)
+    audit.append(session, user_id, "demo_clock", {"advanced_seconds": seconds, "why": "guardian_prepare"})
+    return seconds
+
+
+STAGE_FEN = 2_000_000  # before the scenarios the current account holds at least ¥20,000: ② and ③ need ¥7,000 a run
+
+
+def topped_up(session: Session, user_id: str) -> int:
+    """Runs of the scenarios spend the current account down (28 November: ② failed with 余额 ¥840.35). Before the next
+    run it is brought back to STAGE_FEN: from the savings account, an ordinary internal move through the ledger, and
+    only what savings can't cover as a deposit marked 演示资金 (demo accounts only; audited). Returns fen added."""
+    from sqlmodel import select
+
+    from app.bank import ledger
+    from app.models import BankAccount
+
+    current = ledger.checking(session, user_id)
+    need = STAGE_FEN - current.balance_fen
+    if need <= 0:
+        return 0
+    when = clock.now(session, user_id)
+    savings = session.exec(select(BankAccount).where(BankAccount.user_id == user_id, BankAccount.kind == "savings")).first()
+    from_savings = min(need, savings.balance_fen) if savings else 0
+    if from_savings > 0:
+        ledger.move(session, savings, current, from_savings, when=when, memo="演示前补足活期")
+    if need - from_savings > 0:
+        ledger.credit(session, current, need - from_savings, when=when, kind="internal", counterparty="演示资金",
+                      memo="演示前补足活期", category="internal")
+    audit.append(session, user_id, "demo_topup", {"fen": need, "from_savings": from_savings})
+    return need
 
 
 @router.post("/guardian/prepare")
@@ -159,6 +230,8 @@ async def guardian_prepare(request: Request, body: LangIn, user_id: str = Depend
 
     enabled(request, user_id)
     with Session(request.app.state.runtime.engine) as session:
+        moved = fresh_day(session, user_id)
+        added = topped_up(session, user_id)
         for old in guardian.active(session, user_id):
             if old.openid == DEMO_FAMILY:
                 old.revoked_at = now_iso()
@@ -172,7 +245,10 @@ async def guardian_prepare(request: Request, body: LangIn, user_id: str = Depend
         guardian.set_consent(session, row, "confirm", True)
         user = session.get(UserAccount, user_id)
         session.commit()
-        return {"token": token, "ward": user.name[:1] + "*" * max(len(user.name) - 1, 1), "ward_label": "妈妈", "label": "儿子"}
+        if moved:  # what falls due on the new day runs now, as when the clock is moved by hand
+            scheduler.tick(session, user, body.lang)
+        return {"token": token, "ward": user.name[:1] + "*" * max(len(user.name) - 1, 1), "ward_label": "妈妈", "label": "儿子",
+                "new_day": clock.iso(clock.now(session, user_id)) if moved else None, "topup_fen": added}
 
 
 @router.post("/guardian/scenario")
@@ -180,15 +256,12 @@ async def guardian_scenario(request: Request, body: ScenarioIn, user_id: str = D
     """The parent's side of a scenario, as they would do it on their own phone. small / large: the request goes through
     the assistant like any message (the built-in rules read it word for word; no model is called), and the yes is
     given as the parent would give it (a PIN and an SMS code for a red one), so the bank's tiers and the family gate
-    apply exactly as in real use. many: five card payments at a shop, which the day's check tells the family about.
-    Demo accounts only; each run audited as demo_scenario."""
-    from datetime import timedelta
-
+    apply exactly as in real use. many: the small transfer MANY_TIMES over, one after another, each in the chat as the
+    parent's own message; past the day's ¥1,000 (the brief's rule) each further one is red and so waits for the son, and
+    once the day passes the line the son's phone gets the day's notice. Demo accounts only; audited as demo_scenario."""
     from app.agent import executor, guardian, service
     from app.agent.core import Ctx
     from app.agent.executor import PlanError
-    from app.bank import ledger
-    from app.bank.ledger import BankError
     from app.models import Conversation
 
     enabled(request, user_id)
@@ -196,35 +269,40 @@ async def guardian_scenario(request: Request, body: ScenarioIn, user_id: str = D
     with Session(runtime.engine) as session:
         user = session.get(UserAccount, user_id)
         audit.append(session, user_id, "demo_scenario", {"kind": body.kind})
+
+        async def parent_says(words: str, conversation_id: str | None):
+            """One request as the parent would make it, and their yes (one tap, or the PIN and a code when red)."""
+            conversation, _, plan = await service.handle(session, user, runtime.planner, words,
+                                                         conversation_id=conversation_id, lang=body.lang)
+            if plan is not None and plan.status == "awaiting_approval":
+                ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=body.lang, plan=plan)
+                red = plan.tier == "red"
+                try:
+                    plan = executor.approve(ctx, plan, plan.approval_hash, verified=red, method="demo" if red else "confirm")
+                except PlanError as exc:
+                    raise problem(exc.status, exc.en, exc.zh, exc.code) from None
+                if plan.status != "awaiting_guardian":  # waiting for the family: the card says so, no message
+                    service.reply_for_plan(session, ctx, session.get(Conversation, plan.conversation_id), plan)
+            session.commit()
+            return conversation, plan
+
+        words = SCENARIOS["small" if body.kind == "many" else body.kind][0 if body.lang == "zh" else 1]
         if body.kind == "many":
-            now = clock.now(session, user_id)
-            account = ledger.checking(session, user_id)
-            try:
-                for i in range(SHOP_TIMES):
-                    txn = ledger.debit(session, account, SHOP_FEN, when=now - timedelta(minutes=4 * (SHOP_TIMES - 1 - i)),
-                                       kind="card", counterparty=SHOP)
-                    txn.channel = "pos"
-                    session.add(txn)
-            except BankError as exc:
-                raise problem(409, exc.en, exc.zh, exc.code) from None
+            conversation_id, sent, waiting = body.conversation_id, 0, 0
+            for _ in range(MANY_TIMES):
+                conversation, plan = await parent_says(words, conversation_id)
+                conversation_id = conversation.id
+                sent += plan is not None and plan.status == "done"
+                waiting += plan is not None and plan.status == "awaiting_guardian"
             told = guardian.daily_check(session, user_id)
             session.commit()
             zh = body.lang == "zh"
-            return {"kind": "many", "told": told,
-                    "text": (f"妈妈在{SHOP}刷卡 {SHOP_TIMES} 次，每次 ¥{SHOP_FEN / 100:,.2f}。" if zh else
-                             f"Mom paid {SHOP} by card {SHOP_TIMES} times, ¥{SHOP_FEN / 100:,.2f} each.")}
-        words = SCENARIOS[body.kind][0 if body.lang == "zh" else 1]
-        conversation, _, plan = await service.handle(session, user, runtime.planner, words,
-                                                     conversation_id=body.conversation_id, lang=body.lang)
-        if plan is not None and plan.status == "awaiting_approval":
-            ctx = Ctx(session=session, user=user, now=clock.now(session, user_id), lang=body.lang, plan=plan)
-            red = plan.tier == "red"
-            try:
-                plan = executor.approve(ctx, plan, plan.approval_hash, verified=red, method="demo" if red else "confirm")
-            except PlanError as exc:
-                raise problem(exc.status, exc.en, exc.zh, exc.code) from None
-            if plan.status != "awaiting_guardian":  # waiting for the family: the card says so, no message
-                service.reply_for_plan(session, ctx, session.get(Conversation, plan.conversation_id), plan)
+            text = (f"妈妈连着给王芳转了 {MANY_TIMES} 次 ¥200：{sent} 笔直接到账" + (f"，{waiting} 笔超过当天 ¥1,000，等儿子确认" if waiting else "") + "。"
+                    if zh else f"Mom sent Wang Fang ¥200 {MANY_TIMES} times: {sent} went straight through"
+                    + (f", {waiting} passed the day's ¥1,000 and wait for the son" if waiting else "") + ".")
+            return {"kind": "many", "conversation_id": conversation_id, "told": told, "sent": sent, "waiting": waiting,
+                    "text": text}
+        conversation, plan = await parent_says(words, body.conversation_id)
         guardian.daily_check(session, user_id)
         session.commit()
         return {"kind": body.kind, "conversation_id": conversation.id, "plan_id": plan.id if plan else None,

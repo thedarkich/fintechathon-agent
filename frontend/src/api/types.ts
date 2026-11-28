@@ -184,7 +184,7 @@ export interface PlanRow {
 /** A large payment the customer verified, held until a family guardian they chose says yes (亲情守护 · 大额确认). */
 export interface GuardianHold {
   id: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'; who: string
-  expires_at: string; until: string; fen: number; decided_by: string | null; minutes: number
+  expires_at: string; until: string; fen: number; decided_by: string | null; minutes: number; remaining_seconds?: number
 }
 
 export interface ChatResult {

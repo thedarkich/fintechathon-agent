@@ -625,6 +625,8 @@ def analysis_run(ctx: Ctx, r: dict) -> dict:
     benchmark = {"name": iq["name"], "name_en": iq["name_en"], "change_pct": iq["change_pct"],
                  "gap": round(q["change_pct"] - iq["change_pct"], 2)} if same_day else None
     result = {"items": [q], "period": "3m", "series": {"symbol": instrument.symbol, "points": market.series(ctx.session, instrument, 92)},
+              "history_date": bars[-1][0] if bars else None,
+              "history_lagging": bool(bars and bars[-1][0] < market_alerts.session_day(q)),
               "move": moved, "profile": profile_now, "rsi": None if rsi is None else round(rsi, 1), "bars": len(bars), "ms": clock_ms,
               "benchmark": benchmark, "beta": market.beta(ctx.session, instrument),
               "fit": None, "tradable": can_trade(ctx, instrument), "shares": None, "cost_fen": None}
@@ -647,6 +649,17 @@ ADVICE = re.compile(r"建议(?:你|您)?(?:买入|卖出|加仓|减仓|买|卖)|
                     r"|you should (?:buy|sell)|will (?:rise|fall)|price target|stop[- ]loss", re.IGNORECASE)
 
 
+def history_words(lines: list[str], res: dict, zh: bool) -> list[str]:
+    """A delayed daily-bar feed must not be described as the latest quote's session."""
+    day = res.get("history_date")
+    if not day or not res.get("history_lagging"):
+        return lines
+    if zh:
+        return [line.replace("上一交易日", f"历史样本日 {day} ").replace("现价", "该日收盘价") for line in lines]
+    return [line.replace("in the last session", f"on {day}").replace("Volume in the last session", f"Volume on {day}")
+            for line in lines]
+
+
 def analysis_card(ctx: Ctx, r: dict, res: dict) -> dict:
     """The answer's card: the price and its chart, both sides of the facts, and the steps the bank took to get there,
     each with who did it and how long it took. The last step checks the very text shown."""
@@ -660,6 +673,7 @@ def analysis_card(ctx: Ctx, r: dict, res: dict) -> dict:
     warned = STOCK_WARNING[0 if zh else 1] in text
     check_ms = round((time.perf_counter() - t0) * 1000, 1)
     bull, bear = market_analysis.sides(res["move"], res["profile"], zh, show, res.get("rsi"))
+    bull, bear = history_words(bull, res, zh), history_words(bear, res, zh)
     b = res.get("benchmark")
     if b and abs(b["gap"]) >= 2:
         (bull if b["gap"] > 0 else bear).append(
@@ -705,8 +719,11 @@ def analysis_reply(ctx: Ctx, r: dict, res: dict) -> str:
     name = name_of(ctx, q)
     show = lambda v: market.price_text(v, q["currency"], q["kind"])  # noqa: E731
     lines = [quote_line(ctx, q), state_line(ctx, q)]
+    if res.get("history_lagging"):
+        lines.append(ctx.t(f"日线统计截至 {res['history_date']}，早于上面的最新报价；以下历史统计使用该日收盘价。",
+                           f"Daily-bar statistics end on {res['history_date']}, before the latest quote above; historical figures use that close."))
     if res["move"]:
-        lines += market_analysis.move_lines(res["move"], name, zh)
+        lines += history_words(market_analysis.move_lines(res["move"], name, zh), res, zh)
     b = res.get("benchmark")
     if b:
         more = "多跌" if b["gap"] < 0 and q["change_pct"] < 0 else "少跌" if q["change_pct"] < 0 else "多涨" if b["gap"] > 0 else "少涨"
@@ -716,7 +733,7 @@ def analysis_reply(ctx: Ctx, r: dict, res: dict) -> str:
     if res.get("beta"):
         lines.append(market.beta_words(res["beta"], ctx.lang))
     if res["profile"]:
-        lines += market_analysis.profile_lines(res["profile"], zh, show)
+        lines += history_words(market_analysis.profile_lines(res["profile"], zh, show), res, zh)
     if not res["move"] and not res["profile"]:
         lines.append(ctx.t("历史行情还不够一年，暂时不能对照分析。", "There isn't a year of history yet to compare against."))
     if res["fit"]:

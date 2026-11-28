@@ -125,7 +125,7 @@ export default function Markets() {
         <div className="min-w-0 space-y-6">
           {/* the instrument: name, where it trades, price, move, state, and what can be done */}
           <section className="card p-5 max-sm:p-4">
-            {candles.isError ? <LoadError retry={() => void candles.refetch()} /> : !c ? <div className="h-[520px] animate-pulse rounded-box bg-paper2" /> : <>
+            {list.data?.live === false && !c ? <p role="status" className={`${EMPTY} py-12`}>{tr('Market data is disabled on this server. Open a preview with market data enabled to view prices and charts.', '这台服务器未开启行情数据，请使用已开启行情数据的预览查看价格与图表。')}</p> : candles.isError ? <LoadError retry={() => void candles.refetch()} /> : !c ? <div className="h-[520px] animate-pulse rounded-box bg-paper2" /> : <>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">

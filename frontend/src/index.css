@@ -591,3 +591,6 @@ main[tabindex="-1"]:focus { outline: none; }
     transition: background-color .35s ease, color .35s ease, border-color .35s ease, fill .35s ease, box-shadow .35s ease !important;
   }
 }
+
+/* Scenario descriptions need to wrap inside the narrow WeChat cards. */
+.wechat-page .family-demo-outcome { white-space: normal; max-width: 100%; border-radius: 10px; overflow-wrap: anywhere; }

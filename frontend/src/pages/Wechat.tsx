@@ -344,7 +344,7 @@ function FamilyDemoSection() {
     setBusy(key); setMessage('')
     try {
       const said = await task()
-      setDone((d) => [...d, said])
+      setDone((d) => key === 'prepare' ? [said] : [...d, said])
       void qc.invalidateQueries({ queryKey: ['guardians'] })
       void qc.invalidateQueries({ queryKey: ['plans'] })
     } catch (err) {
@@ -355,45 +355,55 @@ function FamilyDemoSection() {
   }
 
   const prepare = () => run('prepare', async () => {
-    keepGuardian(user.id, await api.demoGuardianPrepare(lang))
+    const linked = await api.demoGuardianPrepare(lang)
+    keepGuardian(user.id, linked)
+    void qc.invalidateQueries()  // a new day: balances, Home and the chat read again
+    const added = ((linked.topup_fen ?? 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })
+    const day = linked.new_day ? linked.new_day.slice(5, 16).replace('T', ' ') : ''
     return tr('The son is linked and has both permissions: he can see the bills and confirms large payments.', '儿子已绑定，并开启了两项权限：可以查看账单、大额转账要他确认。')
+      + (day ? tr(` The demo clock moved to ${day}, a new day without the earlier runs' payments.`, `演示时钟已到 ${day}，新的一天，之前演示的付款不算在今天。`) : '')
+      + (linked.topup_fen ? tr(` Added ¥${added} to the current account for this demo (savings first, then demo funds if needed).`, `已为本次演示补足活期 ¥${added}（优先从储蓄转入，不足部分使用演示资金）。`) : '')
   })
   const scenario = (kind: 'small' | 'large' | 'many') => run(kind, async () => {
     const out = await api.demoGuardianScenario(kind, conversationId, lang)
     if (out.conversation_id) void openConversation(out.conversation_id)
-    if (kind === 'many') return out.text ?? ''
-    if (kind === 'small') return tr('Mom sent ¥200 to Wang Fang: it went straight through. The son is only told.', '妈妈给王芳转了 ¥200：直接到账，儿子只收到一条通知。')
+    if (kind === 'many') return (out.text ?? '') + (out.told ? tr(" The son was told: over the day's line.", ' 已提醒儿子：今天超过了提醒线。') : '')
+    const amount = kind === 'small' ? '¥200' : '¥5,000'
+    if (out.status === 'done') return kind === 'small'
+      ? tr("Mom sent ¥200 to Wang Fang: it went straight through. An everyday amount, so the son isn't bothered.", '妈妈给王芳转了 ¥200：直接到账。日常小额，不打扰儿子。')
+      : tr('Mom sent ¥5,000 to Wang Fang: completed.', '妈妈给王芳转了 ¥5,000：已完成。')
     return out.status === 'awaiting_guardian'
-      ? tr('Mom sent ¥5,000 to Wang Fang and verified it: it now waits for the son’s yes.', '妈妈给王芳转 ¥5,000，已输入密码和验证码：现在等儿子确认。')
-      : tr(`Mom sent ¥5,000: ${out.status}. Set up the son first for it to wait.`, `妈妈转 ¥5,000：${out.status}。先点“准备演示”，才会等儿子确认。`)
+      ? tr(`Mom’s ${amount} transfer to Wang Fang is waiting for the son’s approval. Nothing has moved yet.`, `妈妈给王芳的 ${amount} 转账正在等儿子确认，尚未扣款。`)
+      : tr('This request has not completed. Open the main chat to check its status.', '这次请求尚未完成，请打开主聊天查看状态。')
   })
 
   const tiles: { key: 'small' | 'large' | 'many'; n: string; name: string; amount: string; what: string; outcome: string; tone: 'green' | 'amber' | 'red' }[] = [
-    { key: 'small', n: '1', name: tr('A small payment', '小额转账'), amount: '¥200', what: tr('Mom sends Wang Fang', '妈妈转给王芳'), outcome: tr('Goes straight through; the son is only told', '直接到账，只通知儿子'), tone: 'green' },
+    { key: 'small', n: '1', name: tr('A small payment', '小额转账'), amount: '¥200', what: tr('Mom sends Wang Fang', '妈妈转给王芳'), outcome: tr("Goes straight through; the son isn't bothered", '直接到账，不打扰儿子'), tone: 'green' },
     { key: 'large', n: '2', name: tr('A large payment', '大额转账'), amount: '¥5,000', what: tr('Mom sends Wang Fang, with her PIN', '妈妈转给王芳，已输入密码'), outcome: tr('Waits for the son’s yes', '等儿子同意才转出'), tone: 'amber' },
-    { key: 'many', n: '3', name: tr('Many in a day', '一天多笔'), amount: '¥680 × 5', what: tr('Mom pays a health-products shop', '妈妈在保健品店刷卡'), outcome: tr('The son is alerted', '提醒儿子'), tone: 'red' },
+    { key: 'many', n: '3', name: tr('Many in a day', '一天多笔'), amount: '¥200 × 10', what: tr('Mom sends Wang Fang again and again', '妈妈连着给王芳转账'), outcome: tr('Past ¥1,000 they wait; the son is alerted', '超过 ¥1,000 要等，提醒儿子'), tone: 'red' },
   ]
   return (
     <Section title={tr('Demo: three scenarios', '演示场景')} aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Ready', '已准备') : tr('Set up first', '请先准备')}</Badge>}>
       <div className="card space-y-4 p-5 max-sm:p-4" data-testid="family-demo">
         <p className="text-sm text-ink2">{tr('Each tile plays what Mom would do on her own phone; the bank’s rules decide the rest. The son’s side shows on the family phone beside it; the main chat shows Mom’s side.',
           '每一格都是妈妈在自己手机上会做的事，其余全由银行规则决定。儿子那边的反应显示在旁边的“家人的手机”上；主聊天里是妈妈这边看到的内容。')}</p>
+        <p className="text-xs text-ink2">{tr('Set up again cancels pending family confirmations, starts a new demo day when needed, and tops up the current account to ¥20,000 if it is lower. Due scheduled actions may run when the day changes.', '重新准备会取消待家人确认的付款；需要时进入新的演示日，并将不足 ¥20,000 的活期补足。切换日期时，到期的预约操作可能执行。')}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`btn flex-1 ${ready ? 'btn-line' : 'btn-ink'}`} disabled={!!busy} onClick={() => void prepare()}>
-            {busy === 'prepare' ? tr('Setting up…', '准备中…') : ready ? tr('Set up again', '重新准备') : tr('Set up: link the son, both permissions on', '准备演示：绑定儿子，开启两项权限')}</button>
+            {busy === 'prepare' ? tr('Setting up…', '准备中…') : ready ? tr('Set up again', '重新准备') : tr('Prepare family demo', '准备亲情守护演示')}</button>
           <button type="button" className={`btn flex-1 ${ready ? 'btn-ink' : 'btn-line'}`} onClick={() => navigate('/assistant')}>{tr('Go to main chat', '去主聊天')} →</button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-3">
           {tiles.map((t) => (
             <button key={t.key} type="button" disabled={!!busy || !ready} onClick={() => void scenario(t.key)} data-testid={`scenario-${t.key}`}
-              className="flex flex-col items-start gap-1.5 rounded-tile bg-paper2 p-4 text-left transition-shadow hover:shadow-[0_0_0_2px_var(--action)] disabled:opacity-50 disabled:hover:shadow-none">
+              className="flex min-w-0 flex-col items-start gap-1.5 rounded-tile bg-paper2 p-4 text-left transition-shadow hover:shadow-[0_0_0_2px_var(--action)] disabled:opacity-50 disabled:hover:shadow-none">
               <span className="flex w-full items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--action)] text-sm font-semibold text-[var(--action-ink)]" aria-hidden>{t.n}</span>
                 <span className="font-semibold">{busy === t.key ? tr('Working…', '进行中…') : t.name}</span>
               </span>
               <span className="num text-2xl font-semibold leading-tight">{t.amount}</span>
               <span className="text-xs text-ink2">{t.what}</span>
-              <Badge tone={t.tone} className="mt-1">{t.outcome}</Badge>
+              <Badge tone={t.tone} className="family-demo-outcome mt-auto">{t.outcome}</Badge>
             </button>
           ))}
         </div>

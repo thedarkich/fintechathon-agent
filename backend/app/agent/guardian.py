@@ -195,7 +195,8 @@ def request_view(session: Session, request: GuardianRequest | None, lang: str) -
     return {"id": request.id, "status": request.status, "who": zh_who if lang == "zh" else en_who,
             "expires_at": request.expires_at, "until": until.strftime("%H:%M"), "fen": request.fen,
             "decided_by": (request.decided_by if lang == "zh" else en(request.decided_by)) if request.decided_by else None,
-            "minutes": CONFIRM_MINUTES}
+            "minutes": CONFIRM_MINUTES,
+            "remaining_seconds": max(0, int((until - clock.now(session, request.user_id)).total_seconds()))}
 
 
 def hold(ctx, plan: Plan) -> GuardianRequest:
@@ -383,13 +384,13 @@ def set_consent(session: Session, row: Guardian, what: str, on: bool) -> bool:
 # --- with the bills permission: what the family is told about everyday payments ---
 
 DAILY_COUNT = 5  # this many payments out in one day...
-DAILY_FEN = 200_000  # ...adding up to at least ¥2,000: the family is told once that day
+DAILY_FEN = 200_000  # ...adding up to at least ¥2,000: notify again each five additional payments
 OUT_KINDS = ("card", "transfer_out", "direct_debit", "order")  # money leaving to someone else (not own-account moves)
 QUIET = ("consent", "payment_note")  # for information only: no buttons, nothing to buzz about
 
 
 def daily_check(session: Session, user_id: str) -> int:
-    """Many payments in one day (DAILY_COUNT or more, together DAILY_FEN or more) is told once that day to each
+    """Many payments in one day (DAILY_COUNT or more, together DAILY_FEN or more) is told at each group of DAILY_COUNT to each
     guardian the customer lets see their bills: card payments in shops count too, not only what the assistant sent.
     Fixed rules over the bank's own records; the alert lists the biggest payees and offers the protective steps."""
     from collections import Counter
@@ -402,8 +403,15 @@ def daily_check(session: Session, user_id: str) -> int:
     today = clock.now(session, user_id).date()
     txns = [t for t in analysis.txns_between(session, user_id, today, today + timedelta(days=1))
             if t.amount_fen < 0 and t.status == "posted" and t.kind in OUT_KINDS]
-    total = -sum(t.amount_fen for t in txns)
-    if len(txns) < DAILY_COUNT or total < DAILY_FEN:
+    # payments verified today and waiting for the family count too: past the day's ¥1,000 each one waits (confirming
+    # large payments), and many small transfers would otherwise stop short of the line (dated by the bank's clock)
+    waiting = [r for r in session.exec(select(GuardianRequest).where(GuardianRequest.user_id == user_id,
+                                                                     GuardianRequest.status == "pending")).all()
+               if (clock.parse(r.expires_at) - timedelta(minutes=CONFIRM_MINUTES)).date() == today]
+    paid = -sum(t.amount_fen for t in txns)
+    held = sum(r.fen for r in waiting)
+    count, total = len(txns) + len(waiting), paid + held
+    if count < DAILY_COUNT or total < DAILY_FEN:
         return 0
     by_who = Counter()
     times = Counter()
@@ -413,20 +421,32 @@ def daily_check(session: Session, user_id: str) -> int:
     top = by_who.most_common(3)
     zh_top = "、".join(f"{who} ¥{fen / 100:,.2f}" + (f"（{times[who]} 笔）" if times[who] > 1 else "") for who, fen in top)
     en_top = ", ".join(f"{who} ¥{fen / 100:,.2f}" + (f" ({times[who]} payments)" if times[who] > 1 else "") for who, fen in top)
+    if waiting:
+        title = f"{{who}}今天已付 {len(txns)} 笔，还有 {len(waiting)} 笔等你确认，共 ¥{total / 100:,.2f}"
+        title_en = f"{{who}} paid {len(txns)} today and {len(waiting)} more wait for you: ¥{total / 100:,.2f} in all"
+        wait_zh = f"等你确认的 {len(waiting)} 笔共 ¥{held / 100:,.2f}，在上面逐笔同意或拒绝。"
+        wait_en = f"The {len(waiting)} waiting come to ¥{held / 100:,.2f}: approve or decline each above. "
+    else:
+        title = f"{{who}}今天付了 {len(txns)} 笔，共 ¥{total / 100:,.2f}"
+        title_en = f"{{who}} made {len(txns)} payments today, ¥{total / 100:,.2f} in all"
+        wait_zh = wait_en = ""
+    paid_zh = f"已付的最大几笔：{zh_top}。" if top else ""
+    paid_en = f"Biggest paid: {en_top}. " if top else ""
     told = 0
+    # told once for each DAILY_COUNT payments that day (5, then 10, ...): more payments after the alert tell them again
+    step = count // DAILY_COUNT
     for g in watchers:
-        key = f"daily:{g.id}:{today.isoformat()}"
+        key = f"daily:{g.id}:{today.isoformat()}" + (f":{step}" if step > 1 else "")
         if session.exec(select(GuardianAlert).where(GuardianAlert.user_id == user_id, GuardianAlert.key == key)).first():
             continue
         session.add(GuardianAlert(
-            user_id=user_id, kind="daily_activity", guardian_id=g.id, key=key,
-            title=f"{{who}}今天付了 {len(txns)} 笔，共 ¥{total / 100:,.2f}",
-            title_en=f"{{who}} made {len(txns)} payments today, ¥{total / 100:,.2f} in all",
-            body=f"超过了「一天 {DAILY_COUNT} 笔且共 ¥{DAILY_FEN / 100:,.0f}」的提醒线。最大几笔：{zh_top}。"
+            user_id=user_id, kind="daily_activity", guardian_id=g.id, key=key, title=title, title_en=title_en,
+            body=f"超过了「一天 {DAILY_COUNT} 笔且共 ¥{DAILY_FEN / 100:,.0f}」的提醒线。{paid_zh}{wait_zh}"
                  "如果不像是{who}自己的安排，可以先打个电话，或者冻结卡、暂停付款。",
-            body_en=f"Over the line of {DAILY_COUNT} payments and ¥{DAILY_FEN / 100:,.0f} in a day. Biggest: {en_top}. "
+            body_en=f"Over the line of {DAILY_COUNT} payments and ¥{DAILY_FEN / 100:,.0f} in a day. {paid_en}{wait_en}"
                     "If this doesn't sound like {who}, give them a call, or freeze the cards or pause payments."))
-        audit.append(session, user_id, "guardian_alert", {"kind": "daily_activity", "count": len(txns), "fen": total})
+        audit.append(session, user_id, "guardian_alert", {"kind": "daily_activity", "count": count, "fen": total,
+                                                          "waiting": len(waiting)})
         told += 1
     if told:
         session.flush()
@@ -439,6 +459,8 @@ def payment_note(session: Session, user_id: str, transfer: Transfer, plan_id: st
     if plan_id and latest_request(session, plan_id) is not None:
         return
     small = transfer.amount_fen <= 100_000  # within the day's ¥1,000 that needs no PIN
+    if small:
+        return  # everyday amounts aren't the family's business: only many of them in a day is (daily_check)
     for g in consenting(session, user_id, "bills"):
         money = f"¥{transfer.amount_fen / 100:,.2f}"
         session.add(GuardianAlert(

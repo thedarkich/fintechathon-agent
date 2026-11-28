@@ -2,6 +2,7 @@
 their large payments (a red-tier payment the customer has already verified waits for the guardian's 同意 or 拒绝).
 Both permissions are given and taken back only by the customer in the bank app; a guardian can grant neither."""
 
+import pytest
 from conftest import PIN
 from sqlmodel import Session, select
 from test_guardian import alerts, invite, linked_son, son_phone
@@ -255,14 +256,13 @@ def test_prepare_links_the_son_with_both_permissions(bank):
     assert len(bank.client.get("/api/guardians").json()["items"]) == 1
 
 
-def test_a_small_payment_goes_through_and_the_son_is_only_told(bank):
+def test_a_small_payment_goes_through_and_the_son_is_not_bothered(bank):
     son, headers = prepared_son(bank)
     before = checking(bank)
     out = scenario(bank, "small")
     assert out["status"] == "done" and checking(bank) == before - 20_000
-    note = next(a for a in alerts(son, headers)["items"] if a["kind"] == "payment_note")
-    assert "¥200.00" in note["title"] and note["actions"] == [] and not note["handled"]
-    assert not [a for a in alerts(son, headers)["items"] if a["kind"] == "confirm_request"]
+    # an everyday amount: nothing on the son's phone (only many payments in a day is told to him)
+    assert not [a for a in alerts(son, headers)["items"] if a["kind"] in ("payment_note", "confirm_request", "daily_activity")]
 
 
 def test_a_large_payment_waits_for_the_son(bank):
@@ -279,15 +279,87 @@ def test_a_large_payment_waits_for_the_son(bank):
     assert not [a for a in alerts(son, headers)["items"] if a["kind"] == "payment_note"]
 
 
-def test_many_payments_in_a_day_tell_the_son_once(bank):
+def test_many_small_transfers_go_through_the_chat_and_tell_the_son(bank):
+    """③ as the user described it (28 November): Mom sends ¥200 again and again through the assistant, each in the
+    chat; past the day's ¥1,000 each further one waits for the son, and the son's phone gets the day's notice."""
     son, headers = prepared_son(bank)
+    before = checking(bank)
     out = scenario(bank, "many")
-    assert out["told"] == 1
-    [daily] = [a for a in alerts(son, headers)["items"] if a["kind"] == "daily_activity"]
-    assert "康寿堂保健品" in daily["body"] and {"freeze", "pause"} <= set(daily["actions"])
-    assert daily["title"].startswith("妈妈今天付了")
-    assert scenario(bank, "many")["told"] == 0  # once a day
-    assert len([a for a in alerts(son, headers)["items"] if a["kind"] == "daily_activity"]) == 1
+    assert (out["sent"], out["waiting"], out["told"]) == (5, 5, 1)
+    assert checking(bank) == before - 100_000  # only the five that went through
+    items = alerts(son, headers)["items"]
+    [daily] = [a for a in items if a["kind"] == "daily_activity"]
+    assert daily["title"] == "妈妈今天已付 5 笔，还有 5 笔等你确认，共 ¥2,000.00"
+    assert {"freeze", "pause"} <= set(daily["actions"])
+    assert len([a for a in items if a["kind"] == "confirm_request"]) == 5
+    assert not [a for a in items if a["kind"] == "payment_note"]  # the small ones themselves: nothing
+    assert "王芳" in chat_text(bank)
+    assert scenario(bank, "small")["status"] == "awaiting_guardian"
+    assert checking(bank) == before - 100_000
+
+
+@pytest.mark.parametrize("savings_fen", [6_000_000, 10_000])
+def test_preparing_again_tops_up_through_the_ledger_and_reports_it(bank, savings_fen):
+    from app.api.demo import STAGE_FEN
+    from app.models import AuditEntry
+
+    prepared_son(bank)
+    with Session(bank.runtime.engine) as session:
+        current = session.exec(select(BankAccount).where(BankAccount.kind == "checking")).one()
+        savings = session.exec(select(BankAccount).where(BankAccount.kind == "savings")).one()
+        current.balance_fen, savings.balance_fen = 84_035, savings_fen
+        session.add(current)
+        session.add(savings)
+        session.commit()
+        previous_ids = {t.id for t in session.exec(select(Txn))}
+    response = bank.post("/api/demo/guardian/prepare", {"lang": "zh"})
+    assert response.status_code == 200
+    need = STAGE_FEN - 84_035
+    assert response.json()["topup_fen"] == need
+    assert checking(bank) == STAGE_FEN
+    with Session(bank.runtime.engine) as session:
+        savings = session.exec(select(BankAccount).where(BankAccount.kind == "savings")).one()
+        assert savings.balance_fen == savings_fen - min(need, savings_fen)
+        rows = [t for t in session.exec(select(Txn)) if t.id not in previous_ids]
+        assert sum(t.amount_fen for t in rows if t.amount_fen > 0) == need
+        assert sum(t.amount_fen for t in rows if t.amount_fen < 0) == -min(need, savings_fen)
+        extra = [t for t in rows if t.counterparty == "演示资金"]
+        assert sum(t.amount_fen for t in extra) == max(0, need - savings_fen)
+        assert session.exec(select(AuditEntry).where(AuditEntry.kind == "demo_topup")).first() is not None
+    # Preparing twice must not mint additional funds or move more savings.
+    again = bank.post("/api/demo/guardian/prepare", {"lang": "en"})
+    assert again.status_code == 200 and again.json()["topup_fen"] == 0
+    assert checking(bank) == STAGE_FEN
+    assert scenario(bank, "large")["status"] == "awaiting_guardian"
+
+
+def test_preparing_again_closes_a_waiting_payment_quietly(bank):
+    """28 November: after 重新准备 moved the clock, a ¥5,000 still waiting from the run before timed out and the chat
+    said 「家人 30 分钟内没有确认」, which no family did. It is closed quietly now, and nothing is debited."""
+    prepared_son(bank)
+    scenario(bank, "small")  # a payment today, so preparing again moves to a new day
+    before = checking(bank)
+    out = scenario(bank, "large")
+    assert out["status"] == "awaiting_guardian"
+    prepared_son(bank)
+    assert "没有确认" not in chat_text(bank) and checking(bank) == before
+    plan = next(p for p in bank.get("/api/plans").json()["items"] if p["id"] == out["plan_id"])
+    assert plan["status"] == "cancelled"
+
+
+def test_preparing_again_starts_a_clean_day_so_the_scenarios_behave_as_on_stage(bank):
+    """What happened on 28 November: after a few runs, ① ¥200 was held for the son (the day's ¥1,000 total had
+    passed) and the day's notice went to the son when 准备 was pressed, so ③ showed nothing. Preparing again now
+    starts a day without the demo's own payments."""
+    prepared_son(bank)
+    scenario(bank, "large")  # ¥5,000, verified and waiting
+    scenario(bank, "many")
+    son, headers = prepared_son(bank)  # again
+    assert not [a for a in alerts(son, headers)["items"] if a["kind"] == "daily_activity"]  # nothing told yet
+    assert scenario(bank, "small")["status"] == "done"  # ① goes straight through
+    assert not [a for a in alerts(son, headers)["items"] if a["kind"] in ("payment_note", "confirm_request")]
+    assert scenario(bank, "large")["status"] == "awaiting_guardian"  # ② waits for him
+    assert scenario(bank, "many")["told"] == 1  # ③ tells the son when it is pressed
 
 
 def test_without_the_bills_permission_the_day_check_tells_nobody(bank):
@@ -306,3 +378,16 @@ def test_the_stage_scenarios_are_for_demo_accounts_only(bank):
         session.commit()
     assert bank.post("/api/demo/guardian/prepare", {"lang": "zh"}).status_code == 403
     assert bank.post("/api/demo/guardian/scenario", {"kind": "large", "lang": "zh"}).status_code == 403
+
+
+def test_guardian_countdown_uses_the_advanced_demo_clock(bank):
+    prepared_son(bank)
+    scenario(bank, "small")
+    prepared_son(bank)  # yesterday's payment is outside the new demo day
+    out = scenario(bank, "large")
+    hold = bank.get(f"/api/plans/{out['plan_id']}").json()["guardian"]
+    assert 29 * 60 <= hold["remaining_seconds"] <= 30 * 60
+    assert bank.post("/api/demo/advance", {"hours": 0, "to": hold["expires_at"], "lang": "en"}).status_code == 200
+    after = bank.get(f"/api/plans/{out['plan_id']}").json()
+    assert after["status"] == "cancelled"
+    assert after["guardian"]["remaining_seconds"] == 0

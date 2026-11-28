@@ -1,5 +1,14 @@
 # Project status (29 October 2026)
 
+## WeChat guardian demo integration — 28 November
+
+Integrated Market-AI commits `d98ccc8` and `5351039` into the existing WeChat page without replacing its layout, Mini Program binding card, or optional guardian section. Small transfers no longer send individual family notices. The repeated-payment scenario makes ten ¥200 transfers through the assistant: existing payment tiers and guardian consent still apply, and the daily alert includes both paid and pending amounts.
+
+Preparing again cancels pending family requests, advances the demo clock when earlier runs would affect the daily limit, and restores checking to at least ¥20,000 through the ledger (savings first, explicitly labelled demo funds only for the shortfall). These helpers remain demo-account-only. Guardian countdowns use the bank clock, so advancing the demo day still shows the correct 30-minute window. The page explains preparation effects, reports any top-up, clears old scenario outcomes, and reports the actual returned payment status even when a ¥200 payment now requires family approval.
+
+Validation: 92 targeted backend tests passed (guardian, consent, Mini Program, transfers and limits); changed Python files pass Ruff; frontend typecheck/build passes. Local browser checks covered ten ¥200 transfers, another small payment after the threshold, preparing again, a fresh-day small payment, large-payment approval and rejection, and the bank-clock countdown. Follow-up: fixed overflowing English scenario badges with wrapping local to the WeChat cards, stacked cards below the medium breakpoint, and shortened the setup label. Markets now explicitly explains when its server has market data disabled instead of leaving the chart placeholder visible while retries run. Replaced the isolated market-disabled preview with the full local preview on port 8042 (AI and market data enabled). Browser checks confirmed market charts, fund catalogue, institution choice and a ¥1,000 fund review with compliance/verification (cancelled before purchase), plus no horizontal overflow at desktop and 390px phone widths. Latest build passed. Release preparation: full backend suite, browser suite and live-model rehearsals; see `docs/DEMO_DAY.md` for the presentation route. Historical stock-analysis statements now identify the sample date when the daily-bar feed lags the latest quote. Deployment identity and final checks are reported with the release.
+
+
 For whoever continues the work, a person or a Claude Code session. Keep this file current: when something here changes,
 change it here too.
 

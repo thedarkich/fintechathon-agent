@@ -173,7 +173,7 @@ A family member links their own Mini Program with a one-time code the customer g
 Two permissions exist only when the customer turns them on for that one guardian in the bank app (`POST /api/guardians/{id}/consent`, each with the PIN; hiding the bills again needs none, turning confirmation off does, since it removes a protection, and that guardian is told). The guardian's token reaches no route that sets them.
 
 - **Bills** (`sees_bills_at`): `GET /api/channels/miniprogram/guardian/bills` gives a month's spending by category and its transactions, read-only, masked like the Mini Program; no balance, account numbers or notes. Without the permission: `403 NO_CONSENT`. Each read is audited.
-- **A day of many payments**: with the bills permission, 5 or more payments out in one day (cards in shops included) adding up to ¥2,000 or more raise one `daily_activity` alert that day; a transfer that went straight through is a quiet `payment_note`.
+- **A day of many payments**: with the bills permission, 5 or more payments in one day (posted card payments and payments awaiting family confirmation included) adding up to ¥2,000 or more raise a `daily_activity` alert. The alert distinguishes paid amounts from pending amounts and can notify again at each additional group of 5 payments. Individual transfers of ¥1,000 or less do not send a `payment_note`; larger completed transfers without a family-confirmation card can send this quiet informational notice.
 - **Large-payment confirmation** (`confirms_large_at`): see §4. The held payment is a `GuardianRequest` and an alert with 同意 / 拒绝 (`POST /api/channels/miniprogram/guardian/act`, `approve` | `reject`), shown only to the guardians asked.
 
 ## 11. Evaluation support

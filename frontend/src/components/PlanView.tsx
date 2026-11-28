@@ -168,7 +168,8 @@ function useCountdown(until: string | null | undefined): number {
  * when, and how it ended. The customer's own PIN and code were still needed: the family's yes is one more gate. */
 function GuardianNote({ hold, status }: { hold: GuardianHold; status: Plan['status'] }) {
   const { tr } = useLang()
-  const left = useCountdown(hold.status === 'pending' ? hold.expires_at : null)
+  // The plan refreshes every three seconds. Use bank time, which can advance in a demo.
+  const left = hold.remaining_seconds ?? hold.minutes * 60
   if (hold.status === 'pending' && status === 'awaiting_guardian') {
     const mins = Math.ceil(left / 60)
     return (
