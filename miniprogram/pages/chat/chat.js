@@ -7,8 +7,8 @@ const handoff = require('../../utils/handoff')
 const notices = require('../../utils/notices')
 
 const CHIPS = {
-  zh: ['我还有多少钱', '给妈妈转200', '这个月钱主要花在哪了', '有没有可疑的扣款', '下个月儿子生日，帮我存点钱', '分析我的钱包，推荐能买的股票', '基金公司有哪些', '我的定投'],
-  en: ['What is my balance', 'Send 200 to mom', 'Where did my money go this month', 'Any unusual charges',
+  zh: ['规划一万元日本旅行', '英伟达适合我买吗？', '我还有多少钱', '给妈妈转200', '这个月钱主要花在哪了', '有没有可疑的扣款', '下个月儿子生日，帮我存点钱', '分析我的钱包，推荐能买的股票', '基金公司有哪些', '我的定投'],
+  en: ['Plan a ¥10,000 Japan trip', 'Does Nvidia fit my account?', 'What is my balance', 'Send 200 to mom', 'Where did my money go this month', 'Any unusual charges',
     'Save for my son’s birthday next month', 'Analyze my wallet and suggest stocks I can buy', 'Show fund managers', 'My regular investments']
 }
 // 长辈模式: fewer, plainer questions, the scam check first
@@ -116,6 +116,7 @@ Page({
       helloTitle: en ? 'Say it once. Foxy does it.' : '小狐办事，分毫不差',
       helloSub: en ? 'Ask about your money or tell Foxy what to pay. Anything that moves money is confirmed in the Central Union Bank app.'
         : '查余额、看账单、安排转账，说一句就行。动钱的事，都回到中联银行 App 里确认。',
+      services: en ? 'Bank services' : '银行服务',
       tryAsk: en ? 'Try asking:' : '试试问我：',
       confirmIn: en ? 'Confirm in the bank app' : '去 App 里确认',
       red: en ? 'Needs PIN + code' : '需验证',
@@ -430,7 +431,12 @@ Page({
   },
 
   onChip(e) {
-    this.ask(e.currentTarget.dataset.text)
+    const label = e.currentTarget.dataset.text
+    const trip = {
+      'Plan a ¥10,000 Japan trip': "I plan a trip to Japan in one year, budget of 10,000 yuan, but I haven't saved any money yet. Make a plan based on my income and spending.",
+      '规划一万元日本旅行': '我计划一年后去日本旅行，预算10000元，但还没存钱，请根据我平时的收入和消费习惯帮我制定计划'
+    }
+    this.ask(trip[label] || label)
   },
 
   onSend() {

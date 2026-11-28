@@ -12,6 +12,7 @@
     </view>
   </view>
 
+  <navigator url="/pages/services/services" class="service-entry">{{t.services}} ›</navigator>
   <view wx:if="{{!linked}}" class="banner">
     <view class="banner-text">{{t.unlinked}}</view>
     <button class="btn btn-ink small" bindtap="goLink">{{t.link}}</button>

@@ -12,9 +12,10 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from app import clock
+from app import charts, clock, market
 from app.agent import audit, locks, service
-from app.agent.core import Ctx
+from app.agent.actions import REGISTRY
+from app.agent.core import Ctx, Refuse
 from app.api.accounts import throttle
 from app.api.miniprogram import CHANNEL, SKILL, channel_link, skill_trace
 from app.api.security import problem
@@ -24,6 +25,45 @@ from app.channels import wechat
 from app.models import BankAccount, Payee, UserAccount
 
 router = APIRouter(prefix="/api/channels/miniprogram/skill")
+
+# Each entry is an explicit, read-only bank action. Confirmations use the bank app.
+SECTIONS = {
+    'holdings': 'wealth_holdings', 'shares': 'stock_positions', 'funds': 'fund_list', 'monthly': 'invest_plans',
+    'gold': 'gold_quote', 'savings': 'savings_products', 'deposits': 'deposits_list', 'markets': 'market_quote',
+    'cards': 'cards', 'history': 'transactions', 'alerts': 'notifications',
+}
+
+
+@router.get('/sections/{section}')
+def section_view(request: Request, section: str, lang: Literal['zh', 'en'] = 'zh', symbol: str = 'NVDA'):
+    with Session(request.app.state.runtime.engine) as session:
+        user = skill_call(request, session, 'section:' + section[:24], lang)
+        if section not in SECTIONS:
+            raise problem(404, 'Unknown service.', '没有这个服务。', 'UNKNOWN_SECTION')
+        action = REGISTRY[SECTIONS[section]]
+        if action.rule != 'G_QUERY':
+            raise problem(403, 'Use the bank app for this operation.', '请在银行 App 中办理。', 'APP_REQUIRED')
+        ctx = Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang)
+        response = {}
+        args = {}
+        if section == 'markets':
+            response['symbols'] = [{'code': s.symbol, 'name': s.name if lang == 'zh' else s.name_en,
+                                    'detail': ('/fund/' if s.manager else '/stock/') + s.symbol if s.kind != 'index' else ''}
+                                   for s in market.CATALOGUE]
+            if symbol not in market.BY_SYMBOL:
+                raise problem(404, 'Unknown instrument.', '没有这个标的。', 'UNKNOWN_SYMBOL')
+            args = {'symbols': [symbol]}
+        try:
+            resolved = action.resolve(ctx, action.args.model_validate(args))
+            result = action.run(ctx, resolved)
+            card = action.card(ctx, resolved, result) if action.card else None
+            chart = charts.for_card(card, lang)
+            response.update(chart=wechat.masked(chart) if chart else None,
+                            text='' if chart else wechat.mask(action.reply(ctx, resolved, result)))
+        except Refuse as exc:
+            response['text'] = exc.zh if lang == 'zh' else exc.en
+        session.commit()
+        return response
 
 
 class SkillTransferIn(BaseModel):

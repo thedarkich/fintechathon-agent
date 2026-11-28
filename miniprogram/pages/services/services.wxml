@@ -1,0 +1,17 @@
+<view class="wrap">
+  <view wx:if="{{!key}}" class="grid">
+    <button wx:for="{{items}}" wx:key="key" class="tile" data-key="{{item.key}}" bindtap="select">{{item.label}} ›</button>
+  </view>
+  <block wx:else>
+    <view class="title">{{title}}</view>
+    <button wx:if="{{mode !== 'web' && mode !== 'read'}}" class="btn btn-ink" bindtap="native">{{en ? 'Open in WeChat' : '在微信中查看'}}</button>
+    <navigator wx:if="{{mode === 'read' && !linked}}" class="btn" url="/pages/link/link">{{en ? 'Link your bank account' : '绑定银行账户'}}</navigator>
+    <picker wx:if="{{key === 'markets' && symbols.length}}" range="{{symbols}}" range-key="name" value="{{index}}" bindchange="changeSymbol"><view class="tile">{{symbols[index].name}} · {{symbols[index].code}} ▾</view></picker>
+    <view wx:if="{{loading}}" class="copy">{{en ? 'Loading…' : '正在读取…'}}</view>
+    <view wx:if="{{error}}" class="copy">{{error}}<button class="btn" bindtap="load">{{en ? 'Retry' : '重试'}}</button></view>
+    <view wx:if="{{text}}" class="copy"><text user-select>{{text}}</text></view>
+    <chart wx:if="{{chart}}" spec="{{chart}}" bind:action="action" />
+    <button wx:if="{{key === 'markets' && symbols[index].detail}}" class="btn" bindtap="stock">{{en ? 'Stock or fund details in bank' : '银行标的详情'}}</button>
+    <button class="btn" bindtap="bank">{{bankLabel}}</button>
+  </block>
+</view>

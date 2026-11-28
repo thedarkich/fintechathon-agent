@@ -59,6 +59,7 @@ module.exports = {
     return call('POST', '/link', { code, wx_code: wxCode })
   },
   me: () => call('GET', '/me'),
+  section: (key, symbol) => call('GET', '/skill/sections/' + encodeURIComponent(key), { lang: app().globalData.lang, symbol: symbol || 'NVDA' }),
   // continue the bank's conversation for this chat, or start one for a new chat; the reply says which it was
   send: (text, conversation) => call('POST', '/message', Object.assign({ text, lang: app().globalData.lang },
     conversation ? { conversation } : { new: true })),

@@ -634,9 +634,15 @@ def savings_plan_chart(card: dict, lang: str) -> dict:
                      f"put {option['amount_fen'] / 100:.2f} in a fixed deposit for a trip in {card['months']} months") if fixed else
                    t(lang, f"开一个灵活存款叫{card['goal']}，存{option['amount_fen'] / 100:.2f}元",
                      f"open a flexible deposit called {card['goal']} with {option['amount_fen'] / 100:.2f}"))
-            options.append({"label": option["name"], "value": money(option["amount_fen"] if fixed else option["monthly_fen"]),
+            label = option["name"]
+            pick = (card.get("interpretation") or {}).get("recommendation")
+            if option.get("available") and (pick == option["product"] if pick else option.get("recommended")):
+                label += t(lang, " · 小狐建议", " · Foxy suggests")
+            estimate = t(lang, f"{option['date']} 预计 {money(option['balance_fen'])}，含利息 {money(option['interest_fen'])}。",
+                         f"{option['date']}: estimated {money(option['balance_fen'])}, including {money(option['interest_fen'])} interest.")
+            options.append({"label": label, "value": money(option["amount_fen"] if fixed else option["monthly_fen"]),
                             "detail": option["rate"] + " · " + t(lang, "今天一次存入" if fixed else "每月存入", "Lump sum today" if fixed else "Each month"),
-                            "hint": option["pro"] + " " + option["con"] + " " + option["reason"],
+                            "hint": estimate + " " + option["pro"] + " " + option["con"] + " " + option["reason"],
                             "actions": [{"label": t(lang, "核对存款", "Review deposit"), "say": say}] if action else []})
         parts.append({"type": "offers", "rows": options})
     idle = card.get("intent") == "idle"

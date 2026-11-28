@@ -131,7 +131,9 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                         "url": f"/#/confirm/{confirm['plan_id']}"})
             continue
         if any(kind == 'wallet_insight' for _, kind in drawn) and not choices:
-            text = ""
+            # Keep the actual list or answer when the wallet chart is only commentary.
+            if any(kind != 'wallet_insight' for _, kind in drawn):
+                text = ""
             drawn.sort(key=lambda pair: pair[1] != 'wallet_insight')
         if len(drawn) == 1 and drawn[0][1] in charts.SHORT and text and not choices:
             chart, chart_type = drawn[0]

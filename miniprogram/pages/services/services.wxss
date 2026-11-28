@@ -1,0 +1,6 @@
+.wrap { padding: 28rpx; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; }
+.tile { background: var(--card); color: var(--ink); border-radius: 18rpx; font-size: 28rpx; padding: 22rpx; text-align: left; width: 100%; box-sizing: border-box; }
+.title { font-size: 38rpx; font-weight: 700; margin-bottom: 24rpx; }
+.btn, .copy { margin: 18rpx 0; }
+.copy { line-height: 1.6; white-space: pre-wrap; }
