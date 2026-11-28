@@ -15,7 +15,6 @@ import { ReplyText } from '../components/ReplyText'
 import { RequestModal } from '../components/Requests'
 import { useAuth } from '../lib/auth'
 import { useChat } from '../lib/chat'
-import { dictate } from '../lib/dictation'
 import { seconds, stamp, yuan } from '../lib/format'
 import { prepareUpload } from '../lib/upload'
 
@@ -103,15 +102,6 @@ export default function Assistant() {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [listening, setListening] = useState(false)
-  const [voicePhase, setVoicePhase] = useState('')
-  const [voiceError, setVoiceError] = useState('')
-  const voice = useRef<{ stop: () => void; cancel: () => void } | null>(null)
-  const speech = useQuery({ queryKey: ['speech-status', user?.id], enabled: !!user, queryFn: async () => {
-    const response = await fetch('/api/speech/status')
-    return response.ok && (await response.json()).available === true
-  } })
-  useEffect(() => () => { voice.current?.cancel(); voice.current = null }, [])
-
   const [hint, setHint] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -206,7 +196,7 @@ export default function Assistant() {
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
-    if (voice.current || (!text.trim() && !attachment)) return
+    if (!text.trim() && !attachment) return
     const value = text.trim() || tr('What does this receipt say?', '这张小票多少钱')
     setText('')
     const id = attachment?.id
@@ -233,38 +223,18 @@ export default function Assistant() {
       if (fileRef.current) fileRef.current.value = ''
     }
   }
+  /** Voice input where the browser offers speech recognition; the words land in the box to check before sending. */
   function listen() {
-    if (voice.current) { voice.current.stop(); return }
-    if (pending) return
-    setVoiceError('')
-    const draft = text
-    const append = (value: string) => setText((draft + (draft && value && !/\s$/.test(draft) ? ' ' : '') + value).slice(0, 2000))
-    const end = (issue?: string) => {
-      voice.current = null
-      setListening(false)
-      setVoicePhase('')
-      if (issue) setVoiceError(issue === 'microphone' ? tr('Check microphone access, then try again.', '请检查麦克风权限后重试。')
-        : issue === 'empty' ? tr('No speech detected. Try again.', '没有听到语音，请重试。')
-        : tr('Transcription was interrupted. Check your draft and try again.', '语音识别已中断，请核对已识别的文字并重试。'))
-    }
-    setListening(true)
-    if (speech.data) {
-      voice.current = dictate({ phase: setVoicePhase, transcript: append, end })
-      return
-    }
+    if (!Recognition || listening) return
     const recognition = new Recognition()
     recognition.lang = lang === 'zh' ? 'zh-CN' : 'en-US'
     recognition.interimResults = true
-    recognition.onresult = (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) =>
-      append(Array.from(event.results, result => result[0].transcript).join(' '))
-    recognition.onerror = () => end('microphone')
-    recognition.onend = () => end()
-    voice.current = { stop: () => recognition.stop(), cancel: () => {
-      recognition.onend = recognition.onerror = recognition.onresult = null
-      recognition.abort()
-    } }
-    setVoicePhase('listening')
-    try { recognition.start() } catch { end('microphone') }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    recognition.onresult = (event: any) => setText(Array.from(event.results).map((r: any) => r[0].transcript).join(''))
+    recognition.onend = () => setListening(false)
+    recognition.onerror = () => setListening(false)
+    setListening(true)
+    recognition.start()
   }
 
   const name = user?.name ?? ''
@@ -407,25 +377,21 @@ export default function Assistant() {
               <button type="button" onClick={() => setAttachment(null)} className="rounded-box px-2 py-1 text-ink2 hover:bg-paper2" aria-label={tr('Remove attachment', '移除附件')}>✕</button>
             </div>
           )}
-          {voiceError && <p role="alert" className="mb-2 text-xs text-cinnabar">{voiceError}</p>}
-          {listening && <p role="status" className="mb-2 text-xs text-ink2">{voicePhase === 'connecting'
-            ? tr('Connecting microphone…', '正在连接麦克风…') : voicePhase === 'finishing'
-              ? tr('Finishing transcript…', '正在整理文字…') : tr('Listening · tap the mic to finish', '正在听 · 再点麦克风结束')}</p>}
           {uploadError && <p role="alert" className="mb-2 text-xs font-semibold text-cinnabar">{uploadError}</p>}
           <div className="flex items-end gap-2 rounded-tile border border-rule2 bg-card p-1.5 shadow-[0_6px_24px_var(--shadow)] focus-within:border-[var(--action)]">
             <input ref={fileRef} type="file" accept=".pdf,.png,.jpg,.jpeg" className="sr-only" aria-label={tr('Attach a receipt', '添加小票')} onChange={(e) => void attach(e.target.files?.[0])} />
             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box text-ink2 hover:bg-paper2" aria-label={tr('Attach a receipt', '添加小票')} title={tr('Attach a receipt photo or PDF', '添加小票照片或 PDF')}>
               <Paperclip size={18} className={uploading ? 'step-live' : ''} />
             </button>
-            {(speech.data || Recognition) && (
-              <button type="button" onClick={listen} disabled={!!pending || voicePhase === 'finishing'} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-box ${listening ? 'bg-ink text-field' : 'text-ink2 hover:bg-paper2'}`} aria-label={tr('Speak', '语音输入')} aria-pressed={listening} title={speech.data ? tr('Dictate with Alibaba Cloud', '使用阿里云语音输入') : tr('Speak', '语音输入')}>
+            {Recognition && (
+              <button type="button" onClick={listen} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-box ${listening ? 'bg-ink text-field' : 'text-ink2 hover:bg-paper2'}`} aria-label={tr('Speak', '语音输入')} aria-pressed={listening} title={tr('Speak', '语音输入')}>
                 <Mic size={18} />
               </button>
             )}
-            <textarea ref={box} readOnly={listening} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={2000}
+            <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={2000}
               placeholder={hint ? tr(`e.g. ${hint}`, `例如：${hint}`) : tr('What do you need?', '说说你要办的事…')}
               autoComplete="off" aria-label={tr('Message', '消息')} className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-body outline-none focus-visible:outline-none" />
-            <button className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-[var(--action)] text-[var(--action-ink)] disabled:opacity-40" disabled={listening || (!text.trim() && !attachment) || !!pending} aria-label={tr('Send', '发送')}><SendHorizontal size={18} /></button>
+            <button className="flex h-10 w-10 shrink-0 items-center justify-center rounded-box bg-[var(--action)] text-[var(--action-ink)] disabled:opacity-40" disabled={(!text.trim() && !attachment) || !!pending} aria-label={tr('Send', '发送')}><SendHorizontal size={18} /></button>
           </div>
         </form>
       </div>
