@@ -246,17 +246,26 @@ def portfolio_run(ctx: Ctx) -> dict:
     shares = positions_run(ctx, {})
     held_gold = gold_run(ctx)
     bank_funds = bank_positions(ctx)
+    holdings = []
+    for item in products["items"]:
+        holdings.append({"channel": "product", "code": item["code"], "name": item["name"],
+                         "level": item["risk_level"], "value_fen": item["value_fen"]})
+    for item in bank_funds["items"]:
+        holdings.append({"channel": "fund", "code": item["symbol"], "name": item["name"],
+                         "level": item["risk"], "value_fen": item["value_fen"]})
+    for item in shares["items"]:
+        instrument = BY_SYMBOL.get(item["symbol"])
+        holdings.append({"channel": "broker", "code": item["symbol"], "name": name_of(ctx, item),
+                         "level": instrument.risk if instrument else None, "value_fen": item["value_fen"]})
+    for item in held_gold["items"]:
+        holdings.append({"channel": "gold", "code": item["provider"], "name": name_of(ctx, item),
+                         "level": gold_prices.RISK, "value_fen": item["value_fen"]})
+    holdings.sort(key=lambda h: (h["value_fen"] is None, -(h["value_fen"] or 0), h["channel"], h["code"]))
     risk: dict[int, int] = {}
-    for i in bank_funds["items"]:
-        if i["value_fen"] is not None and i["risk"]:
-            risk[i["risk"]] = risk.get(i["risk"], 0) + i["value_fen"]
-    if held_gold["value_fen"]:
-        risk[gold_prices.RISK] = held_gold["value_fen"]
-    for i in products["items"]:
-        risk[i["risk_level"]] = risk.get(i["risk_level"], 0) + i["value_fen"]
-    for i in shares["items"]:
-        if i["value_fen"] is not None and (instrument := BY_SYMBOL.get(i["symbol"])):
-            risk[instrument.risk] = risk.get(instrument.risk, 0) + i["value_fen"]
+    for holding in holdings:
+        if holding["level"] and holding["value_fen"] is not None:
+            level = holding["level"]
+            risk[level] = risk.get(level, 0) + holding["value_fen"]
     total = products["value_fen"] + shares["value_fen"] + held_gold["value_fen"] + bank_funds["value_fen"]
     level = products["profile_level"]
     return {"value_fen": total, "gain_fen": products["gain_fen"] + shares["gain_fen"] + held_gold["gain_fen"] + bank_funds["gain_fen"],
@@ -266,6 +275,7 @@ def portfolio_run(ctx: Ctx) -> dict:
             "products": {"value_fen": products["value_fen"], "gain_fen": products["gain_fen"], "count": len(products["items"])},
             "shares": {"value_fen": shares["value_fen"], "gain_fen": shares["gain_fen"], "count": len(shares["items"]),
                        "unpriced": sum(1 for i in shares["items"] if i["value_fen"] is None)},
+            "holdings": holdings,
             "by_risk": [{"level": k, "value_fen": v, "pct": round(v / total * 100, 1) if total else 0.0}
                         for k, v in sorted(risk.items()) if v],
             "profile_level": level,

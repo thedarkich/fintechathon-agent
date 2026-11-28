@@ -389,7 +389,15 @@ export interface Candles {
 export interface StockHolding { symbol: string; name: string; shares: number; cost_fen: number; value_fen: number | null; gain_fen: number | null }
 
 /** Everything invested: the bank's own products and the shares at the partner broker, one total split by risk level. */
+export interface PortfolioHolding {
+  channel: 'product' | 'fund' | 'broker' | 'gold'
+  code: string
+  name: string
+  level: number | null
+  value_fen: number | null
+}
 export interface Portfolio {
+  holdings: PortfolioHolding[]
   value_fen: number
   gain_fen: number
   products: { value_fen: number; gain_fen: number; count: number }

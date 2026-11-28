@@ -115,6 +115,12 @@ def test_a_one_click_demo_customer_is_a_growth_investor_and_may_buy_a_single_sha
         held = session.exec(select(StockPosition).where(StockPosition.user_id == held_user(demo.client),
                                                         StockPosition.symbol == "NVDA")).one()
         assert held.shares == 1
+    for lang, name in (("en", "Nvidia"), ("zh", "英伟达")):
+        portfolio = demo.get("/api/bank/wealth", lang=lang).json()["portfolio"]
+        nvda = next(h for h in portfolio["holdings"] if h["code"] == "NVDA")
+        assert nvda["name"] == name and nvda["channel"] == "broker" and nvda["level"] == 4
+        assert nvda["value_fen"] > 0
+        assert sum(h["value_fen"] or 0 for h in portfolio["holdings"]) == portfolio["value_fen"]
     # a reset brings back the demo customer as they started, a growth investor
     assert demo.post("/api/demo/reset").status_code == 200
     assert demo.get("/api/bank/wealth").json()["profile"]["level"] == 4

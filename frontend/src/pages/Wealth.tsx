@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { Fund, FundShelf, HeldFund, Holding, InvestPlans, Portfolio, Product } from '../api/types'
+import type { Fund, FundShelf, HeldFund, Holding, InvestPlans, Portfolio, PortfolioHolding, Product } from '../api/types'
 import { useLang } from '../i18n'
 import { LoadError, PageHead } from '../components/bits'
 import { SavingsSection } from '../components/Savings'
@@ -41,13 +41,19 @@ function Figure({ label, value, sub, to }: { label: string; value: ReactNode; su
   return to ? <Link to={to} className="inv-figure hover:bg-[var(--inv-wash)]">{body}</Link> : <div className="inv-figure">{body}</div>
 }
 
-/** Everything invested, in one panel: the bank's own products and the shares at the partner broker. They stay two
- * accounts (a bank in China may not trade shares itself), so the panel shows one total, where each part sits, and
- * how the whole is split by risk level. */
+function holdingUrl(h: PortfolioHolding) {
+  switch (h.channel) {
+    case 'broker': return `/markets?s=${encodeURIComponent(h.code)}`
+    case 'fund': return `/fund/${encodeURIComponent(h.code)}`
+    case 'gold': return '/wealth?tab=gold'
+    case 'product': return '/wealth?tab=bank'
+  }
+}
+
 function Summary({ p }: { p: Portfolio }) {
   const { tr } = useLang()
   const higher = p.by_risk.filter((r) => r.level >= 4).reduce((sum, r) => sum + r.value_fen, 0)
-  const split = p.by_risk.map((r) => `R${r.level} ${r.pct}%`).join(tr(', ', '，'))
+  const brokerHolding = p.holdings.find(h => h.channel === 'broker')
   return (
     <section aria-labelledby="inv-total" className="inv-panel min-w-0 lg:col-span-2">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -65,7 +71,7 @@ function Summary({ p }: { p: Portfolio }) {
         <Figure to="/wealth?tab=bank" label={tr(`Through the bank · ${p.products.count + (p.funds?.count ?? 0)}`, `银行渠道 · ${p.products.count + (p.funds?.count ?? 0)} 只`)}
           value={yuan(p.products.value_fen + (p.funds?.value_fen ?? 0))}
           sub={<span className={tone(p.products.gain_fen + (p.funds?.gain_fen ?? 0))}>{signed(p.products.gain_fen + (p.funds?.gain_fen ?? 0))}</span>} />
-        <Figure to="/wealth?tab=funds" label={tr(`Partner broker · ${p.shares.count}`, `合作券商 · ${p.shares.count} 只`)} value={yuan(p.shares.value_fen)}
+        <Figure to={brokerHolding ? holdingUrl(brokerHolding) : "/markets"} label={tr(`Partner broker · ${p.shares.count}`, `合作券商 · ${p.shares.count} 只`)} value={yuan(p.shares.value_fen)}
           sub={p.shares.count ? <span className={tone(p.shares.gain_fen)}>{signed(p.shares.gain_fen)}</span> : <span className="text-ink2">{tr('Shares and ETFs, real prices', '股票与场内基金 · 真实行情')}</span>} />
         <Figure to="/wealth?tab=gold" label={tr(`Gold · ${p.gold.grams} g`, `黄金 · ${p.gold.grams} 克`)} value={yuan(p.gold.value_fen)}
           sub={p.gold.count ? <span className={tone(p.gold.gain_fen)}>{signed(p.gold.gain_fen)}</span> : <span className="text-ink2">{tr('At the buy-back price', '按回购价计')}</span>} />
@@ -73,21 +79,30 @@ function Summary({ p }: { p: Portfolio }) {
           sub={<span className="text-ink2">{tr('R4–R5 of the total', 'R4–R5 占总市值')}</span>} />
       </div>
 
-      {p.value_fen > 0 && <div className="mt-5">
-        <div className="inv-label mb-2">{tr('By risk level', '风险等级分布')}</div>
-        <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={tr(`By risk level: ${split}`, `按风险等级：${split}`)}>
-          {p.by_risk.map((r) => <span key={r.level} style={{ width: `${(r.value_fen / p.value_fen) * 100}%`, background: risk(r.level) }} />)}
-        </div>
-        <ul className="mt-2 text-sm" aria-hidden>
-          {p.by_risk.map((r) => (
-            <li key={r.level} className="flex items-center gap-2 whitespace-nowrap border-b border-[var(--inv-rule)] py-1.5 last:border-0">
-              <i className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: risk(r.level) }} />
-              <span className="min-w-0 flex-1 text-ink2"><b className="font-semibold text-ink">R{r.level}</b> {tr(RISK_NAME[r.level][1], RISK_NAME[r.level][0])}</span>
-              <span className="num">{yuan(r.value_fen)}</span><span className="num w-14 text-right text-ink2">{r.pct}%</span>
+      <div className="mt-5">
+        <h3 className="inv-label mb-2">{tr('Your holdings', '我的持仓')}</h3>
+        {p.value_fen > 0 && <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+          {p.holdings.filter(h => h.value_fen && h.value_fen > 0).map(h => (
+            <span key={h.channel + h.code} style={{ flex: h.value_fen!, background: h.level ? risk(h.level) : 'var(--inv)' }} />
+          ))}
+        </div>}
+        {p.holdings.length === 0 && <p className="text-sm text-ink2">{tr('No investments held yet.', '暂无投资持仓。')}</p>}
+        <ul aria-label={tr('Your holdings', '我的持仓')} className="mt-2 text-sm">
+          {p.holdings.map(h => (
+            <li key={h.channel + h.code} className="flex items-center gap-2 border-b border-[var(--inv-rule)] py-2 last:border-0">
+              <i aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: h.level ? risk(h.level) : 'var(--inv)' }} />
+              <div className="min-w-0 flex-1">
+                <Link to={holdingUrl(h)} className="break-words font-semibold hover:underline">{h.name}</Link>
+                {(h.channel === 'broker' || h.channel === 'fund') && <span className="block text-xs text-ink2">
+                  {h.code} · {h.channel === 'broker' ? tr('Partner broker', '合作券商') : tr('Through the bank', '银行渠道')}
+                </span>}
+              </div>
+              <span className="num text-right">{h.value_fen === null ? tr('Price unavailable', '暂无报价') : yuan(h.value_fen)}</span>
+              <span className="num w-14 shrink-0 text-right text-ink2">{h.value_fen !== null && p.value_fen > 0 ? `${(100 * h.value_fen / p.value_fen).toFixed(1)}%` : '—'}</span>
             </li>
           ))}
         </ul>
-      </div>}
+      </div>
       {p.above_profile_fen > 0 && p.profile_level && (
         <p className="inv-warn mt-4">{tr(`${yuan(p.above_profile_fen)} is riskier than your profile (C${p.profile_level}).`, `其中 ${yuan(p.above_profile_fen)} 的风险等级高于你的测评（C${p.profile_level}）。`)}</p>
       )}
