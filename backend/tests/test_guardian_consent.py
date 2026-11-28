@@ -295,6 +295,24 @@ def test_many_small_transfers_go_through_the_chat_and_tell_the_son(bank):
     assert "王芳" in chat_text(bank)
 
 
+def test_preparing_again_tops_up_the_current_account(bank):
+    """28 November: after a morning of runs ② failed with 「活期账户余额 ¥840.35，不足以转账 ¥5,000.00」. Preparing
+    again brings the current account back to ¥20,000, from savings first, so every run has the money it needs."""
+    from app.api.demo import STAGE_FEN
+    from app.bank import ledger
+    from app.models import UserAccount
+
+    prepared_son(bank)
+    with Session(bank.runtime.engine) as session:
+        account = ledger.checking(session, session.exec(select(UserAccount)).one().id)
+        account.balance_fen = 84_035
+        session.add(account)
+        session.commit()
+    prepared_son(bank)
+    assert checking(bank) == STAGE_FEN
+    assert scenario(bank, "large")["status"] == "awaiting_guardian"
+
+
 def test_preparing_again_closes_a_waiting_payment_quietly(bank):
     """28 November: after 重新准备 moved the clock, a ¥5,000 still waiting from the run before timed out and the chat
     said 「家人 30 分钟内没有确认」, which no family did. It is closed quietly now, and nothing is debited."""

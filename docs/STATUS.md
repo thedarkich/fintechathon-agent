@@ -1081,6 +1081,10 @@ start or change a payment.
   family as well (dated by the bank's clock), so the son's notice reads 「妈妈今天已付 5 笔，还有 5 笔等你确认，共
   ¥2,000.00」. 重新准备 closes a payment still waiting from the run before quietly (it used to time out on the new day
   and tell Mom 「家人 30 分钟内没有确认」). Checked in the browser. Tests in `test_guardian_consent.py` (19).
+- **The money for every run.** After a morning of runs ② failed with 「活期账户余额 ¥840.35，不足以转账 ¥5,000.00」:
+  the runs had spent the current account down. 准备 / 重新准备 now brings it back to ¥20,000 (`demo.topped_up`),
+  from savings through the ledger (an internal move with its rows), and only what savings can't cover as a deposit
+  marked 演示资金; audited as `demo_topup`. Checked in the browser: 重新准备 → 活期 ¥20,000 → ② waits for the son.
 
 ## Still to do
 

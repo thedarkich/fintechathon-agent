@@ -190,6 +190,34 @@ def fresh_day(session: Session, user_id: str) -> int:
     return seconds
 
 
+STAGE_FEN = 2_000_000  # before the scenarios the current account holds at least ¥20,000: ② and ③ need ¥7,000 a run
+
+
+def topped_up(session: Session, user_id: str) -> int:
+    """Runs of the scenarios spend the current account down (28 November: ② failed with 余额 ¥840.35). Before the next
+    run it is brought back to STAGE_FEN: from the savings account, an ordinary internal move through the ledger, and
+    only what savings can't cover as a deposit marked 演示资金 (demo accounts only; audited). Returns fen added."""
+    from sqlmodel import select
+
+    from app.bank import ledger
+    from app.models import BankAccount
+
+    current = ledger.checking(session, user_id)
+    need = STAGE_FEN - current.balance_fen
+    if need <= 0:
+        return 0
+    when = clock.now(session, user_id)
+    savings = session.exec(select(BankAccount).where(BankAccount.user_id == user_id, BankAccount.kind == "savings")).first()
+    from_savings = min(need, savings.balance_fen) if savings else 0
+    if from_savings > 0:
+        ledger.move(session, savings, current, from_savings, when=when, memo="演示前补足活期")
+    if need - from_savings > 0:
+        ledger.credit(session, current, need - from_savings, when=when, kind="internal", counterparty="演示资金",
+                      memo="演示前补足活期", category="internal")
+    audit.append(session, user_id, "demo_topup", {"fen": need, "from_savings": from_savings})
+    return need
+
+
 @router.post("/guardian/prepare")
 async def guardian_prepare(request: Request, body: LangIn, user_id: str = Depends(require_user)):
     """A demo account's son is linked and given both permissions (bills, confirming large payments) in one tap, as the
@@ -203,6 +231,7 @@ async def guardian_prepare(request: Request, body: LangIn, user_id: str = Depend
     enabled(request, user_id)
     with Session(request.app.state.runtime.engine) as session:
         moved = fresh_day(session, user_id)
+        topped_up(session, user_id)
         for old in guardian.active(session, user_id):
             if old.openid == DEMO_FAMILY:
                 old.revoked_at = now_iso()
