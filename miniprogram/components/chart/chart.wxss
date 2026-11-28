@@ -83,3 +83,19 @@
 .senior .change, .senior .hint, .senior .delta, .senior .axis, .senior .note { font-size: 28rpx; }
 .senior .track { height: 22rpx; }
 .senior .cols { height: 260rpx; }
+
+.bank-card {padding: 24rpx; border-radius: 20rpx; border: 1rpx solid #cfdfd7; background: #f6faf8;}
+.bank-card + .bank-card {margin-top: 18rpx;}
+.bank-head, .bank-limit, .entry-head {display:flex; justify-content:space-between; align-items:baseline; gap:16rpx;}
+.bank-name, .entry-head, .amount {font-weight: 650; color: #182a21;}
+.bank-state, .channel {border-radius: 10rpx; padding: 3rpx 11rpx; background: #e9edf0; color: #354451; font-size: .83em;}
+.bank-state.active {background: #dcefe3; color: #17623d;}
+.bank-tail {color:#365846; letter-spacing: 3rpx; font-variant-numeric:tabular-nums; padding: 4rpx 0 18rpx;}
+.bank-limit {border-top: 1rpx solid #d5e2db; padding-top: 14rpx;}
+.bank-limit, .bank-channels, .entry-at {color: #56665d;}
+.bank-channels {margin-top: 12rpx; display:flex; gap: 8rpx; align-items:center; flex-wrap:wrap;}
+.entry {padding:16rpx 0; overflow-wrap:anywhere;}
+.entry + .entry {border-top:1rpx solid #e0e9e3;}
+.entry-head .amount {flex-shrink:0; font-variant-numeric:tabular-nums;}
+.entry-detail {margin-top:4rpx;}
+.entry-at {font-size:.85em; margin-top:4rpx;}

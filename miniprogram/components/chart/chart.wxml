@@ -13,8 +13,26 @@
   <view wx:for="{{parts}}" wx:for-item="p" wx:for-index="pi" wx:key="pi" class="part">
     <view wx:if="{{p.title}}" class="part-title">{{p.title}}</view>
 
+    <block wx:if="{{p.layout === 'bank_cards'}}">
+      <view wx:for="{{p.rows}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="bank-card">
+        <view class="bank-head">
+          <view class="bank-name">{{c.label}}</view><text class="bank-state {{c.active ? 'active' : ''}}">{{c.state}}</text>
+        </view>
+        <view class="bank-tail">{{c.value}}</view>
+        <view class="bank-limit"><text>{{p.limit_label}}</text><text class="amount">{{c.limit}}</text></view>
+        <view class="bank-channels"><text>{{p.channels_label}}</text><text wx:for="{{c.channels}}" wx:key="*this" class="channel">{{item}}</text><text wx:if="{{!c.channels.length}}" class="channel">{{p.none}}</text></view>
+      </view>
+    </block>
+    <block wx:elif="{{p.layout === 'records'}}">
+      <view wx:for="{{p.rows}}" wx:for-item="r" wx:for-index="ri" wx:key="ri" class="entry">
+        <view class="entry-head"><text>{{r.label}}</text><text wx:if="{{r.value}}" class="amount">{{r.value}}</text></view>
+        <view wx:if="{{r.detail}}" class="entry-detail">{{r.detail}}</view>
+        <view class="entry-at">{{r.hint}}</view>
+      </view>
+    </block>
+
     <!-- money over time: a column per day or month, the highest one marked -->
-    <block wx:if="{{p.type === 'columns'}}">
+    <block wx:elif="{{p.type === 'columns'}}">
       <view class="cols" aria-hidden="true">
         <view wx:for="{{p.points}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="col-slot">
           <view class="col {{c.on ? 'on' : ''}} {{c.h ? '' : 'zero'}}" style="height: {{c.h || 2}}%"></view>

@@ -1,7 +1,14 @@
 <view class="wrap">
-  <view wx:if="{{!key}}" class="grid">
-    <button wx:for="{{items}}" wx:key="key" class="tile" data-key="{{item.key}}" bindtap="select">{{item.label}} ›</button>
-  </view>
+  <block wx:if="{{!key}}">
+    <view wx:for="{{groups}}" wx:key="label" wx:for-item="group" class="service-group">
+      <view class="group-title">{{group.label}}</view>
+      <view class="grid">
+        <button wx:for="{{group.items}}" wx:key="key" class="tile" data-key="{{item.key}}" bindtap="select">
+          <text>{{item.label}}</text><text class="chevron" aria-hidden="true">›</text>
+        </button>
+      </view>
+    </view>
+  </block>
   <block wx:else>
     <view class="title">{{title}}</view>
     <button wx:if="{{mode !== 'web' && mode !== 'read'}}" class="btn btn-ink" bindtap="native">{{en ? 'Open in WeChat' : '在微信中查看'}}</button>
@@ -10,7 +17,9 @@
     <view wx:if="{{loading}}" class="copy">{{en ? 'Loading…' : '正在读取…'}}</view>
     <view wx:if="{{error}}" class="copy">{{error}}<button class="btn" bindtap="load">{{en ? 'Retry' : '重试'}}</button></view>
     <view wx:if="{{text}}" class="copy"><text user-select>{{text}}</text></view>
-    <chart wx:if="{{chart}}" spec="{{chart}}" bind:action="action" />
+    <view wx:if="{{chart}}" class="{{key === 'cards' ? '' : 'read-panel'}}">
+      <chart spec="{{chart}}" bind:action="action" />
+    </view>
     <button wx:if="{{key === 'markets' && symbols[index].detail}}" class="btn" bindtap="stock">{{en ? 'Stock or fund details in bank' : '银行标的详情'}}</button>
     <button class="btn" bindtap="bank">{{bankLabel}}</button>
   </block>

@@ -79,6 +79,45 @@ def t(lang: str, zh: str, en: str) -> str:
     return zh if lang == "zh" else en
 
 
+def native_chart(card: dict | None, lang: str) -> dict | None:
+    """Mini Program presentation of a bank result. Only display fields reach the phone."""
+    kind = (card or {}).get("type")
+    items = (card or {}).get("items") or []
+    if kind == "cards" and items:
+        from app.agent.actions.queries import STATUS
+
+        channels = [("online", "网上支付", "Online"), ("overseas", "境外", "Overseas"),
+                    ("atm", "ATM", "ATM"), ("contactless", "闪付", "Contactless")]
+        limit_label = t(lang, "日限额", "Daily limit")
+        enabled_label = t(lang, "已开通", "Enabled")
+        none = t(lang, "无", "None")
+        rows = []
+        for c in items:
+            enabled = [t(lang, zh, en) for key, zh, en in channels if c.get(key)]
+            state = t(lang, *STATUS.get(c["status"], ("未知", "Unknown")))
+            limit = charts.money(c["daily_limit_fen"])
+            # Standard offer fields also display correctly in older Mini Program previews.
+            rows.append({"label": c["name"], "value": "•••• " + c["last4"], "detail": f"{limit_label} · {limit}",
+                         "hint": f"{state} · {enabled_label}: {', '.join(enabled) or none}",
+                         "state": state, "active": c["status"] == "active", "limit": limit, "channels": enabled})
+        return charts.chart(None, [{"type": "offers", "layout": "bank_cards", "rows": rows, "limit_label": limit_label,
+                                    "channels_label": enabled_label, "none": none}], aria=t(lang, "银行卡", "Cards"))
+    if kind == "notifications" and items:
+        return charts.chart(None, [{"type": "offers", "layout": "records", "rows": [
+            {"label": n["title"], "detail": n["body"], "hint": n["at"][:16].replace("T", " ")} for n in items]}],
+            aria=t(lang, "最新通知", "Recent notifications"))
+    built = charts.for_card(card, lang)
+    if kind == "transactions" and items:
+        rows = [{"label": x["merchant"], "value": charts.signed(x["fen"]) if x["fen"] else charts.money(0),
+                 "hint": x.get("at", "")[:16].replace("T", " "), "detail": t(lang, "已拒绝", "Declined")
+                 if x.get("status") == "declined" else ""} for x in items]
+        count = card.get("count", len(rows))
+        part = {"type": "offers", "layout": "records", "title": t(lang, f"最近 {len(rows)} 笔 · 共 {count} 笔",
+                                               f"Latest {len(rows)} of {count} transactions"), "rows": rows}
+        return charts.chart(None, [part, *(built["parts"] if built else [])], aria=t(lang, "交易记录", "Transactions"))
+    return built
+
+
 def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -> list[dict]:
     """What the chat shows for the assistant's messages of one turn. The Mini Program (mini_program) finds places itself
     and has pages of its own for balances, spending and payees; the other chats link into the bank app."""
@@ -97,7 +136,7 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
         drawn = []
         choices = []
         for card in m.cards or []:
-            if mini_program and (built := charts.for_card(card, lang)) is not None:
+            if mini_program and (built := native_chart(card, lang)) is not None:
                 if card.get("type") == "market_analysis":
                     details = charts.market_analysis_details(card, lang)
                     if details:
@@ -157,6 +196,9 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                 chart = {**chart, "note": lines[-1].strip("（）()")}
                 drawn[0] = (chart, chart_type)
             text = "" if chart.get("big") or chart_type in {"savings_products"} else lines[0]
+        if not choices and len(drawn) == 1 and drawn[0][1] in {"cards", "notifications", "transactions"}:
+            # Keep the query scope and totals above transactions. The rows carry the individual entries.
+            text = text.splitlines()[0] if text and drawn[0][1] == "transactions" else ""
         if text:
             bubble = {"kind": "text", "text": text}
             if mini_program and full_text != text and (cut or not drawn):

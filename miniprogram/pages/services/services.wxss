@@ -3,4 +3,9 @@
 .tile { background: var(--card); color: var(--ink); border-radius: 18rpx; font-size: 28rpx; padding: 22rpx; text-align: left; width: 100%; box-sizing: border-box; }
 .title { font-size: 38rpx; font-weight: 700; margin-bottom: 24rpx; }
 .btn, .copy { margin: 18rpx 0; }
-.copy { line-height: 1.6; white-space: pre-wrap; }
+.read-panel, .copy {background: var(--card); border-radius: 20rpx; padding: 24rpx; box-shadow: var(--shadow);}
+.copy {line-height: 1.6; white-space: pre-wrap; color: var(--ink-2);}
+.service-group + .service-group {margin-top: 34rpx;}
+.group-title {font-weight: 650; margin-bottom: 12rpx;}
+.tile {display:flex; align-items:center; justify-content:space-between; gap:8rpx; box-shadow:var(--shadow); line-height:1.4; min-height:88rpx;}
+.chevron {font-size:36rpx; color:var(--ink-2);}

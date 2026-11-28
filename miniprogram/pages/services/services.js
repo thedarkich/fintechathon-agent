@@ -7,13 +7,13 @@ const sections = [
   ['payees','转账','Transfers','/send','payees'],
   ['spending','收支','Spending','/bills','spending'],
   ['cards','银行卡','Cards','/controls'],
-  ['history','交易记录','Transactions','/ledger'],
+  ['history','交易记录','Transactions','/bills?tab=transactions'],
   ['subscriptions','自动续费','Subscriptions','/subscriptions','web'],
-  ['holdings','银行理财','Bank investments','/wealth'],
+  ['holdings','银行理财','Bank investments','/wealth?tab=bank'],
   ['shares','股票持仓','Share holdings','/markets'],
-  ['funds','基金与管理人','Funds & managers','/wealth'],
-  ['monthly','定投','Monthly investing','/wealth'],
-  ['gold','黄金','Gold','/wealth'],
+  ['funds','基金与管理人','Funds & managers','/wealth?tab=funds'],
+  ['monthly','定投','Monthly investing','/wealth?tab=funds&view=plans'],
+  ['gold','黄金','Gold','/wealth?tab=gold'],
   ['savings','存款选择','Deposit options','/wealth?tab=savings'],
   ['deposits','我的存款','My deposits','/wealth?tab=savings'],
   ['markets','行情与研究','Markets & research','/markets'],
@@ -31,12 +31,17 @@ Page({
   onShow() {
     const en = getApp().globalData.lang === 'en'
     const items = sections.map(([key, zh, label, route, mode]) => ({key, label: en ? label : zh, route, mode: mode || 'read'}))
+    const groups = [
+      {label: api.t('日常银行', 'Everyday banking'), keys: ['accounts','cards','history','payees','spending','subscriptions']},
+      {label: api.t('储蓄与投资', 'Savings & investing'), keys: ['savings','deposits','markets','shares','holdings','funds','monthly','gold']},
+      {label: api.t('提醒与帮助', 'Alerts & support'), keys: ['alerts','guardian','places','help']}
+    ].map(group => ({label:group.label, items:group.keys.map(key => items.find(item => item.key === key))}))
     this.item = items.find(i => i.key === this.key)
     const title = this.item ? this.item.label : api.t('银行服务','Bank services')
     wx.setNavigationBarTitle({title})
-    this.setData({items, key: this.item ? this.key : '', mode: this.item ? this.item.mode : '', title, en,
+    this.setData({items, groups, key: this.item ? this.key : '', mode: this.item ? this.item.mode : '', title, en,
       bankLabel: WEB_VIEW ? api.t('打开银行页面','Open bank screen') : api.t('复制银行页面链接','Copy bank screen link'),
-      chart: null, text: '', error: '', linked: !!getApp().globalData.token})
+      loading: false, symbols: [], index: 0, chart: null, text: '', error: '', linked: !!getApp().globalData.token})
     if (this.item && this.item.mode === 'read' && this.data.linked) this.load()
   },
   onHide() { this.request = null },
@@ -57,7 +62,8 @@ Page({
   select(e) {
     const item = this.data.items.find(i => i.key === e.currentTarget.dataset.key)
     if (!item) return
-    wx.navigateTo({url:'/pages/services/services?key=' + item.key})
+    if (item.mode === 'read' || item.mode === 'web') wx.navigateTo({url:'/pages/services/services?key=' + item.key})
+    else wx.navigateTo({url:'/pages/' + item.mode + '/' + item.mode})
   },
   native() {
     const name = this.item.mode
@@ -79,6 +85,7 @@ Page({
       const pages = getCurrentPages()
       const chat = pages.find(p => p.route === 'pages/chat/chat')
       if (chat) wx.navigateBack({delta:pages.length - pages.indexOf(chat) - 1, success:() => chat.ask(a.say)})
+      else wx.reLaunch({url:'/pages/chat/chat?draft=' + encodeURIComponent(a.say)})
     }
   },
   openRoute(route) {

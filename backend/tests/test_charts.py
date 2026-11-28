@@ -43,6 +43,9 @@ def check_chart(chart):
             assert all(s["w"] >= 1 for s in part["parts"])
         elif part["type"] == "progress":
             assert 0 <= part["w"] <= 100 and part["left"] and part["right"].endswith(("%", "已付", "paid"))
+        elif part.get("layout") == "records":
+            assert part["type"] == "offers" and part["rows"]
+            assert all(row["label"] and row["hint"] and (row.get("value") or row.get("detail")) for row in part["rows"])
         else:
             raise AssertionError(part["type"])
     words = str(chart)

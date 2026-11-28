@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from app import charts, clock, market
+from app import clock, market
 from app.agent import audit, locks, service
 from app.agent.actions import REGISTRY
 from app.agent.core import Ctx, Refuse
@@ -57,7 +57,7 @@ def section_view(request: Request, section: str, lang: Literal['zh', 'en'] = 'zh
             resolved = action.resolve(ctx, action.args.model_validate(args))
             result = action.run(ctx, resolved)
             card = action.card(ctx, resolved, result) if action.card else None
-            chart = charts.for_card(card, lang)
+            chart = wechat.native_chart(card, lang)
             response.update(chart=wechat.masked(chart) if chart else None,
                             text='' if chart else wechat.mask(action.reply(ctx, resolved, result)))
         except Refuse as exc:

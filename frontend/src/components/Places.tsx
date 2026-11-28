@@ -11,7 +11,7 @@ const SOURCE_NAMES: Record<PlaceSource, [string, string]> = {
   amap: ['Amap', '高德地图'], qq: ['Tencent Maps', '腾讯位置服务'], osm: ['OpenStreetMap', 'OpenStreetMap'],
 }
 
-type Where = { lat?: number; lon?: number; status: 'asking' | 'device' | 'refused' | 'named' }
+type Where = { lat?: number; lon?: number; status: 'asking' | 'device' | 'refused' | 'blocked' | 'named' }
 
 // this visit's location, so a second search doesn't ask again (it is never stored)
 let remembered: { lat: number; lon: number } | null = null
@@ -28,7 +28,7 @@ function useWhere(named: boolean) {
         remembered = { lat: position.coords.latitude, lon: position.coords.longitude }
         setWhere({ ...remembered, status: 'device' })
       },
-      () => setWhere({ status: 'refused' }),
+      error => setWhere({ status: error.code === error.PERMISSION_DENIED ? 'blocked' : 'refused' }),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 },
     )
   }
@@ -85,8 +85,11 @@ export function PlacesCard({ what, label, near, party, date, time, searchRef, pi
       {ready && found.isLoading && <p className="px-4 py-4 text-sm text-ink2">{tr('Searching the maps…', '正在地图上搜索…')}</p>}
       {found.error && <p role="alert" className="px-4 py-4 text-sm text-cinnabar">{errorText(found.error, lang)}</p>}
       {data && (data.located === 'fallback' || data.near_missed) && (
-        <p className="border-b border-rule bg-[var(--amber-wash)] px-4 py-2 text-cap">
-          {data.near_missed
+        <p role="status" className="border-b border-rule bg-[var(--amber-wash)] px-4 py-2 text-cap">
+          {where.status === 'blocked' && !near
+            ? tr(`Location access is blocked. Showing results near ${data.label}. Allow location in your browser’s site settings to search near you.`,
+                 `定位权限已关闭，当前显示${data.label}附近的结果。请在浏览器的网站设置中允许定位，再试一次。`)
+            : data.near_missed
             ? tr(`Couldn't find “${near}” on the map, so this searched around ${data.label ?? 'you'}.`, `地图上没找到“${near}”，先按${data.label ?? '你的位置'}搜索。`)
             : tr(`No location shared, so this searched around ${data.label}.`, `没有拿到你的位置，先按${data.label}搜索。`)}
         </p>
