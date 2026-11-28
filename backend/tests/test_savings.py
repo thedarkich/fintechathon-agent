@@ -377,3 +377,12 @@ def test_birthday_timing_already_stated_is_not_asked_again(tmp_path):
         card = card_of(body, "savings_plan")
         assert body["plan"]["status"] == "done" and card["months"] == 1
         assert card["next"]
+
+
+def test_an_empty_model_plan_for_any_request_gets_the_rules_answer(tmp_path):
+    from test_model_planner import bank_with
+
+    bank, _ = bank_with(tmp_path, {"steps": [], "ask": None, "suspicious": False})
+    body = bank.chat("can you show me what I spent on food in the last month, by week", lang="en")
+    assert body["plan"] is not None and body["plan"]["steps"], texts(body)
+    assert "That's not something I can do here" not in texts(body)

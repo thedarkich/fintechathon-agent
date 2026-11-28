@@ -586,6 +586,15 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         proposed, source = offline.plan(clean, ctx.today, suspicious=bool(flags),
                                         attachment=attachment.id if attachment else None), "offline_fallback"
         errors = validate(proposed, planner_text)
+    if source == "ai" and not errors and not attachment and not flags and not proposed.suspicious \
+            and not proposed.steps and proposed.ask is None and proposed.say is None:
+        # the model returned nothing to do, ask or say ('I can't do that' for a request the bank understands): the
+        # built-in rules answer when they read the message as something
+        rules = offline.plan(clean, ctx.today)
+        if rules.steps:
+            audit.append(session, user.id, "plan_overridden", {"model_plan": [], "rules_plan": [s.action for s in rules.steps],
+                                                               "why": "the model returned an empty plan"})
+            proposed, source = rules, "rules"
     if source == "ai" and not errors and not attachment and not flags and not proposed.suspicious:
         savings = offline.stated_savings_goal(clean, ctx.today)
         if savings is not None:
