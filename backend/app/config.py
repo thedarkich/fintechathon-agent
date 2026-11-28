@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     llm_enabled: bool = False
     ai_base_url: str = ""
     ai_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    speech_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    speech_workspace: str = ""
+    speech_key_file: Path | None = Path.home() / ".config" / "cub" / "foxy-speech.key"
     ai_model: str = ""
     # a quicker model from the same provider for plain requests (app/agent/router.py); empty: AI_MODEL plans everything
     ai_fast_model: str = ""

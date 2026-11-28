@@ -2,7 +2,14 @@
 # docker compose -f docker-compose.yml -f fast-model.yml up -d --build
 services:
   api:
+    # Operator-provided speech workspace and key, stored outside the checkout.
+    env_file:
+      - path: ${BANK_SPEECH_DIR:-../../private/speech}/workspace.env
+        required: false
+    volumes:
+      - ${BANK_SPEECH_DIR:-../../private/speech}:/run/foxy-speech:ro
     environment:
+      SPEECH_KEY_FILE: /run/foxy-speech/api-key
       AI_MODEL: qwen3.8-flash
       AI_FAST_MODEL: qwen3.8-flash
       AI_VISION_MODEL: qwen3.8-flash
