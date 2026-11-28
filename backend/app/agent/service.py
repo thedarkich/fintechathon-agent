@@ -621,6 +621,10 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
                 audit.append(session, user.id, "plan_overridden", {"model_plan": sorted(actions), "rules_plan": sorted(required),
                                                                    "why": "the requested stock screen or wallet report was missing"})
                 proposed, source = selection, "rules"
+    if not errors and proposed.steps:
+        proposed, moved = shelf_fund_steps(session, proposed)
+        if moved:
+            audit.append(session, user.id, "plan_adjusted", {"moved": moved, "why": "a 理财 step named a fund on the fund shelf"})
     planned = source_card(source, versions.get("planner"), started, route)
     audit.append(session, user.id, "plan_proposed", {"source": source, "model": versions.get("planner"),
                                                      "plan": proposed.model_dump(exclude={"say"}), "errors": errors, "ms": planned["ms"],
@@ -703,3 +707,30 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     out.append(reply_for_plan(session, ctx, conversation, plan, source=planned))
     session.commit()
     return conversation, out, plan
+
+
+def shelf_fund_steps(session: Session, plan: PlanOut) -> tuple[PlanOut, list[str]]:
+    """The bank's 理财 products (wealth_*) and the fund shelf (fund_*) are two lists; a planner sometimes sends
+    '比较纳指ETF和沪深300ETF' or '买纳指ETF' to the 理财 one, which has no ETFs and answers 'no such product'. A step
+    whose products are all shelf funds is moved to the fund action with the same words; anything else stays."""
+    from app.agent.actions.funds import shelf_lookup
+    from app.agent.resolve import find_product
+
+    def fund(name) -> bool:  # a shelf fund, and not also the exact name of a 理财 product
+        return isinstance(name, str) and bool(name.strip()) and shelf_lookup(name) is not None             and find_product(session, name).value is None
+
+    steps, moved = [], []
+    for step in plan.steps:
+        args, new = step.args, None
+        if step.action == "wealth_compare" and args.get("products") and all(fund(n) for n in args["products"]):
+            new = ("fund_compare", {"symbols": list(args["products"])[:4]})
+        elif step.action == "wealth_subscribe" and fund(args.get("product")):
+            new = ("fund_buy", {"symbol": args["product"], **({"amount_yuan": args["amount_yuan"]} if args.get("amount_yuan") else {})})
+        elif step.action == "wealth_redeem" and fund(args.get("product")):
+            new = ("fund_sell", {"symbol": args["product"], **({"amount_yuan": args["amount_yuan"]} if args.get("amount_yuan") else {})})
+        if new is None:
+            steps.append(step)
+            continue
+        moved.append(f"{step.action}->{new[0]}")
+        steps.append(step.model_copy(update={"action": new[0], "args": new[1]}))
+    return (plan.model_copy(update={"steps": steps}), moved) if moved else (plan, [])

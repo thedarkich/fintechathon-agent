@@ -155,7 +155,7 @@ TIME_NAME = {"us": ("美东时间", "New York time"), "hk": ("香港时间", "Ho
 # a weak alias needs one of these next to it ('腾讯股价', '茅台涨了吗'), and none of the shopping words after it
 MARKET_WORDS = ("股价", "股票", "股份", "市值", "行情", "走势", "k线", "涨", "跌", "收盘", "开盘", "股", "持仓", "指数",
                 "分析", "能买", "该买", "值得买", "能不能买", "入手",
-                "stock", "share", "price", "market cap", "ticker", "quote", "chart")
+                "stock", "share", "price", "market cap", "ticker", "quote", "chart", "doing", "trading", "invest")
 NOT_MARKET = ("视频", "会员", "vip", "音乐", "外卖", "打车", "充电", "手机", "电脑", "显卡", "专卖", "官网", "旗舰店", "耳机",
               "一瓶", "两瓶", "酒")
 # each market's broad index, to set a share's move beside the whole market's on the same session
@@ -178,7 +178,16 @@ def _pattern(alias: str) -> re.Pattern:
     return re.compile(rf"(?<![a-z0-9]){word}(?![a-z0-9])" if re.match(r"^[\x00-\x7f]+$", alias) else word)
 
 
-PATTERNS = [(_pattern(a), i, strong) for i in CATALOGUE for strong, names in ((True, i.aliases), (False, i.weak))
+def _strong(i: Instrument) -> tuple[str, ...]:
+    """The names that are enough on their own: the aliases, and the names the app shows (嘉实沪深300ETF, Kweichow Moutai,
+    TSM), so a customer who repeats what the Markets or Invest page says is understood. A shown name that is also a
+    weak one ('苹果', 'Tesla') stays weak."""
+    weak = {w.lower() for w in i.weak}
+    names = (*i.aliases, i.name, i.name_en, i.symbol)
+    return tuple(dict.fromkeys(n.lower() for n in names if n and n.lower() not in weak))
+
+
+PATTERNS = [(_pattern(a), i, strong) for i in CATALOGUE for strong, names in ((True, _strong(i)), (False, i.weak))
             for a in names]
 
 
@@ -187,14 +196,26 @@ def find(text: str) -> list[Instrument]:
     ('标普500ETF' is the fund, not the index), and a weak name ('腾讯', '苹果') counts only beside a market word."""
     lowered = text.lower()
     market_word = any(w in lowered for w in MARKET_WORDS)
-    hits = []
+    hits, weak_hits = [], []
     for pattern, instrument, strong in PATTERNS:
         for m in pattern.finditer(lowered):
             if not strong:
                 after = lowered[m.end():m.end() + 4]
-                if not market_word or any(w in after for w in NOT_MARKET):
-                    continue
+                if not any(w in after for w in NOT_MARKET):
+                    weak_hits.append((m.start(), m.end(), instrument))
+                continue
             hits.append((m.start(), m.end(), instrument))
+    if market_word or hits:  # a weak name counts beside a market word, or beside a name that is enough ('谷歌和Meta')
+        hits += weak_hits
+    else:  # a ticker, or the company's name written as the app shows it, is the share even where the word is weak
+        # ('META现在多少钱', 'Meta怎么样'; not 'meta', '买苹果' or a product after the name: 'Apple iPad', 'Amazon Prime')
+        def shown(h) -> bool:
+            said, instrument = text[h[0]:h[1]], h[2]
+            if said == instrument.symbol:
+                return True
+            names = [n for n in (instrument.name, instrument.name_en) if n.isascii() and n[:1].isupper()]
+            return said in names and not re.match(r"\s*[A-Za-z]", text[h[1]:])
+        hits += [h for h in weak_hits if shown(h)]
     chosen: list[tuple[int, int, Instrument]] = []
     for start, end, instrument in sorted(hits, key=lambda h: (-(h[1] - h[0]), h[0])):
         if all(end <= s or start >= e for s, e, _ in chosen):

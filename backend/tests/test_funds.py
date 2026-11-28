@@ -285,3 +285,63 @@ def test_the_source_s_day_figures_are_kept_for_china_listed_funds():
 def test_the_chart_page_says_which_instruments_have_a_fund_page(bank, prices):
     assert bank.get("/api/market/candles/510300").json()["fund"] is True
     assert bank.get("/api/market/candles/NVDA").json()["fund"] is False
+
+
+# --- comparing shelf funds: '帮我比较一下纳指ETF和沪深300ETF' was answered 'no product 纳指ETF' (the 理财 list has no ETFs)
+
+NASDAQ = ("纳指ETF国泰", "513100", 2.108, 2.073, "20261126155906", None)
+COMPARE = "帮我比较一下纳指ETF和沪深300ETF，它们有什么区别？"
+
+
+def test_comparing_two_shelf_funds_lists_both_with_what_each_follows(bank, prices, monkeypatch):
+    monkeypatch.setitem(PRICES, "513100", NASDAQ)
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=80, series=80)
+    assert offline.plan(COMPARE, date(2026, 11, 28)).steps[0].action == "fund_compare"
+    body = bank.chat(COMPARE)
+    said = texts(body)
+    assert "没有找到产品" not in said and "纳斯达克100指数" in said and "沪深300指数" in said, said
+    assert "汇率风险" in said and "不是买哪只的建议" in said
+    card = card_of(body, "funds")
+    assert card["compare"] and [x["symbol"] for x in card["items"]] == ["513100", "510300"]
+
+
+def test_two_funds_on_the_same_index_are_said_to_move_together(bank, prices, monkeypatch):
+    monkeypatch.setitem(PRICES, "159919", ("沪深300ETF嘉实", "159919", 4.343, 4.300, "20261126155906", None))
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=80, series=80)
+    said = texts(bank.chat("510300和159919有什么区别"))
+    assert "跟踪同一个指数" in said, said
+
+
+@pytest.mark.parametrize("model_step, action", [
+    ({"action": "wealth_compare", "args": {"products": ["纳指ETF", "沪深300ETF"]}}, "fund_compare"),
+    ({"action": "wealth_subscribe", "args": {"product": "纳指ETF", "amount_yuan": 1000}}, "fund_buy"),
+])
+def test_a_model_step_that_sends_shelf_funds_to_the_wealth_list_is_moved_to_the_fund_action(tmp_path, monkeypatch, model_step, action):
+    from test_model_planner import bank_with
+
+    for symbol, row in {**FUNDS, "513100": NASDAQ}.items():
+        monkeypatch.setitem(PRICES, symbol, row)
+    bank, _ = bank_with(tmp_path, {"steps": [{"id": "s1", **model_step}]})
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=80, series=80)
+    body = bank.chat(COMPARE)
+    assert "没有找到产品" not in texts(body), texts(body)
+    assert [s["action"] for s in body["plan"]["steps"]] == [action], body["plan"]
+
+
+def test_the_bank_s_own_products_stay_on_the_wealth_list(bank):
+    from app.agent.planner import PlanOut
+    from app.agent.service import shelf_fund_steps
+
+    plan = PlanOut.model_validate({"steps": [{"id": "s1", "action": "wealth_compare", "args": {"products": ["货币基金", "债券基金"]}}]})
+    with Session(bank.runtime.engine) as session:
+        kept, moved = shelf_fund_steps(session, plan)
+    assert moved == [] and kept.steps[0].action == "wealth_compare"
+
+
+def test_without_enough_closes_the_comparison_doesn_t_say_which_swung_less(bank, monkeypatch):
+    monkeypatch.setitem(PRICES, "513100", NASDAQ)
+    for symbol, row in FUNDS.items():
+        monkeypatch.setitem(PRICES, symbol, row)
+    market.refresh(bank.runtime.engine, FakeMarket(), checks=80, series=0)
+    said = texts(bank.chat(COMPARE))
+    assert "比不出哪只波动更小" in said and "波动差不多" not in said and "波动更小的是" not in said, said

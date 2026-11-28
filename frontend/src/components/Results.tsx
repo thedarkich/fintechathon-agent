@@ -496,7 +496,7 @@ export function Result({ card, explanation }: { card: Card; explanation?: string
           }))} />
           <div className="flex flex-wrap gap-2">
             <Link to="/wealth" className="btn btn-line py-1 text-cap">{tr('All funds by company →', '按基金公司看全部 →')}</Link>
-            {first && <Ask text={tr(`Invest 1000 a month in ${first.symbol}`, `每月定投1000元${first.name_zh}`)} />}
+            {first && !card.compare && <Ask text={tr(`Invest 1000 a month in ${first.symbol}`, `每月定投1000元${first.name_zh}`)} />}
           </div>
         </div>
       )

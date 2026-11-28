@@ -1000,7 +1000,8 @@ def fund_plan(text: str, money: list[float]) -> PlanOut | None:
     shelf = has(text, *FUND_SHELF_WORDS)
     manager = next((code for code, (zh, en) in market.MANAGERS.items() if zh.removesuffix("基金") in text or en.lower() in text.lower()), None)
     fundish = has(text, "基金", "etf", "fund")
-    if shelf or (manager and fundish and not (found and found[0].manager is None)):
+    one_fund = found and found[0].manager is not None and not has(text, "有哪些", "哪些", "都有", "有什么基金", "所有", "全部", "list", "which funds", "all funds")
+    if shelf or (manager and fundish and not (found and found[0].manager is None) and not one_fund):  # '嘉实沪深300ETF怎么样': that fund
         if found and not shelf and has(text, "买", "buy", "卖", "sell", "股价", "行情", "price"):
             return None  # '买100股上证50ETF': the share purchase, not the list
         group = next((g for g, words in FUND_GROUP_WORDS if has(text, *words)), None)
@@ -1066,6 +1067,10 @@ def stocks(text: str, money: list[float]) -> PlanOut | None:
             return one("market_quote", {"symbols": groups, "period": stock_period(text)})
         return None
     symbols = [i.symbol for i in found]
+    shelf = [i.symbol for i in found if i.manager is not None]
+    if len(shelf) >= 2 and has(text, "对比", "比较", "比一比", "有什么区别", "区别", "哪个好", "哪个更", "哪只好", "哪只更", "compare",
+                               "difference between", "which is better", "which one is better", " vs "):
+        return one("fund_compare", {"symbols": shelf[:4]})  # '比较纳指ETF和沪深300ETF': shelf funds, not the 理财 list
     if (m := re.search(r"(跌到|跌破|跌至|低于|降到|涨到|涨破|涨至|高于|超过|到)\s*[$¥]?\s*(\d+(?:\.\d+)?)", text)) \
             and has(text, "提醒", "告诉我", "通知我", "叫我"):
         return one("price_alert", {"symbol": symbols[0], "price": float(m.group(2)),

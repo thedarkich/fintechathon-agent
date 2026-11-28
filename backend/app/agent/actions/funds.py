@@ -193,6 +193,121 @@ register(Action(
 ))
 
 
+# --- comparing funds on the shelf ---
+
+
+class CompareArgs(Args):
+    symbols: list[str] = Field(min_length=2, max_length=4)
+
+
+def shelf_lookup(name: str) -> market.Instrument | None:
+    """A fund on the shelf from a name or code the planner passed on ('纳指ETF', '513100', '沪深300ETF')."""
+    instrument = market.lookup(name)
+    if instrument is not None and instrument.manager is not None:
+        return instrument
+    found = [i for i in market.find(name) if i.manager is not None]
+    return found[0] if len(found) == 1 else None
+
+
+def compare_resolve(ctx: Ctx, args: CompareArgs) -> dict:
+    symbols: list[str] = []
+    for name in args.symbols:
+        instrument = shelf_lookup(name)
+        if instrument is None:
+            raise Refuse("NOT_A_SHELF_FUND", f"“{name}”不是本行代销的基金，没法放在一起比。看全部基金可以说“基金公司有哪些”。",
+                         f"“{name}” isn't one of the bank's funds, so it can't be compared here. Ask which fund companies "
+                         "there are to see them all.")
+        if instrument.symbol not in symbols:
+            symbols.append(instrument.symbol)
+    if len(symbols) < 2:
+        raise Refuse("SAME_FUND", "这两个说的是同一只基金。", "Those are the same fund.")
+    return {"symbols": symbols}
+
+
+def compare_run(ctx: Ctx, r: dict) -> dict:
+    p = profile(ctx)
+    level = p.level if p else None
+    items = []
+    for symbol in r["symbols"]:
+        instrument = BY_SYMBOL[symbol]
+        row = funds.profile(ctx.session, instrument, ctx.lang, level)
+        if row is None:
+            raise Refuse("NO_PRICE", f"{instrument.name}暂时没有经核对的价格，稍后再比。",
+                         f"{instrument.name_en} has no checked price yet; try again shortly.")
+        items.append({**row, "bank_fee_bp": funds.bank_fee_bp(instrument)})
+    # the bank's conclusion is a fixed rule, never a pick: the lower risk rating, then the smaller worst fall in a year
+    worst = lambda x: x["max_dd_1y"] if x["max_dd_1y"] is not None else 1e9  # noqa: E731
+    steadier = min(items, key=lambda x: (x["risk"], worst(x)))
+    same_risk = all(x["risk"] == steadier["risk"] for x in items)
+    unknown = same_risk and any(x["max_dd_1y"] is None for x in items)  # not enough closes to say which swung more
+    alike = same_risk and not unknown and all(abs(worst(x) - worst(steadier)) < 1 for x in items)
+    return {"items": items, "level": level, "steadier": None if alike or unknown else steadier["symbol"], "unknown": unknown}
+
+
+def compare_reply(ctx: Ctx, r: dict, res: dict) -> str:
+    items = res["items"]
+    zh = ctx.lang == "zh"
+    lines = [ctx.t(f"{len(items)} 只基金对比（真实行情，数字由系统计算）：", f"Comparing {len(items)} funds (real prices; the bank's code works out every figure):")]
+    for x in items:
+        lot = yuan(x["lot_fen"]) if x["lot_fen"] else "—"
+        fee = (f"{x['bank_fee_bp'] / 100:.2f}%" if x["bank_fee_bp"] else ("免申购费" if zh else "no fee"))
+        size = (f"，规模约 {x['size_yi']:,.0f} 亿" if zh else f", about ¥{x['size_yi'] / 10:,.1f}bn in size") if x.get("size_yi") else ""
+        lines.append(ctx.t(
+            f"· {x['name']} {x['symbol']}（{x['manager_name']}）：跟踪{x['tracks'] or x['group_name']}，{x['group_name']}，R{x['risk']}；"
+            f"现价 {x['price_text']}（今日 {pct_text(x['change_pct'])}），近1月 {pct_text(x['r1m'])}、近3月 {pct_text(x['r3m'])}、"
+            f"近1年 {pct_text(x['r1y'])}，近一年最大回撤 {pct_text(-x['max_dd_1y'] if x['max_dd_1y'] is not None else None)}；"
+            f"一手约 {lot}，本行代销申购费 {fee}{size}",
+            f"· {x['name']} {x['symbol']} ({x['manager_name']}): follows the {x['tracks'] or x['group_name']}, {x['group_name']}, "
+            f"R{x['risk']}; {x['price_text']} now ({pct_text(x['change_pct'])} today), 1 month {pct_text(x['r1m'])}, "
+            f"3 months {pct_text(x['r3m'])}, 1 year {pct_text(x['r1y'])}, worst fall in a year "
+            f"{pct_text(-x['max_dd_1y'] if x['max_dd_1y'] is not None else None)}; one lot about {lot}, bank fee to buy {fee}{size}"))
+    tracks = {x["tracks"] for x in items}
+    if len(tracks) == 1 and "" not in tracks:
+        lines.append(ctx.t(f"区别：它们跟踪同一个指数（{items[0]['tracks']}），走势几乎一样，主要差在基金公司、规模、价格和交易活跃度。",
+                           f"The difference: they follow the same index ({items[0]['tracks']}), so they move almost together; "
+                           "what differs is the company, size, price and how much trades."))
+    else:
+        lines.append(ctx.t("区别：它们跟踪的东西不同，所以涨跌不会同步。" + "；".join(f"{x['name']}看的是{x['tracks'] or x['group_name']}" for x in items) + "。",
+                           "The difference: they follow different things, so they won't rise and fall together: "
+                           + "; ".join(f"{x['name']} follows the {x['tracks'] or x['group_name']}" for x in items) + "."))
+    if any(x["group"] == "overseas" for x in items):
+        lines.append(ctx.t("海外 QDII 基金还多一层汇率风险，交易时间和国内市场也不同，有时会有溢价。",
+                           "An overseas (QDII) fund also carries currency risk, trades against markets in other hours, and can trade at a premium."))
+    steadier = next((x for x in items if x["symbol"] == res["steadier"]), None)
+    if res.get("unknown"):
+        lines.append(ctx.t("它们的风险等级相同；历史收盘价还不够，暂时比不出哪只波动更小。这不是买哪只的建议。",
+                           "They carry the same risk rating, and there aren't enough past closes yet to say which swung less. "
+                           "This is not advice on which to buy."))
+    elif steadier is None:
+        lines.append(ctx.t("按风险等级和近一年最大回撤，它们的波动差不多；这只是过去的数据，不代表以后，也不是买哪只的建议。",
+                           "By risk rating and worst fall over the past year, they have swung about as much as each other. "
+                           "That is past data, not a forecast, and not advice on which to buy."))
+    else:
+        lines.append(ctx.t(f"按风险等级和近一年最大回撤，波动更小的是{steadier['name']}；这只是过去的数据，不代表以后，也不是买哪只的建议。",
+                           f"By risk rating and worst fall over the past year, the steadier one has been {steadier['name']}. "
+                           "That is past data, not a forecast, and not advice on which to buy."))
+    above = [x["name"] for x in items if not x["suitable"]]
+    if res["level"] is None:
+        lines.append(ctx.t("买之前需要先做风险测评。", "A risk assessment is needed before buying."))
+    elif above:
+        lines.append(ctx.t(f"{'、'.join(above)}高于你的风险等级，按适当性要求不能买。", f"{', '.join(above)} is above your risk level, so it can't be bought."))
+    lines.append(ctx.t(funds.NOTE[0] + "基金有风险，投资需谨慎。", funds.NOTE[1] + " Funds carry risk."))
+    return "\n".join(lines)
+
+
+register(Action(
+    name="fund_compare", args=CompareArgs,
+    help="Compare 2-4 funds on the bank's fund shelf (ETFs such as 纳指ETF, 沪深300ETF, 黄金ETF, or their six-digit codes): "
+         "what each follows, its company, risk, real price and past changes, worst fall, one lot's cost and fees. "
+         "symbols = names or codes as said. Use this, not wealth_compare, whenever the funds named are ETFs or fund codes. "
+         "Never says which to buy.",
+    resolve=compare_resolve, run=compare_run,
+    describe=lambda ctx, r: ctx.t("对比基金", "Compare funds"), reply=compare_reply,
+    card=lambda ctx, r, res: {"type": "funds", "items": res["items"], "compare": True},
+    examples=["帮我比较一下纳指ETF和沪深300ETF", "黄金ETF和红利ETF有什么区别", "compare 513100 and 510300"],
+))
+
+
 # --- setting up a 定投 ---
 
 

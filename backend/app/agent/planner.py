@@ -213,6 +213,8 @@ Rules:
   customer is asking about something else, fraud or an urgent emergency; a request to build an emergency fund is a savings request.
 - When the customer supplies a market ticker or six-digit fund code, preserve that exact code in symbol.
   Do not replace it with a name or a similar foreign ETF: "标普500ETF 513500" means symbol "513500", never SPY or 标普500ETF.
+- Comparing funds on the fund shelf ("帮我比较一下纳指ETF和沪深300ETF", "黄金ETF和红利ETF有什么区别", "compare 513100 and
+  510300"): fund_compare with symbols as said. wealth_compare is only for the bank's 理财 products, never ETFs.
 - Funds by fund company ("华夏基金有哪些基金", "基金公司有哪些", "有哪些债券ETF", "我能买哪些指数基金"): fund_list with manager,
   group, max_risk or suitable_only as said. 定投, a fixed amount every month into one fund ("每月定投1000元沪深300ETF",
   "每月10号定投500买纳指ETF", "帮我设个定投"): invest_plan_create with symbol only if a fund was named, amount_yuan, day,
