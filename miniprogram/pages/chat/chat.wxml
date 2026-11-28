@@ -1,3 +1,12 @@
+<template name="details">
+  <view wx:if="{{item.full_text || item.detail_chart}}">
+    <button class="answer-toggle" data-id="{{item.id}}" bindtap="toggleDetails">{{item.expanded ? t.less : t.more}}</button>
+    <block wx:if="{{item.expanded}}">
+      <view wx:if="{{item.full_text && item.kind !== 'text'}}" class="answer-detail"><text user-select>{{item.full_text}}</text></view>
+      <chart wx:if="{{item.detail_chart}}" spec="{{item.detail_chart}}" senior="{{senior}}" bind:action="onChartAction" />
+    </block>
+  </view>
+</template>
 <view class="page {{senior ? 'senior' : ''}}">
   <view class="nav" style="padding-top: {{nav.top}}px">
     <view class="nav-row" style="height: {{nav.height}}px; padding-right: {{nav.reserve}}px">
@@ -12,7 +21,7 @@
     </view>
   </view>
 
-  <navigator url="/pages/services/services" class="service-entry">{{t.services}} ›</navigator>
+  <navigator wx:if="{{!items.length}}" url="/pages/services/services" class="service-entry">{{t.services}} ›</navigator>
   <view wx:if="{{!linked}}" class="banner">
     <view class="banner-text">{{t.unlinked}}</view>
     <button class="btn btn-ink small" bindtap="goLink">{{t.link}}</button>
@@ -88,6 +97,7 @@
           <view wx:if="{{!item.closed}}" wx:for="{{item.charts}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="confirm-chart">
             <chart spec="{{c}}" senior="{{senior}}" bind:action="onChartAction" />
           </view>
+          <template is="details" data="{{item, t, senior}}" />
           <!-- 亲情守护 · 大额确认: verified in the app, now waiting for a family guardian's yes -->
           <view wx:if="{{!item.closed && item.family}}" class="needs family-wait">{{item.family}}</view>
           <block wx:elif="{{!item.closed}}">
@@ -135,7 +145,7 @@
       </view>
       <view wx:elif="{{item.kind === 'chart'}}" class="row bot">
         <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
-        <view class="card chart-card"><chart spec="{{item}}" senior="{{senior}}" bind:action="onChartAction" /></view>
+        <view class="card chart-card"><chart spec="{{item}}" senior="{{senior}}" bind:action="onChartAction" /><template is="details" data="{{item, t, senior}}" /></view>
       </view>
 
       <view wx:elif="{{item.kind === 'link'}}" class="row bot">
@@ -179,7 +189,7 @@
 
       <view wx:else class="row bot">
         <image class="avatar" src="/images/foxy-small.png" mode="aspectFit" aria-hidden="true"></image>
-        <view class="bubble theirs"><text user-select>{{item.text}}</text>
+        <view class="bubble theirs"><text user-select>{{item.expanded && item.full_text ? item.full_text : item.text}}</text><template is="details" data="{{item, t, senior}}" />
           <view wx:if="{{canRead && senior}}" class="say inline" data-id="{{item.id}}" bindtap="onSay" aria-role="button" aria-label="{{t.readAloud}}">🔊 {{t.readAloud}}</view>
         </view>
       </view>

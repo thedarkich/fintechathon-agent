@@ -86,7 +86,9 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
     for m in messages:
         if m.role == "user":
             continue
-        text, cut = shorten(for_chat(mask(m.text)), lang) if m.text else ("", False)
+        full_text = mask(m.text or "")
+        text, cut = shorten(for_chat(full_text), lang) if full_text else ("", False)
+        rich_web_card = False
         page = None
         own_page = None
         confirm = None
@@ -96,7 +98,17 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
         choices = []
         for card in m.cards or []:
             if mini_program and (built := charts.for_card(card, lang)) is not None:
+                if card.get("type") == "market_analysis":
+                    details = charts.market_analysis_details(card, lang)
+                    if details:
+                        # The price graph is already visible. Expand just the supporting evidence.
+                        evidence = [p for p in details["parts"] if p["type"] == "facts" and p not in built["parts"]]
+                        if evidence:
+                            built = {**built, "detail_chart": {"parts": evidence}}
                 drawn.append((built, card.get("type")))
+            if mini_program and card.get("type") in {"desk_report", "subscription_review", "transactions", "cards",
+                                                       "receipt_reading", "reservations", "reservation", "anomalies"}:
+                rich_web_card = True
             if card.get("type") == "approval":
                 confirm = card
             elif card.get("type") == "places":
@@ -107,7 +119,9 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                                                                    ("party", card.get("party")), ("date", card.get("date")),
                                                                    ("time", card.get("time"))) if v})
             elif card.get("type") == "knowledge":
-                text += "\n" + t(lang, "来源：", "Source: ") + t(lang, "；", "; ").join(s["title"] for s in card.get("sources", []))
+                sources = "\n" + t(lang, "来源：", "Source: ") + t(lang, "；", "; ").join(mask(s["title"]) for s in card.get("sources", []))
+                text += sources
+                full_text += sources
             elif card.get("type") == "question" and card.get("options"):
                 labels = [o.get("label_zh" if lang == "zh" else "label_en") or str(o.get("value")) for o in card["options"]]
                 if mini_program:
@@ -120,9 +134,10 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                 own_page = MINI_PROGRAM_PAGES.get(card["type"]) if mini_program else None
         if confirm is not None:
             if mini_program:
-                out.extend({"kind": "chart", **masked(chart)} for chart, kind in drawn if kind == 'wallet_insight')
+                out.extend({"kind": "chart", **masked(chart)} for chart, _ in drawn)
             # the card's own text ('请核对：') is for the app; the chat says where the yes happens
             out.append({"kind": "confirm", "plan_id": confirm["plan_id"], "tier": confirm["tier"],
+                        **({"full_text": full_text} if mini_program and full_text else {}),
                         "lines": [mask(s["text"]) for s in confirm["steps"]],
                         "charts": [masked(s["chart"]) for s in confirm["steps"] if s.get("chart")] if mini_program else [],
                         "text": t(lang, "需要你在中联银行 App 里确认：", "This needs your OK in the Central Union Bank app:"),
@@ -143,7 +158,13 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
                 drawn[0] = (chart, chart_type)
             text = "" if chart.get("big") or chart_type in {"savings_products"} else lines[0]
         if text:
-            out.append({"kind": "text", "text": text})
+            bubble = {"kind": "text", "text": text}
+            if mini_program and full_text != text and (cut or not drawn):
+                bubble["full_text"] = full_text
+            out.append(bubble)
+        if drawn and full_text and text != full_text and not (text and cut) and not choices:
+            chart, kind = drawn[0]
+            drawn[0] = ({**chart, "full_text": full_text}, kind)
         for chart, _ in drawn:
             out.append({"kind": "chart", **masked(chart)})
         if choices:
@@ -155,7 +176,10 @@ def replies(messages: list[Message], lang: str, *, mini_program: bool = False) -
         elif places:
             out.append({"kind": "link", "text": t(lang, "在 App 里看附近的地方、订座 →", "See the places and book in the app →"),
                         "url": f"/#{places}"})
-        if own_page:
+        if rich_web_card and getattr(m, "conversation_id", None):
+            out.append({"kind": "link", "text": t(lang, "在银行查看此对话的完整卡片 →", "Open the full card in this bank chat →"),
+                        "url": "/#/assistant?" + urlencode({"conversation": m.conversation_id})})
+        elif own_page:
             out.append({"kind": "link", "text": t(lang, "查看明细 →", "See the details →"), "page": own_page})
         elif page and (cut or m.cards):
             out.append({"kind": "link", "text": t(lang, "在 App 里查看全部 →", "See it all in the app →"), "url": f"/#{page}"})

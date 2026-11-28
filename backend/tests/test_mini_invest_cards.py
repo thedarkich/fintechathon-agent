@@ -88,3 +88,19 @@ def test_current_investment_reads_have_visual_cards(tmp_path, action, kind):
     response = mini(bank, "/message", {"text": "show my options please", "lang": "en", "new": True}, token)
     assert response.status_code == 200
     assert any(r["kind"] == "chart" and r.get("title") == kind for r in response.json()["replies"]), response.text
+
+
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_compact_message_keeps_complete_masked_answer_and_shared_card_link(lang):
+    lines = [f"row {n}" for n in range(16)]
+    msg = Message(conversation_id="same-chat", role="assistant", text="\n".join(lines),
+                  cards=[{"type": "desk_report"}])
+    compact, link = wechat.replies([msg], lang, mini_program=True)
+    assert len(compact["text"].splitlines()) < len(lines)
+    assert compact["full_text"] == msg.text
+    assert link["url"] == "/#/assistant?conversation=same-chat"
+    msg.cards = [{"type": "deposits", "held": []}]
+    msg.text += "\n" + "1234" * 4
+    chart = wechat.replies([msg], lang, mini_program=True)[0]
+    assert chart["kind"] == "chart" and chart["full_text"].endswith("****1234")
+    assert "1234" * 4 not in str(chart)

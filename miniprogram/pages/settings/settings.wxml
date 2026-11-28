@@ -33,6 +33,7 @@
 
   <view class="card group">
     <view class="label">{{t.account}}</view>
+    <navigator class="btn btn-line" url="/pages/services/services">{{t.services}}</navigator>
     <view>{{linked ? t.linkedAs + name : t.notLinked}}</view>
     <button wx:if="{{linked}}" class="btn btn-line danger" bindtap="onUnlink">{{t.unlink}}</button>
     <button wx:else class="btn btn-ink" bindtap="goLink">{{t.link}}</button>

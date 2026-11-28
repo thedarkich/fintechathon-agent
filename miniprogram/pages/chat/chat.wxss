@@ -215,3 +215,7 @@
 .reply-choice { margin: 0; padding: 18rpx 24rpx; min-height: 88rpx; font-size: 26rpx; line-height: 1.4; border-radius: 16rpx; color: #176a44; background: #fff; display: flex; align-items: center; }
 .reply-choice::after { border-color: #c7dfd2; }
 .service-entry { padding: 14rpx 28rpx; background: var(--card); color: var(--green); font-weight: 600; font-size: 26rpx; border-bottom: 1rpx solid var(--rule); }
+
+.answer-toggle { display: inline-block; margin: 10rpx 0 0; padding: 6rpx 0; color: var(--green); background: transparent; font-size: 26rpx; line-height: 1.6; }
+.answer-toggle::after { border: 0; }
+.answer-detail { margin-top: 12rpx; font-size: 28rpx; line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; }

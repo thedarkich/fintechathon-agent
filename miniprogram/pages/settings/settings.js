@@ -26,6 +26,7 @@ Page({
     wx.setNavigationBarTitle({ title: en ? 'Settings' : '设置' })
     this.setData({
       t: {
+        services: en ? 'Bank services' : '银行服务',
         server: en ? 'Bank server' : '银行服务器',
         serverHint: en ? "The bank this Mini Program talks to: the demo server, or a computer running the one-click start (http://127.0.0.1:8000 in DevTools; the start script's phone address on the same Wi-Fi)."
           : '小程序连接的银行：演示服务器，或运行一键启动的电脑（开发者工具里用 http://127.0.0.1:8000；手机用启动脚本打印的“手机打开”地址，连同一个 Wi-Fi）。',

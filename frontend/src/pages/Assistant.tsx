@@ -115,7 +115,11 @@ export default function Assistant() {
   useEffect(() => {
     const ask = params.get('ask')
     const example = params.get('hint')
-    if (ask && !asked.current) {
+    const sharedChat = params.get('conversation')
+    if (sharedChat) {
+      setParams({}, { replace: true })
+      void openConversation(sharedChat)
+    } else if (ask && !asked.current) {
       asked.current = true
       setParams({}, { replace: true })
       void send(ask)
@@ -124,7 +128,7 @@ export default function Assistant() {
       setParams({}, { replace: true })
       box.current?.focus()
     }
-  }, [params, setParams, send])
+  }, [params, setParams, send, openConversation])
   // a message sent or a reply arriving brings the chat down to it and keeps it there while its cards load and grow; a reply
   // taller than the screen stops with its first line under the title bar (the confirm card's buttons stay in reach anyway)
   useEffect(() => {

@@ -116,6 +116,8 @@ Page({
       helloTitle: en ? 'Say it once. Foxy does it.' : '小狐办事，分毫不差',
       helloSub: en ? 'Ask about your money or tell Foxy what to pay. Anything that moves money is confirmed in the Central Union Bank app.'
         : '查余额、看账单、安排转账，说一句就行。动钱的事，都回到中联银行 App 里确认。',
+      more: en ? 'Show details' : '展开详情',
+      less: en ? 'Hide details' : '收起详情',
       services: en ? 'Bank services' : '银行服务',
       tryAsk: en ? 'Try asking:' : '试试问我：',
       confirmIn: en ? 'Confirm in the bank app' : '去 App 里确认',
@@ -306,6 +308,11 @@ Page({
     const words = item.kind === 'scam' ? `${item.title}。${item.text}` : item.kind === 'result' ? item.title
       : item.kind === 'family' ? `${item.title}。${item.text}` : item.kind === 'chart' ? item.aria : item.text
     speech.speak(words, getApp().globalData.lang)
+  },
+
+  toggleDetails(e) {
+    const item = this.data.items.find(i => i.id === e.currentTarget.dataset.id)
+    if (item) this.patch(item.id, { expanded: !item.expanded })
   },
 
   onSay(e) {
