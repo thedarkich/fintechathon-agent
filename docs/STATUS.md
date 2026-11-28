@@ -1012,6 +1012,62 @@ tests/test_invest_safety.py (17); now 1,204 tests: 1,192 backend, 12 browser.
   `tests/test_named_days.py` (31). Full suite on Windows: 1,240 passed, 35 failed, all of them the analysis sandbox or
   receipt reading, which need Linux's `resource` module.
 
+### 28 November: 亲情守护 with the parent's consent: bills, and large payments the family confirms
+
+The user's request: 「如果老人同意孩子查看他们的账单，就可以绑定这个亲情守护功能，连接守护人的微信小程序和老人的软件，在大额转账时候发到守护人的微信小程序，需要守护人确认。」
+This deliberately changes the 22 November design (a guardian "never sees balances, never approves"): with the
+customer's consent, and only then, a guardian can do two more things. Still never a balance, and a guardian can never
+start or change a payment.
+
+- **Consent, in the bank app, per guardian.** On 微信助手 → 亲情守护, each linked family member has two switches:
+  可以查看我的账单 and 大额转账要TA确认. Turning either on takes the PIN; hiding the bills again takes nothing; turning
+  confirmation off takes the PIN and tells that guardian (a scammer coaching the parent to switch it off isn't silent).
+  `POST /api/guardians/{id}/consent`, audited as `guardian_consent`; `Guardian.sees_bills_at` / `confirms_large_at`
+  (nullable columns, added on start). No guardian route can set either.
+- **Bills.** `GET /api/channels/miniprogram/guardian/bills?offset=0..-11`: the month's spending by category and its
+  transactions, read-only and masked; no balance, account numbers or notes. 403 `NO_CONSENT` without the permission;
+  each read audited (`guardian_bills_viewed`).
+- **Large payments wait for the family.** When a plan the customer approved and verified holds a payment step the rules
+  already put at red (transfer, phone transfer, scheduled transfer, merchant order; tiers unchanged), `executor.approve`
+  holds it (`awaiting_guardian`, `models.GuardianRequest`) instead of running it, and the guardians asked get an alert
+  with 同意 / 拒绝. 同意 runs it through `executor.execute` (every step re-checked, money only through the ledger);
+  拒绝 cancels it; **no answer within 30 minutes (`guardian.CONFIRM_MINUTES`) cancels it**, checked on the scheduler's
+  tick and on every guardian read. Nothing is debited before the yes. The customer can still cancel it from the card.
+- **Both sides see it.** The customer: the chat says it went to the family and until when, then who answered and what
+  happened; the confirm card shows 等儿子确认 with a countdown and a cancel button; Home 待办 lists 等儿子确认 · 01:05 前;
+  the Mini Program's card stays open with the same words. The guardian: the alert with the amount, the deadline and the
+  buttons, then the outcome (你已同意 / 没有同意 / 超时取消 / 妈妈自己取消了); the bills on their page.
+- Mini Program (`pages/guardian`): consent pills, 查看TA的账单 with month switching, 同意 / 拒绝 with a confirm dialog.
+  The web app's simulated family phone (微信助手 page) does the same. Alerts' buttons now follow the bank's `actions`.
+- Docs: SPEC §4, §6, §8 and a new §10b; ARCHITECTURE §3.12 (both); SECURITY "beyond the brief" (both);
+  miniprogram/README.
+- Tests: `tests/test_guardian_consent.py` (11) and the state keys in `tests/test_guardian.py`. Checked end to end on a
+  local bank (port 8004, its own data directory): consent on with the PIN in the web app, bills on the family phone,
+  ¥2,000 to mom verified → waiting (card, chat, Home) → 同意 on the family phone → done and debited; ¥300 → 拒绝 from
+  the Mini Program's own page code (run in Node with a stand-in `wx`, 13 checks) → cancelled, nothing debited. Not
+  tried in WeChat DevTools.
+- **Later the same night, for the stage.** A day of many payments is told to the family: 5 or more payments out (card
+  purchases in shops too, not only what 小狐 sent) adding up to ¥2,000 or more → one alert that day to each guardian
+  who may see the bills (`guardian.daily_check`, run on the scheduler's tick and on every guardian read; `DAILY_COUNT`,
+  `DAILY_FEN`), listing the biggest payees, with 冻结卡 / 暂停付款 / 查看账单. A payment that went straight through is
+  told to them as a quiet note (`payment_note`, no buttons). On 微信助手 a new **亲情守护** section (demo accounts only;
+  the consent switches are now 亲情守护设置) sets the son up in one tap (`POST /api/demo/guardian/prepare`: linked, both
+  permissions) and plays the parent's side of three scenarios (`POST /api/demo/guardian/scenario`): ① 给王芳转200
+  (straight through, the son only told), ② 给王芳转5000 (the parent's yes played with the PIN and code, then it waits
+  for the son), ③ five card payments of ¥680 at 康寿堂保健品 (the day's alert). The parent's yes in ①② is given by the
+  demo route on a demo account only (audited as `demo_scenario`), so the tiers and the family gate apply as in real use. 去主聊天
+  opens 助手, where Mom's chat shows her side; the son's side is the family phone on 微信助手 only. 6 more tests in
+  `tests/test_guardian_consent.py` (17 there now). A payment handed to the family adds no chat message: the card
+  already says 等儿子确认, the deadline and 取消这笔. Checked in the browser on a fresh demo account: set-up, ①②③, 同意
+  and 拒绝 from the son's side, the chat telling the parent each time.
+- **One card, not two.** With the son's phone linked in the same tab (the stage), the main chat showed the payment's
+  card and, under it, the son's phone log of the same request with 同意 / 拒绝. Now the son's buttons sit in the card
+  (`GuardianAnswer`, under 等儿子确认: 「儿子的手机回复：同意 / 拒绝」, through his phone's own token) and his log of a
+  payment whose card is in the chat isn't shown again; his other alerts still are. Checked in the browser: ② → one
+  card → 同意 → 「儿子已同意这笔 ¥5,000.00 … 已到账」. Full backend suite on Windows (live market data off):
+  1,256 passed, 36 failed: the 35 that need Linux's `resource` module and one timing flake in `test_desk.py` that
+  passes on its own.
+
 ## Still to do
 
 Final on site in Shenzhen: hackathon 28 November 09:00–23:00 and the 29th's morning, demo and defence on the 29th's

@@ -7,6 +7,7 @@ export const zh = {
   // plan outcomes
   outcome_done: '已办成',
   outcome_awaiting: '待确认',
+  outcome_awaiting_guardian: '等家人确认',
   outcome_scheduled: '已安排',
   outcome_failed: '未办成',
   outcome_cancelled: '已取消',
@@ -33,6 +34,7 @@ export const en: Strings = {
 
   outcome_done: 'Done',
   outcome_awaiting: 'Waiting for you',
+  outcome_awaiting_guardian: 'Waiting for your family',
   outcome_scheduled: 'Scheduled',
   outcome_failed: 'Not done',
   outcome_cancelled: 'Cancelled',

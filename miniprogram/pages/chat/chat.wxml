@@ -87,7 +87,9 @@
           <view wx:if="{{!item.closed}}" wx:for="{{item.charts}}" wx:for-item="c" wx:for-index="ci" wx:key="ci" class="confirm-chart">
             <chart spec="{{c}}" senior="{{senior}}" />
           </view>
-          <block wx:if="{{!item.closed}}">
+          <!-- 亲情守护 · 大额确认: verified in the app, now waiting for a family guardian's yes -->
+          <view wx:if="{{!item.closed && item.family}}" class="needs family-wait">{{item.family}}</view>
+          <block wx:elif="{{!item.closed}}">
             <view class="needs">{{item.needs}}</view>
             <button class="btn btn-ink" data-id="{{item.id}}" bindtap="onConfirm">{{t.confirmIn}}</button>
           </block>

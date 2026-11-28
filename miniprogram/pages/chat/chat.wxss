@@ -83,6 +83,7 @@
 .line { display: flex; gap: 14rpx; font-size: 28rpx; line-height: 1.6; padding: 16rpx 20rpx; background: var(--paper); border-radius: 16rpx; }
 .dot { flex-shrink: 0; width: 10rpx; height: 10rpx; border-radius: 50%; background: var(--green); margin-top: 18rpx; }
 .needs { font-size: 24rpx; color: var(--ink-2); }
+.needs.family-wait { color: var(--amber); font-weight: 600; font-size: 26rpx; margin-top: 8rpx; }
 
 .link { color: var(--green); font-weight: 600; font-size: 28rpx; padding: 6rpx 4rpx; margin-top: -8rpx; }
 .link-down { opacity: 0.6; }

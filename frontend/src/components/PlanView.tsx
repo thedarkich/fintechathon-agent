@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Sparkles } from 'lucide-react'
 import { api, errorText } from '../api/client'
-import type { Plan, PlanRow, PlanStatus, PlanStep } from '../api/types'
+import type { GuardianHold, Plan, PlanRow, PlanStatus, PlanStep } from '../api/types'
 import { useLang } from '../i18n'
 import type { Strings } from '../i18n/strings'
 import { useOverview } from '../lib/bank'
@@ -16,6 +16,8 @@ import { Decision } from './Decision'
 import { Seal, type MarkKind, type SealKind } from './Seal'
 import { VerifyDialog } from './Verify'
 import { useHealth } from '../lib/server'
+import { useAuth } from '../lib/auth'
+import { GuardianAnswer } from './FamilyPhone'
 
 /** Demo only: move the bank's clock to the next step's time, so a scheduled step runs while people watch (it is checked
  * by the rules again first, as any scheduled step is). */
@@ -52,7 +54,8 @@ export function usePlan(planId: string | null) {
     // switching language keeps showing the same plan until its other-language text arrives: no flash to a skeleton,
     // and an open verification dialog stays open with what was typed
     placeholderData: (previous, query) => (query?.queryKey[1] === planId ? previous : undefined),
-    refetchInterval: (query) => (query.state.data?.status === 'scheduled' ? 10_000 : false),
+    // a plan waiting for a family guardian is read every few seconds, so their answer shows at once
+    refetchInterval: (query) => (query.state.data?.status === 'awaiting_guardian' ? 3_000 : query.state.data?.status === 'scheduled' ? 10_000 : false),
   })
 }
 
@@ -74,6 +77,7 @@ export function markFor(p: Pick<PlanRow, 'status' | 'tier' | 'reason'>): MarkKin
   switch (p.status) {
     case 'done': return p.tier === 'green' ? 'query' : 'done'
     case 'awaiting_approval':
+    case 'awaiting_guardian':
     case 'clarifying':
     case 'running': return 'pending'
     case 'scheduled': return 'scheduled'
@@ -86,7 +90,7 @@ export function markFor(p: Pick<PlanRow, 'status' | 'tier' | 'reason'>): MarkKin
 
 export function statusLabel(status: PlanStatus, t: Strings): string {
   return {
-    done: t.outcome_done, awaiting_approval: t.outcome_awaiting, scheduled: t.outcome_scheduled, failed: t.outcome_failed,
+    done: t.outcome_done, awaiting_approval: t.outcome_awaiting, awaiting_guardian: t.outcome_awaiting_guardian, scheduled: t.outcome_scheduled, failed: t.outcome_failed,
     cancelled: t.outcome_cancelled, rolled_back: t.outcome_rolled_back, clarifying: t.outcome_clarifying, running: t.outcome_running,
   }[status]
 }
@@ -128,6 +132,7 @@ function StepIcon({ s }: { s: PlanStep }) {
 function title(p: Plan, tr: (en: string, zh: string) => string) {
   switch (p.status) {
     case 'awaiting_approval': return p.tier === 'red' ? tr('Verify it’s you to continue', '请验证身份后确认') : tr('Please confirm', '请确认')
+    case 'awaiting_guardian': return tr('Waiting for your family to confirm', '等家人确认')
     case 'clarifying': return tr('One more detail needed', '还需要一个信息')
     case 'running': return tr('In progress…', '正在办理…')
     case 'done': return tr('Done', '已办好')
@@ -159,9 +164,34 @@ function useCountdown(until: string | null | undefined): number {
   return left > 0 ? left : 0
 }
 
+/** 亲情守护 · 大额确认: the payment the customer verified waits for a family guardian they chose; this says who, until
+ * when, and how it ended. The customer's own PIN and code were still needed: the family's yes is one more gate. */
+function GuardianNote({ hold, status }: { hold: GuardianHold; status: Plan['status'] }) {
+  const { tr } = useLang()
+  const left = useCountdown(hold.status === 'pending' ? hold.expires_at : null)
+  if (hold.status === 'pending' && status === 'awaiting_guardian') {
+    const mins = Math.ceil(left / 60)
+    return (
+      <Notice tone="highlight" className="mt-3" title={tr(`Waiting for your ${hold.who} to confirm`, `等${hold.who}确认`)}>
+        <span data-testid="guardian-wait">{tr(`You verified it. As you asked, it moves only after your ${hold.who} says yes in their Mini Program. Not answered by ${hold.until}${left ? ` (${mins} min left)` : ''}, it is cancelled and nothing is taken.`,
+          `你已验证。按你开启的大额确认，${hold.who}在自己的小程序里同意后才会转出。${hold.until} 前${left ? `（还剩 ${mins} 分钟）` : ''}没有回复会自动取消，钱不会扣。`)}</span>
+      </Notice>
+    )
+  }
+  const said = {
+    approved: tr(`Your ${hold.decided_by ?? hold.who} said yes.`, `${hold.decided_by ?? hold.who}已同意。`),
+    rejected: tr(`Your ${hold.decided_by ?? hold.who} said no: nothing was sent.`, `${hold.decided_by ?? hold.who}没有同意，钱没有转出。`),
+    expired: tr(`Your family didn't answer within ${hold.minutes} minutes: cancelled, nothing was sent.`, `家人 ${hold.minutes} 分钟内没有确认，已自动取消，钱没有转出。`),
+    cancelled: tr('You cancelled it before your family answered.', '你在家人确认前取消了。'),
+    pending: '',
+  }[hold.status]
+  return said ? <p className="mt-3 text-sm leading-snug text-ink2">{tr('Family guardian: ', '亲情守护：')}{said}</p> : null
+}
+
 export function ConfirmCard({ planId, showRequest = false }: { planId: string; showRequest?: boolean }) {
   const { tr, lang } = useLang()
   const { apply } = useChat()
+  const { user } = useAuth()
   const overview = useOverview()
   const plan = usePlan(planId)
   const [busy, setBusy] = useState(false)
@@ -285,6 +315,13 @@ export function ConfirmCard({ planId, showRequest = false }: { planId: string; s
         )}
         {p.status === 'failed' && failed?.error && <Notice tone="alert" className="mt-3">{failed.error}</Notice>}
         {p.status === 'scheduled' && <p className="mt-3 text-sm leading-snug text-ink2">{tr('The rest runs at its time, after the rules check it again. You can still stop it.', '剩下的步骤会按时执行，执行前会再检查一次，现在仍可停止。')}</p>}
+        {p.guardian && <GuardianNote hold={p.guardian} status={p.status} />}
+        {p.status === 'awaiting_guardian' && <GuardianAnswer userId={user?.id} planId={p.id} onDone={() => void plan.refetch()} />}
+        {p.status === 'awaiting_guardian' && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-line" disabled={busy} onClick={() => void act(() => api.cancel(p.id, false, lang))}>{tr('Cancel this payment', '取消这笔')}</button>
+          </div>
+        )}
         {p.status === 'clarifying' && <p className="mt-3 text-sm leading-snug text-ink2">{tr('Answer the question above to continue.', '回答上面的问题即可继续。')}</p>}
 
         {asking.map((s) => (

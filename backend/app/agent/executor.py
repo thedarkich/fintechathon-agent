@@ -2,7 +2,8 @@
 
 prepare: resolve every step against the customer's records, decide its tier, run green queries
          whose inputs are ready, and ask for approval of the rest.
-approve: the exact approved details (by hash) at the approved tier, verified when red.
+approve: the exact approved details (by hash) at the approved tier, verified when red; a large payment then waits for
+         a family guardian's yes when the customer turned that on (awaiting_guardian, agent/guardian.py).
 execute: run steps in dependency order, committing after each. A failing step rolls back its own
          partial work and the plan's earlier steps are compensated where that is safe.
 """
@@ -273,6 +274,17 @@ def approve(ctx: Ctx, plan: Plan, supplied_hash: str, *, verified: bool, method:
     save(plan, steps)
     audit.append(ctx.session, ctx.user.id, "approved", {"tier": plan.tier, "verified": verified, "method": method,
                                                         "hash": plan.approval_hash}, plan.id)
+    # 亲情守护 · 大额确认: when the customer asked a family guardian to confirm their large payments, a red payment
+    # they have just verified waits for that guardian's yes (agent/guardian.py). An extra gate after the customer's
+    # own, decided by code from the tiers above; the guardian's yes then runs execute(), which checks every step again.
+    from app.agent import guardian
+
+    if verified and guardian.needs_confirmation(ctx.session, plan):
+        guardian.hold(ctx, plan)
+        plan.status = "awaiting_guardian"
+        save(plan, plan.steps)
+        ctx.session.commit()
+        return plan
     ctx.session.commit()
     return execute(ctx, plan)
 
@@ -437,6 +449,10 @@ def cancel(ctx: Ctx, plan: Plan, *, rollback: bool) -> Plan:
         raise PlanError(409, "ALREADY_STOPPED", "This plan was already stopped.", "该计划已停止。")
     if plan.status in ("done", "failed") and not rollback:
         raise PlanError(409, "ALREADY_FINISHED", "This plan has finished. Ask me to undo it instead.", "该计划已完成，可以选择撤销。")
+    if plan.status == "awaiting_guardian":  # the guardian's card closes instead of asking
+        from app.agent import guardian
+
+        guardian.withdrawn(ctx.session, plan)
     steps = copy.deepcopy(plan.steps)
     stopped = 0
     for step in steps:

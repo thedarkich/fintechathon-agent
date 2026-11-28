@@ -461,8 +461,13 @@ class ChannelLink(SQLModel, table=True):
 class Guardian(SQLModel, table=True):
     """A family member who watches over a customer's account from their own WeChat Mini Program (亲情守护). Told at
     once about scam scripts, risky payments and safety locks, and able to protect (freeze the cards, pause the
-    assistant, stop a delayed transfer), but never to see balances, approve anything or move money. Invited by the
-    customer with the transaction PIN; the customer can end it any time. Only the token's hash is kept."""
+    assistant, stop a delayed transfer). Invited by the customer with the transaction PIN; the customer can end it any
+    time. Only the token's hash is kept.
+
+    Two more permissions exist only when the customer turns them on in the bank app, each with their PIN, and each can
+    be turned off there at any time: seeing the customer's bills (transactions and spending, read-only, masked), and
+    confirming the customer's large payments (a red-tier payment the customer has already verified waits for this
+    guardian's yes). A guardian can never grant either to themselves, and never starts or changes a payment."""
 
     id: str = Field(default_factory=new_id, primary_key=True)
     user_id: str = Field(index=True)  # the customer watched over
@@ -472,6 +477,26 @@ class Guardian(SQLModel, table=True):
     token_hash: str = Field(index=True)
     created_at: str = Field(default_factory=now_iso)
     revoked_at: str | None = None
+    sees_bills_at: str | None = None  # when the customer let them see the bills; None = not allowed
+    confirms_large_at: str | None = None  # when the customer asked them to confirm large payments; None = off
+
+
+class GuardianRequest(SQLModel, table=True):
+    """A large payment the customer has approved and verified, held until a guardian they chose says yes (亲情守护 ·
+    大额确认). The bank decides when one is needed (guardian.needs_confirmation, from the plan's tiers); the guardian
+    only answers. Expires after guardian.CONFIRM_MINUTES and is then cancelled, as is a no."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(index=True)
+    plan_id: str = Field(index=True)
+    asked: list = json_list()  # the guardians (ids) who may answer: those with the permission when it was asked
+    fen: int = 0  # the payments held, in total
+    status: str = "pending"  # pending | approved | rejected | expired | cancelled (by the customer or the bank)
+    created_at: str = Field(default_factory=now_iso)
+    expires_at: str  # bank clock (the customer's demo clock), ISO
+    decided_by: str | None = None  # the guardian's label (儿子)
+    decided_by_id: str | None = None
+    decided_at: str | None = None
 
 
 class GuardianAlert(SQLModel, table=True):
@@ -480,7 +505,7 @@ class GuardianAlert(SQLModel, table=True):
 
     id: str = Field(default_factory=new_id, primary_key=True)
     user_id: str = Field(index=True)
-    kind: str  # scam | risky_payment | delayed_transfer | lock | photo_scam
+    kind: str  # scam | risky_payment | delayed_transfer | lock | photo_scam | confirm_request | consent | daily_activity | payment_note
     at: str = Field(default_factory=now_iso)
     title: str
     title_en: str
@@ -488,7 +513,10 @@ class GuardianAlert(SQLModel, table=True):
     body_en: str
     plan_id: str | None = None
     transfer_id: str | None = None
-    handled: str | None = None  # what a guardian did about it: freeze | pause | cancel
+    request_id: str | None = None  # a large payment waiting for a guardian's yes (GuardianRequest)
+    guardian_id: str | None = None  # meant for one guardian only (a permission the customer gave or took back)
+    key: str | None = None  # told once: the day's many-payments alert per guardian and day
+    handled: str | None = None  # what a guardian did about it: freeze | pause | cancel | approve | reject
     handled_by: str | None = None
     handled_at: str | None = None
 

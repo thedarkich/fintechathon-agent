@@ -62,6 +62,11 @@ const KINDS: Record<string, { mark: MarkKind; zh: string; en: string; group: Aud
   guardian_removed: { mark: 'change', zh: '结束家人守护', en: 'Family guardian ended', group: 'security' },
   guardian_alert: { mark: 'flag', zh: '已提醒家人', en: 'Family told', group: 'security' },
   guardian_action: { mark: 'blocked', zh: '家人采取保护措施', en: 'Family protected the account', group: 'security' },
+  guardian_consent: { mark: 'change', zh: '家人守护权限', en: 'Family guardian permission', group: 'security' },
+  guardian_bills_viewed: { mark: 'query', zh: '家人查看账单', en: 'Family viewed your bills', group: 'security' },
+  guardian_confirm_requested: { mark: 'pending', zh: '等家人确认大额转账', en: 'Large payment sent to family to confirm', group: 'security' },
+  guardian_confirm_expired: { mark: 'cancelled', zh: '家人未及时确认，已取消', en: 'Family didn’t answer: cancelled', group: 'security' },
+  guardian_confirm_withdrawn: { mark: 'cancelled', zh: '你在家人确认前取消', en: 'You cancelled before your family answered', group: 'security' },
   scam_check: { mark: 'query', zh: '拍照查诈骗', en: 'Photo scam check', group: 'security' },
 }
 
@@ -73,12 +78,14 @@ const FAMILY: Record<string, [string, string]> = {
 const ALERT: Record<string, [string, string]> = {
   scam: ['遇到诈骗话术', 'a scam script'], photo_scam: ['照片里的诈骗消息', 'a scam message in a photo'],
   risky_payment: ['一笔有风险的付款', 'a risky payment'], delayed_transfer: ['一笔延迟到账的转账', 'a delayed transfer'],
-  lock: ['安全锁开启', 'a safety lock'],
+  lock: ['安全锁开启', 'a safety lock'], confirm_request: ['一笔等TA确认的大额转账', 'a large payment for them to confirm'],
 }
 const GUARD_STEP: Record<string, [string, string]> = {
   freeze: ['冻结了银行卡', 'froze the cards'], cancel: ['撤销了一笔转账', 'stopped a transfer'],
   pause: ['暂停了小狐付款', 'paused payments through Foxy'],
+  approve: ['同意了你的大额转账', 'approved your large payment'], reject: ['拒绝了你的大额转账', 'declined your large payment'],
 }
+const CONSENT: Record<string, [string, string]> = { bills: ['查看账单', 'seeing your bills'], confirm: ['确认大额转账', 'confirming large payments'] }
 const VERDICT: Record<string, [string, string]> = {
   scam: ['判断为诈骗', 'judged a scam'], caution: ['有链接，提醒小心', 'a link: told to be careful'],
   ok: ['没看到常见诈骗说法', 'no common scam signs'], unread: ['看不清图里的字', "couldn't read the text"],
@@ -212,6 +219,9 @@ export function describeAudit(e: AuditEntry, labels: AuditLabels | undefined, la
     case 'guardian_removed': return { text: `${pick(FAMILY[s(d.label)], s(d.label))} · ${d.by === 'guardian' ? tr('ended by them', '由家人结束') : tr('ended by you', '由你结束')}`, codes: '' }
     case 'guardian_alert': return { text: tr(`Your family was told about ${pick(ALERT[s(d.kind)], s(d.kind))}`, `已告诉家人：${pick(ALERT[s(d.kind)], s(d.kind))}`), codes: s(d.kind) }
     case 'guardian_action': return { text: `${pick(FAMILY[s(d.guardian)], s(d.guardian))}${zh ? '' : ' '}${pick(GUARD_STEP[s(d.action)], s(d.action))}`, codes: s(d.action) }
+    case 'guardian_consent': return { text: `${pick(FAMILY[s(d.label)], s(d.label))} · ${pick(CONSENT[s(d.what)], s(d.what))} · ${d.on ? tr('allowed', '已开启') : tr('turned off', '已关闭')}`, codes: '' }
+    case 'guardian_bills_viewed': return { text: `${pick(FAMILY[s(d.label)], s(d.label))} · ${s(d.month)}`, codes: '' }
+    case 'guardian_confirm_requested': case 'guardian_confirm_expired': return { text: money(d.fen), codes: '' }
     case 'scam_check': return { text: pick(VERDICT[s(d.level)], s(d.level)), codes: [s(d.level), ...list(d.flags), s(d.read_by)].filter(Boolean).join(' · ') }
     case 'passkey_added': return { text: s(d.label), codes: '' }
     case 'notification': {

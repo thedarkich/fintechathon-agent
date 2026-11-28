@@ -1,5 +1,6 @@
-<!-- 亲情守护, on the family member's phone: what looked like a scam on the parent's account, and three protective
-     buttons. Nothing here can see a balance, approve a payment or move money. -->
+<!-- 亲情守护, on the family member's phone: what looked like a scam on the parent's account, and the protective
+     buttons. Nothing here sees a balance or starts a payment. With the parent's consent (given in their own bank app):
+     their bills, read-only, and 同意 / 拒绝 on a large payment they have already verified. -->
 <view class="wrap {{senior ? 'senior' : ''}}">
   <block wx:if="{{!wards.length || adding}}">
     <view class="card">
@@ -38,12 +39,36 @@
       <view class="ward-state">
         <view class="pill {{state.cards_frozen ? 'warn' : 'good'}}">{{state.cards_frozen ? t.cardsFrozen : t.cardsOk}}</view>
         <view class="pill {{state.paused ? 'warn' : 'good'}}">{{state.paused ? t.paused : t.foxyOn}}</view>
+        <view wx:if="{{state.sees_bills}}" class="pill good">{{t.billsShared}}</view>
+        <view wx:if="{{state.confirms_large}}" class="pill good">{{t.confirmsLarge}}</view>
       </view>
       <view class="big-actions">
         <button class="btn big red" disabled="{{busy || !state.cards_active}}" data-action="freeze" bindtap="onAct">{{t.freeze}}</button>
         <button class="btn big amber" disabled="{{busy || state.paused}}" data-action="pause" bindtap="onAct">{{t.pause}}</button>
       </view>
     </view>
+
+    <block wx:if="{{state.sees_bills}}">
+      <button class="btn btn-line" bindtap="onBills">{{billsOpen ? t.hideBills : t.bills}}</button>
+      <view wx:if="{{billsOpen}}" class="card bills">
+        <view class="bills-head">
+          <text class="bills-month">{{bills.month || ''}}</text>
+          <view class="bills-nav">
+            <text wx:if="{{billsOffset > -11}}" class="link" data-step="-1" bindtap="onBillsMonth" aria-role="button">{{t.earlier}}</text>
+            <text wx:if="{{billsOffset < 0}}" class="link" data-step="1" bindtap="onBillsMonth" aria-role="button">{{t.later}}</text>
+          </view>
+        </view>
+        <view wx:if="{{billsError}}" class="error">{{billsError}}</view>
+        <block wx:if="{{bills}}">
+          <view class="bills-total">{{t.spent}} <text class="strong">{{bills.spent}}</text> · {{t.income}} {{bills.income}}</view>
+          <view wx:for="{{bills.categories}}" wx:key="category" class="bills-row muted"><text>{{item.category}}</text><text>{{item.money}}</text></view>
+          <view class="bills-list">
+            <view wx:for="{{bills.items}}" wx:key="key" class="bills-row"><text class="bills-who">{{item.day}} · {{item.who}}</text><text class="{{item.in ? 'in' : ''}}">{{item.money}}</text></view>
+          </view>
+          <view class="muted">{{t.billsNote}}</view>
+        </block>
+      </view>
+    </block>
 
     <view class="label">{{t.alerts}}</view>
     <view wx:if="{{!items.length}}" class="card muted">{{t.none}}</view>
@@ -54,11 +79,17 @@
       </view>
       <view class="alert-when muted">{{item.when}}</view>
       <view class="alert-body"><text user-select>{{item.body}}</text></view>
-      <view wx:if="{{item.handled}}" class="done">{{t.handled}}</view>
-      <view wx:else class="alert-actions">
+      <view wx:if="{{item.deadline}}" class="deadline">{{item.deadline}}</view>
+      <view wx:if="{{item.canAnswer}}" class="answer">
+        <button class="btn btn-ink" disabled="{{busy}}" data-action="approve" data-id="{{item.id}}" bindtap="onAct">{{t.approve}}</button>
+        <button class="btn red" disabled="{{busy}}" data-action="reject" data-id="{{item.id}}" bindtap="onAct">{{t.reject}}</button>
+      </view>
+      <view wx:if="{{item.outcome}}" class="done">{{item.outcome}}</view>
+      <view wx:elif="{{item.handled}}" class="done">{{t.handled}}</view>
+      <view wx:elif="{{item.canFreeze || item.canPause || item.canCancel}}" class="alert-actions">
         <view wx:if="{{item.canCancel}}" class="pick red" data-action="cancel" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.cancel}}</view>
-        <view class="pick" data-action="freeze" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.freezeShort}}</view>
-        <view class="pick" data-action="pause" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.pauseShort}}</view>
+        <view wx:if="{{item.canFreeze}}" class="pick" data-action="freeze" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.freezeShort}}</view>
+        <view wx:if="{{item.canPause}}" class="pick" data-action="pause" data-id="{{item.id}}" bindtap="onAct" aria-role="button">{{t.pauseShort}}</view>
       </view>
     </view>
 

@@ -1,12 +1,15 @@
 // 亲情守护, the family member's side. A parent's bank app gives a six-digit code (after their transaction PIN); typed
 // here, it links this phone as their guardian. The bank then sends alerts when something on the parent's account looks
-// like a scam, and this page offers three protective steps: freeze the cards and pause payments through Foxy. It can also stop a
-// delayed transfer from its alert. It can never see a balance, approve a payment or move money (backend/app/api/guardian.py).
+// like a scam, and this page offers protective steps: freeze the cards and pause payments through Foxy, or stop a
+// delayed transfer from its alert. It never sees a balance and can never start or change a payment.
+// Two more things only when the parent switched them on for this guardian in their own bank app (with their PIN):
+// their bills (read-only, masked), and 同意 / 拒绝 on a large payment they have already verified, which waits for this
+// answer and is cancelled on a no or when the time runs out (backend/app/api/guardian.py).
 const api = require('../../utils/api')
 
 const KEY = 'guardians'
 const POLL_MS = 3000
-const GLYPH = { scam: '⚠️', photo_scam: '📷', risky_payment: '💸', delayed_transfer: '⏳', lock: '🔒' }
+const GLYPH = { scam: '⚠️', photo_scam: '📷', risky_payment: '💸', delayed_transfer: '⏳', lock: '🔒', confirm_request: '🤝', consent: 'ℹ️' }
 
 function stored() {
   try {
@@ -34,7 +37,8 @@ function when(at, en) {
 Page({
   data: {
     wards: [], current: 0, ward: {}, face: '', state: {}, items: [], online: false,
-    adding: false, code: '', wardLabel: '妈妈', wardLabels: [], busy: false, error: '', senior: false, t: {}
+    adding: false, code: '', wardLabel: '妈妈', wardLabels: [], busy: false, error: '', senior: false, t: {},
+    billsOpen: false, bills: null, billsOffset: 0, billsError: ''
   },
 
   timer: null,
@@ -68,8 +72,8 @@ Page({
         placeholder: en ? '6-digit code' : '6 位守护码',
         link: en ? 'Start watching over' : '开始守护',
         back: en ? 'Back' : '返回',
-        safe: en ? 'As a guardian you get alerts and can only protect: freeze cards, pause payments through Foxy, stop a delayed transfer. You never see balances and can never move money.'
-          : '守护人只收提醒、只能保护：冻结卡、暂停小狐付款、撤销延迟到账的转账。看不到余额，也不能动钱。',
+        safe: en ? 'As a guardian you get alerts and can protect: freeze cards, pause payments through Foxy, stop a delayed transfer. You never see balances and can never start or change a payment. Seeing their bills or confirming their large payments needs them to switch it on in their bank app.'
+          : '守护人收提醒、做保护：冻结卡、暂停小狐付款、撤销延迟到账的转账。看不到余额，也不能发起或修改付款。查看账单、确认大额转账，要家人本人在银行 App 里开启。',
         youAre: en ? 'You watch over them as: ' : '你是TA的：',
         live: en ? 'Live' : '实时守护中',
         offline: en ? 'Offline' : '连接中…',
@@ -94,7 +98,21 @@ Page({
         freezeAsk: en ? 'Freeze all of their cards now? They can unfreeze in the bank app.' : '现在冻结TA的所有卡吗？TA可以在银行 App 里解冻。',
         pauseAsk: en ? 'Pause payments through Foxy for them? They can still ask and check balances. Only they can lift it, in the bank app with their PIN and an SMS code.' : '暂停小狐付款吗？TA还能查余额、问问题。只能由TA在银行 App 里用交易密码和短信验证码解除。',
         cancelAsk: en ? 'Stop this transfer? The money goes back to their account.' : '撤销这笔转账吗？钱会退回TA的账户。',
-        newAlert: en ? 'New alert' : '新提醒'
+        newAlert: en ? 'New alert' : '新提醒',
+        billsShared: en ? 'Bills shared' : '可看账单',
+        confirmsLarge: en ? 'You confirm large payments' : '大额转账由你确认',
+        bills: en ? 'Their bills' : '查看TA的账单',
+        hideBills: en ? 'Hide bills' : '收起账单',
+        earlier: en ? 'Earlier' : '上个月',
+        later: en ? 'Later' : '下个月',
+        spent: en ? 'Spent' : '支出',
+        income: en ? 'In' : '收入',
+        billsNote: en ? 'Read-only. They can stop sharing in their bank app at any time.' : '只读。TA随时可以在银行 App 里关闭。',
+        approve: en ? 'Approve' : '同意',
+        reject: en ? 'Decline' : '拒绝',
+        answerBy: en ? 'Answer by {t}, or it is cancelled' : '请在 {t} 前回复，否则自动取消',
+        approveAsk: en ? 'Let this payment go ahead? Only say yes if you have checked with them that it is really theirs.' : '同意这笔转账吗？最好先和TA确认过，确实是TA自己要转的。',
+        rejectAsk: en ? 'Decline this payment? It is cancelled and no money leaves their account.' : '拒绝这笔转账吗？会取消，钱不会转出。'
       }
     })
   },
@@ -118,9 +136,15 @@ Page({
     const en = getApp().globalData.lang === 'en'
     api.guardianAlerts(ward.token).then((res) => {
       if (ward !== this.data.wards[this.data.current]) return // switched while waiting
-      const items = (res.items || []).map((a) => Object.assign({}, a, {
-        glyph: GLYPH[a.kind] || '⚠️', when: when(a.at, en), canCancel: (a.actions || []).indexOf('cancel') >= 0
-      }))
+      const items = (res.items || []).map((a) => {
+        const can = (x) => (a.actions || []).indexOf(x) >= 0
+        return Object.assign({}, a, {
+          glyph: GLYPH[a.kind] || '⚠️', when: when(a.at, en), canCancel: can('cancel'), canFreeze: can('freeze'),
+          canPause: can('pause'), canAnswer: can('approve'),
+          deadline: a.request && can('approve') ? this.data.t.answerBy.replace('{t}', a.request.until) : '',
+          outcome: (a.request && a.request.outcome) || ''
+        })
+      })
       const fresh = this.seen ? items.filter((a) => !this.seen[a.id] && !a.handled) : []
       this.seen = {}
       items.forEach((a) => { this.seen[a.id] = true })
@@ -128,7 +152,9 @@ Page({
         wx.vibrateLong({ fail: () => null })
         wx.showToast({ title: this.data.t.newAlert, icon: 'none' })
       }
-      this.setData({ items, state: res.state || {}, online: true })
+      const state = res.state || {}
+      if (!state.sees_bills && this.data.billsOpen) this.setData({ billsOpen: false, bills: null }) // they stopped sharing
+      this.setData({ items, state, online: true })
     }).catch((err) => {
       if (err.code === 'NOT_GUARDIAN') {
         this.forget(this.data.current) // the parent ended it in their bank app
@@ -159,7 +185,7 @@ Page({
   onPick(e) {
     const current = Number(e.currentTarget.dataset.index)
     const ward = this.data.wards[current]
-    this.setData({ current, ward, face: ward.ward_label[0], items: [], state: {} })
+    this.setData({ current, ward, face: ward.ward_label[0], items: [], state: {}, billsOpen: false, bills: null })
     this.start()
   },
 
@@ -167,10 +193,11 @@ Page({
     const { action, id } = e.currentTarget.dataset
     const ward = this.data.wards[this.data.current]
     if (!ward || this.data.busy) return
-    const ask = { freeze: this.data.t.freezeAsk, pause: this.data.t.pauseAsk, cancel: this.data.t.cancelAsk }[action]
+    const ask = { freeze: this.data.t.freezeAsk, pause: this.data.t.pauseAsk, cancel: this.data.t.cancelAsk,
+      approve: this.data.t.approveAsk, reject: this.data.t.rejectAsk }[action]
     wx.showModal({
       content: ask,
-      confirmColor: '#c62828',
+      confirmColor: action === 'approve' ? '#104736' : '#c62828',
       success: (res) => {
         if (!res.confirm) return
         this.setData({ busy: true })
@@ -185,6 +212,40 @@ Page({
     })
   },
 
+
+  onBills() {
+    if (this.data.billsOpen) {
+      this.setData({ billsOpen: false })
+      return
+    }
+    this.setData({ billsOpen: true, billsOffset: 0 })
+    this.loadBills()
+  },
+
+  onBillsMonth(e) {
+    const offset = Math.max(-11, Math.min(0, this.data.billsOffset + Number(e.currentTarget.dataset.step)))
+    this.setData({ billsOffset: offset })
+    this.loadBills()
+  },
+
+  loadBills() {
+    const ward = this.data.wards[this.data.current]
+    if (!ward) return
+    this.setData({ billsError: '' })
+    api.guardianBills(ward.token, this.data.billsOffset).then((res) => {
+      const money = (fen) => (fen < 0 ? '-' : '') + '¥' + (Math.abs(fen) / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')
+      this.setData({
+        bills: Object.assign({}, res, {
+          spent: money(res.spend_fen),
+          income: money(res.income_fen),
+          categories: (res.categories || []).slice(0, 5).map((c) => Object.assign({}, c, { money: money(c.fen) })),
+          items: (res.items || []).slice(0, 30).map((x, i) => Object.assign({}, x, {
+            key: i, money: (x.fen > 0 ? '+' : '') + money(x.fen), in: x.fen > 0, day: x.at.slice(5)
+          }))
+        })
+      })
+    }).catch((err) => this.setData({ billsError: err.message, bills: null }))
+  },
 
   onAddAnother() {
     this.stop()

@@ -89,7 +89,9 @@ module.exports = {
   guardianAlerts: (token, after) => guardianCall(token, 'GET', '/alerts', Object.assign({ lang: app().globalData.lang }, after ? { after } : {})),
   guardianAct: (token, action, alertId) => guardianCall(token, 'POST', '/act?lang=' + app().globalData.lang,
     Object.assign({ action }, alertId ? { alert_id: alertId } : {})),
-  guardianUnlink: (token) => guardianCall(token, 'POST', '/unlink', {})
+  guardianUnlink: (token) => guardianCall(token, 'POST', '/unlink', {}),
+  // only when the parent let this guardian see their bills, in their own bank app (403 otherwise)
+  guardianBills: (token, offset) => guardianCall(token, 'GET', '/bills', { lang: app().globalData.lang, offset: offset || 0 })
 }
 
 // the same as call(), with a guardian's own token instead of the bank link's

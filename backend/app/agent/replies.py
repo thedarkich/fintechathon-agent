@@ -132,6 +132,20 @@ def compose(ctx: Ctx, plan: Plan) -> tuple[str, list[dict], str]:
         else:
             lines.append(ctx.t("请核对：", "Please check:"))
         summary.append("[awaiting approval] " + "; ".join(planned(s, plan) for s in steps if s.get("status") == "pending"))
+    elif plan.status == "awaiting_guardian":
+        from app.agent import guardian
+
+        request = guardian.pending_request(ctx.session, plan.id)
+        view = guardian.request_view(ctx.session, request, ctx.lang) if request else None
+        if view:
+            lines.append(ctx.t(
+                f"你已验证。你开启了亲情守护的大额转账确认，这笔 ¥{view['fen'] / 100:,.2f} 已发给{view['who']}确认，"
+                f"TA同意后才会转出。{view['until']} 前没有回复会自动取消，钱不会扣。现在也可以在卡片上取消。",
+                f"Verified. You asked your family to confirm large payments, so this ¥{view['fen'] / 100:,.2f} has gone "
+                f"to your {view['who']} for their OK and moves only after they say yes. If they don't answer by "
+                f"{view['until']} it is cancelled and nothing is taken. You can still cancel it on the card."))
+        summary.append("[waiting for the family guardian] " + "; ".join(planned(s, plan) for s in steps
+                                                                         if s.get("status") == "pending"))
     elif plan.status == "rolled_back":
         lines.append(ctx.t("计划未能全部完成，已撤销可以安全撤销的步骤。", "The plan couldn't finish, so I undid the steps that can be safely undone."))
     elif plan.status == "cancelled":

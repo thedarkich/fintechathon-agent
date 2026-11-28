@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { SendHorizontal } from 'lucide-react'
-import { api, ApiError, errorText, wechatSay } from '../api/client'
-import type { WechatReply } from '../api/types'
+import { api, errorText } from '../api/client'
 import { useLang } from '../i18n'
-import { Badge, Notice, PageHead, Section, TierTag } from '../components/bits'
+import { Badge, Notice, PageHead, Section } from '../components/bits'
 import { Icon } from '../components/Icon'
-import { FOXY, Foxy } from '../components/Foxy'
 import { useAuth } from '../lib/auth'
-import { FamilyPhone } from '../components/FamilyPhone'
-
-type Line = { id: number; from: 'me' | 'bank' | 'note' | 'family'; reply?: WechatReply; text?: string; title?: string }
+import { FamilyPhone, keepGuardian } from '../components/FamilyPhone'
+import { useChat } from '../lib/chat'
 
 /** This tab's storage, which may be missing (private windows, blocked site data): the page works without it. The chat's
  * credential lives here too, never in localStorage (security best practice, as for the operator token): it is gone
@@ -184,8 +180,11 @@ const GUARDIAN_LABELS: [string, string][] = [['儿子', 'Son'], ['女儿', 'Daug
 
 /**
  * 亲情守护: a family member, on their own WeChat, is told at once about scam scripts, risky payments and safety locks,
- * and can freeze the cards, pause Foxy or stop a delayed transfer. Never balances, never an approval, never money moved.
- * The customer invites them here with the PIN (a one-time code) and can end it any time.
+ * and can freeze the cards, pause Foxy or stop a delayed transfer. Never balances, never a payment started or changed.
+ * The customer invites them here with the PIN (a one-time code) and can end it any time. Two more permissions are the
+ * customer's to give, one family member at a time and each with the PIN: seeing the bills, and confirming large
+ * payments (a payment that needs the PIN and a code then also waits for that family member's yes). Either is switched
+ * off here at any time; the family member can't switch either on.
  */
 function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
   const { tr, lang } = useLang()
@@ -196,6 +195,9 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
   const [label, setLabel] = useState('儿子')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  // a permission being switched: which family member, which one, on or off, and the PIN it takes
+  const [editing, setEditing] = useState<{ id: string; what: 'bills' | 'confirm'; on: boolean } | null>(null)
+  const [consentPin, setConsentPin] = useState('')
   const list = useQuery({ queryKey: ['guardians'], queryFn: api.guardians, refetchInterval: code ? 3000 : false })
   const items = list.data?.items ?? []
   const count = useRef(items.length)
@@ -206,6 +208,21 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
     setBusy(true); setMessage('')
     try {
       setCode(await api.guardianCode(pin, label)); setPin('')
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function change(id: string, what: 'bills' | 'confirm', on: boolean, pinGiven?: string) {
+    // hiding the bills again needs nothing; everything else takes the PIN
+    if (!pinGiven && (on || what === 'confirm')) { setEditing({ id, what, on }); setConsentPin(''); setMessage(''); return }
+    setBusy(true); setMessage('')
+    try {
+      await api.guardianConsent(id, what, on, pinGiven)
+      setEditing(null); setConsentPin('')
+      void qc.invalidateQueries({ queryKey: ['guardians'] })
     } catch (err) {
       setMessage(errorText(err, lang))
     } finally {
@@ -228,40 +245,83 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
   const until = code ? new Date(code.expires_at * 1000).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
   const named = (zh: string) => tr(GUARDIAN_LABELS.find(([z]) => z === zh)?.[1] ?? 'Family', zh)
   return (
-    <Section title={tr('Family guardian', '亲情守护')} aside={items.length ? <Badge tone="green">{tr(`${items.length} watching`, `${items.length} 位家人`)}</Badge> : <Badge tone="grey">{tr('Off', '未开启')}</Badge>}>
-      <div className="card space-y-3 p-5 max-sm:p-4" data-testid="guardians">
-        <p className="text-sm text-ink2">{tr('A family member, on their own WeChat, is told at once if a scam reaches you, a payment looks risky or Foxy locks itself, and can freeze your cards, pause payments through Foxy or stop a delayed transfer for you. They never see your balance, never approve and never move money.',
-          '家人在自己的微信里守护你：遇到诈骗话术、有风险的付款或安全锁时，家人马上知道，可以帮你冻结卡、暂停小狐付款、撤销还没到账的转账。家人看不到你的余额，不能替你确认，也不能动你的钱。')}</p>
+    <Section title={tr('Family guardian settings', '亲情守护设置')} aside={items.length ? <Badge tone="green">{tr(`${items.length} watching`, `${items.length} 位家人`)}</Badge> : <Badge tone="grey">{tr('Off', '未开启')}</Badge>}>
+      <div className="card space-y-4 p-5 max-sm:p-4" data-testid="guardians">
+        <p className="text-sm text-ink2">{tr('Your family is told at once about scams, risky payments and locks, and can freeze your cards, pause payments or stop a delayed transfer. They never see your balance and can never start or change a payment. Two more permissions are yours to give, with your PIN, and to take back here at any time.',
+          '家人第一时间知道诈骗话术、有风险的付款和安全锁，可以帮你冻结卡、暂停付款、撤销还没到账的转账；看不到余额，也不能替你发起或修改付款。另外两项权限由你用交易密码开启，随时可以在这里关闭。')}</p>
         {items.map((g) => (
-          <div key={g.id} className="flex items-center justify-between gap-2 rounded-box bg-paper2 px-3 py-2">
-            <span className="text-sm font-semibold">{named(g.label)}<span className="ml-2 text-xs font-normal text-ink2">{tr(`since ${g.linked_at.slice(0, 10)}`, `${g.linked_at.slice(0, 10)} 起`)}</span></span>
-            <button type="button" className="min-h-10 px-2 text-sm font-semibold text-cinnabar" disabled={busy} onClick={() => void remove(g.id)}>{tr('End', '结束守护')}</button>
+          <div key={g.id} className="rounded-tile border border-[var(--rule)] p-4" data-testid={`guardian-${g.label}`}>
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--action-wash,var(--paper2))] font-semibold text-[var(--action)]" aria-hidden>{g.label[0]}</span>
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{named(g.label)}</span>
+                <span className="block text-xs text-ink2">{tr(`Watching over you since ${g.linked_at.slice(0, 10)}`, `${g.linked_at.slice(0, 10)} 起守护你`)}</span></span>
+              <button type="button" className="min-h-10 px-2 text-sm font-semibold text-cinnabar" disabled={busy} onClick={() => void remove(g.id)}>{tr('End', '结束守护')}</button>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {([['bills', g.sees_bills, 'chart', tr('Can see my bills', '可以查看我的账单'), tr('Read-only spending and transactions; never your balance', '只读：消费和交易明细，看不到余额')],
+                ['confirm', g.confirms_large, 'lock', tr('Confirms my large payments', '大额转账要TA确认'), tr(`A payment that needs your PIN also waits for their yes (${list.data?.confirm_minutes ?? 30} min)`, `要交易密码的付款，还要等TA同意（${list.data?.confirm_minutes ?? 30} 分钟内）`)]] as const).map(([what, on, icon, name, hint]) => (
+                <div key={what} className={`flex flex-col gap-2 rounded-box p-3 ${on ? 'bg-[var(--action-wash,var(--paper2))] shadow-[inset_0_0_0_1px_var(--action)]' : 'bg-paper2'}`}>
+                  <span className="flex items-center gap-2 text-sm font-semibold"><Icon name={icon} size={15} className="text-[var(--action)]" />{name}</span>
+                  <span className="flex-1 text-xs text-ink2">{hint}</span>
+                  <button type="button" role="switch" aria-checked={on} disabled={busy} data-testid={`consent-${what}`}
+                    aria-label={`${named(g.label)} · ${name}`} onClick={() => void change(g.id, what, !on)}
+                    className={`btn self-start px-3 py-1 text-xs ${on ? 'btn-ink' : 'btn-line'}`}>{on ? tr('On · turn off', '已开启 · 关闭') : tr('Off · turn on', '未开启 · 开启')}</button>
+                </div>
+              ))}
+            </div>
+            {editing?.id === g.id && (
+              <form className="mt-3 grid gap-2 rounded-box bg-paper2 p-3" onSubmit={(e) => { e.preventDefault(); void change(g.id, editing.what, editing.on, consentPin) }}>
+                <p className="text-xs font-semibold">{editing.on
+                  ? (editing.what === 'bills' ? tr(`Let your ${named(g.label).toLowerCase()} see your bills? Enter your PIN.`, `允许${g.label}查看你的账单？请输入交易密码。`)
+                    : tr(`Ask your ${named(g.label).toLowerCase()} to confirm your large payments? Enter your PIN.`, `请${g.label}确认你的大额转账？请输入交易密码。`))
+                  : tr(`Stop asking your ${named(g.label).toLowerCase()} to confirm large payments? They will be told. Enter your PIN.`, `不再需要${g.label}确认大额转账？TA会收到通知。请输入交易密码。`)}</p>
+                <div className="flex gap-2">
+                  <input className="field num min-w-0 flex-1 tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={consentPin} autoFocus
+                    onChange={(e) => setConsentPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN for this permission', '这项权限用的交易密码')} />
+                  <button className="btn btn-ink" disabled={busy || consentPin.length !== 6}>{tr('Confirm', '确认')}</button>
+                  <button type="button" className="btn btn-line" onClick={() => { setEditing(null); setConsentPin('') }}>{tr('Cancel', '取消')}</button>
+                </div>
+                {user?.demo_pin && (
+                  <p className="flex items-center justify-between gap-2 text-xs text-ink2">
+                    {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
+                    <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setConsentPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
+                  </p>
+                )}
+              </form>
+            )}
           </div>
         ))}
-        {code ? <>
-          <p className="text-sm">{tr(`Ask your ${named(label).toLowerCase()} to open the “中联银行小狐” Mini Program on their own phone → Settings → Family guardian, and enter:`, `请${label}在自己手机上打开「中联银行小狐」小程序 → 设置 → 亲情守护，输入这个守护码：`)}</p>
-          <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-3xl font-semibold tracking-[0.3em]">{code.code}</p>
-          <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
-          <button type="button" className="btn btn-ink" onClick={() => { onTry(code.code); document.getElementById('family-phone')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
-            {tr('Try it here: use this code on the family phone', '在这里试试：把守护码填到“家人的手机”')}</button>
-          <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
-        </> : <form onSubmit={invite} className="grid gap-2">
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr('Who', '是谁')}>
-            {GUARDIAN_LABELS.map(([zh, en]) => (
-              <button key={zh} type="button" role="radio" aria-checked={label === zh} onClick={() => setLabel(zh)}
-                className={`btn shrink-0 px-3 py-1 text-sm ${label === zh ? 'btn-ink' : 'btn-line'}`}>{tr(en, zh)}</button>
-            ))}
-          </div>
-          <input className="field num tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN to invite a family guardian', '邀请家人守护用的交易密码')} />
-          {user?.demo_pin && (
-            <p className="flex items-center justify-between gap-2 text-xs text-ink2">
-              {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
-              <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
-            </p>
-          )}
-          <button className="btn btn-ink" disabled={busy || pin.length !== 6}>{busy ? tr('Getting a code…', '获取中…') : tr('Invite a family guardian', '邀请家人守护')}</button>
-        </form>}
+        <div className="rounded-tile border border-dashed border-[var(--rule)] p-4">
+          <p className="mb-2 text-sm font-semibold">{items.length ? tr('Invite someone else', '再邀请一位家人') : tr('Invite a family member', '邀请家人守护')}</p>
+          {code ? <div className="grid gap-2">
+            <p className="text-sm">{tr(`Ask your ${named(label).toLowerCase()} to open the “中联银行小狐” Mini Program on their own phone → Settings → Family guardian, and enter:`, `请${label}在自己手机上打开「中联银行小狐」小程序 → 设置 → 亲情守护，输入这个守护码：`)}</p>
+            <p className="num rounded-box bg-paper2 px-4 py-3 text-center text-3xl font-semibold tracking-[0.3em]">{code.code}</p>
+            <p className="text-xs text-ink2">{tr(`Works once, until ${until}. This page updates when it's used.`, `只能用一次，${until} 前有效。用过之后这里会自动更新。`)}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-ink flex-1" onClick={() => { onTry(code.code); document.getElementById('family-phone')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+                {tr('Try it here: use this code on the family phone', '在这里试试：把守护码填到“家人的手机”')}</button>
+              <button type="button" className="btn btn-line" onClick={() => setCode(null)}>{tr('Cancel', '取消')}</button>
+            </div>
+          </div> : <form onSubmit={invite} className="grid gap-2">
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr('Who', '是谁')}>
+              {GUARDIAN_LABELS.map(([zh, en]) => (
+                <button key={zh} type="button" role="radio" aria-checked={label === zh} onClick={() => setLabel(zh)}
+                  className={`btn shrink-0 px-3 py-1 text-sm ${label === zh ? 'btn-ink' : 'btn-line'}`}>{tr(en, zh)}</button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input className="field num min-w-[10rem] flex-1 tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN to invite a family guardian', '邀请家人守护用的交易密码')} />
+              <button className="btn btn-ink" disabled={busy || pin.length !== 6}>{busy ? tr('Getting a code…', '获取中…') : tr('Get a guardian code', '获取守护码')}</button>
+            </div>
+            {user?.demo_pin && (
+              <p className="flex items-center justify-between gap-2 text-xs text-ink2">
+                {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
+                <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
+              </p>
+            )}
+          </form>}
+        </div>
         {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
       </div>
     </Section>
@@ -269,77 +329,114 @@ function GuardianSection({ onTry }: { onTry: (code: string) => void }) {
 }
 
 /**
- * The WeChat assistant, simulated: the chat on the left stands in for the WeChat Mini Program, the panel on the right
- * is the bank app. "IM 里说，App 里确认": the chat holds only its own token, so it can ask and plan; every yes is
- * given in the app, on the same confirm card as everywhere else.
+ * 亲情守护 on stage: the parent's side of three scenarios, one tap each, on a demo account. The money moves (or
+ * waits) through the assistant and the bank's own rules exactly as in real use; the son's side is the notification on
+ * the assistant page (and the family phone below, and a real Mini Program linked to the same account).
+ */
+function FamilyDemoSection() {
+  const { tr, lang } = useLang()
+  const { user } = useAuth()
+  const { conversationId, openConversation } = useChat()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [done, setDone] = useState<string[]>([])
+  const [message, setMessage] = useState('')
+  const guardians = useQuery({ queryKey: ['guardians'], queryFn: api.guardians })
+  const ready = (guardians.data?.items ?? []).some((g) => g.sees_bills && g.confirms_large)
+  if (!user?.demo) return null
+
+  async function run(key: string, task: () => Promise<string>) {
+    setBusy(key); setMessage('')
+    try {
+      const said = await task()
+      setDone((d) => [...d, said])
+      void qc.invalidateQueries({ queryKey: ['guardians'] })
+      void qc.invalidateQueries({ queryKey: ['plans'] })
+    } catch (err) {
+      setMessage(errorText(err, lang))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const prepare = () => run('prepare', async () => {
+    keepGuardian(user.id, await api.demoGuardianPrepare(lang))
+    return tr('The son is linked and has both permissions: he can see the bills and confirms large payments.', '儿子已绑定，并开启了两项权限：可以查看账单、大额转账要他确认。')
+  })
+  const scenario = (kind: 'small' | 'large' | 'many') => run(kind, async () => {
+    const out = await api.demoGuardianScenario(kind, conversationId, lang)
+    if (out.conversation_id) void openConversation(out.conversation_id)
+    if (kind === 'many') return out.text ?? ''
+    if (kind === 'small') return tr('Mom sent ¥200 to Wang Fang: it went straight through. The son is only told.', '妈妈给王芳转了 ¥200：直接到账，儿子只收到一条通知。')
+    return out.status === 'awaiting_guardian'
+      ? tr('Mom sent ¥5,000 to Wang Fang and verified it: it now waits for the son’s yes.', '妈妈给王芳转 ¥5,000，已输入密码和验证码：现在等儿子确认。')
+      : tr(`Mom sent ¥5,000: ${out.status}. Set up the son first for it to wait.`, `妈妈转 ¥5,000：${out.status}。先点“准备演示”，才会等儿子确认。`)
+  })
+
+  const tiles: { key: 'small' | 'large' | 'many'; n: string; name: string; amount: string; what: string; outcome: string; tone: 'green' | 'amber' | 'red' }[] = [
+    { key: 'small', n: '1', name: tr('A small payment', '小额转账'), amount: '¥200', what: tr('Mom sends Wang Fang', '妈妈转给王芳'), outcome: tr('Goes straight through; the son is only told', '直接到账，只通知儿子'), tone: 'green' },
+    { key: 'large', n: '2', name: tr('A large payment', '大额转账'), amount: '¥5,000', what: tr('Mom sends Wang Fang, with her PIN', '妈妈转给王芳，已输入密码'), outcome: tr('Waits for the son’s yes', '等儿子同意才转出'), tone: 'amber' },
+    { key: 'many', n: '3', name: tr('Many in a day', '一天多笔'), amount: '¥680 × 5', what: tr('Mom pays a health-products shop', '妈妈在保健品店刷卡'), outcome: tr('The son is alerted', '提醒儿子'), tone: 'red' },
+  ]
+  return (
+    <Section title={tr('Demo: three scenarios', '演示场景')} aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Ready', '已准备') : tr('Set up first', '请先准备')}</Badge>}>
+      <div className="card space-y-4 p-5 max-sm:p-4" data-testid="family-demo">
+        <p className="text-sm text-ink2">{tr('Each tile plays what Mom would do on her own phone; the bank’s rules decide the rest. The son’s side shows on the family phone beside it; the main chat shows Mom’s side.',
+          '每一格都是妈妈在自己手机上会做的事，其余全由银行规则决定。儿子那边的反应显示在旁边的“家人的手机”上；主聊天里是妈妈这边看到的内容。')}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`btn flex-1 ${ready ? 'btn-line' : 'btn-ink'}`} disabled={!!busy} onClick={() => void prepare()}>
+            {busy === 'prepare' ? tr('Setting up…', '准备中…') : ready ? tr('Set up again', '重新准备') : tr('Set up: link the son, both permissions on', '准备演示：绑定儿子，开启两项权限')}</button>
+          <button type="button" className={`btn flex-1 ${ready ? 'btn-ink' : 'btn-line'}`} onClick={() => navigate('/assistant')}>{tr('Go to main chat', '去主聊天')} →</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {tiles.map((t) => (
+            <button key={t.key} type="button" disabled={!!busy || !ready} onClick={() => void scenario(t.key)} data-testid={`scenario-${t.key}`}
+              className="flex flex-col items-start gap-1.5 rounded-tile bg-paper2 p-4 text-left transition-shadow hover:shadow-[0_0_0_2px_var(--action)] disabled:opacity-50 disabled:hover:shadow-none">
+              <span className="flex w-full items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--action)] text-sm font-semibold text-[var(--action-ink)]" aria-hidden>{t.n}</span>
+                <span className="font-semibold">{busy === t.key ? tr('Working…', '进行中…') : t.name}</span>
+              </span>
+              <span className="num text-2xl font-semibold leading-tight">{t.amount}</span>
+              <span className="text-xs text-ink2">{t.what}</span>
+              <Badge tone={t.tone} className="mt-1">{t.outcome}</Badge>
+            </button>
+          ))}
+        </div>
+        {done.length > 0 && <ul className="space-y-1 rounded-box bg-paper2 p-3 text-sm" aria-live="polite">{done.slice(-4).map((d, i) => <li key={i}>✓ {d}</li>)}</ul>}
+        {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
+        <p className="text-xs text-ink2">{tr('Rules: a payment that needs the PIN and a code (over ¥1,000 in a day) waits for the son; 5 or more payments adding up to ¥2,000 in one day alert him. Demo accounts only.',
+          '规则：需要交易密码和验证码的付款（一天累计超过 ¥1,000）要等儿子同意；一天 5 笔以上、合计 ¥2,000 以上会提醒儿子。只在演示账户里有。')}</p>
+      </div>
+    </Section>
+  )
+}
+
+/**
+ * The WeChat page: the family phone (亲情守护) on the left, the bank app's side on the right (the family demo, the
+ * guardian settings, the real Mini Program and WeCom links). "IM 里说，App 里确认": a chat holds only its own token, so
+ * it can ask and plan; every yes is given in the app, on the same confirm card as everywhere else.
  */
 export default function Wechat() {
   const { tr, lang } = useLang()
   const { user } = useAuth()
   const qc = useQueryClient()
-  const navigate = useNavigate()
   const tokenKey = `ba_wechat_token_${user?.id}`
-  const chatKey = `ba_wechat_chat_${user?.id}`
   const link = useQuery({ queryKey: ['wechat-link'], queryFn: api.wechatLink })
   const [token, setToken] = useState<string | null>(() => stored<string | null>(tokenKey, null))
-  const [lines, setLines] = useState<Line[]>(() => stored<Line[]>(chatKey, []))
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
   const [pin, setPin] = useState('')
   const [linking, setLinking] = useState(false)
   const [message, setMessage] = useState('')
-  const log = useRef<HTMLDivElement>(null)
   const ready = !!(link.data?.linked && token)
   const [offered, setOffered] = useState<string | null>(null)  // a guardian code to try on the simulated family phone
 
-  useEffect(() => { keep(chatKey, lines.slice(-60)) }, [chatKey, lines])
   useEffect(() => { try { localStorage.removeItem(tokenKey) } catch { /* storage unavailable */ } }, [tokenKey])  // a copy an older version left
-  // the chat scrolls inside its box and the page stays put: moving the page would jump it on opening and push the
-  // input you just used under the tab bar
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [lines, busy])
-
-  const add = (...more: Omit<Line, 'id'>[]) => setLines((all) => [...all, ...more.map((l, i) => ({ ...l, id: Date.now() + i }))])
-
-  // 亲情守护: what the family did for this customer (froze the cards, paused payments, stopped a transfer) shows in the
-  // chat within seconds, as in the Mini Program. The first look only notes what is already there.
-  const notes = useQuery({ queryKey: ['notifications', lang], queryFn: () => api.notifications(lang), enabled: ready, refetchInterval: ready ? 4000 : false })
-  const noted = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    const family = (notes.data?.items ?? []).filter((n) => n.kind === 'guardian')
-    if (!notes.data) return
-    if (noted.current) {
-      const added = family.filter((n) => !noted.current!.has(n.id)).reverse()
-      if (added.length) add(...added.map((n) => ({ from: 'family' as const, title: n.title, text: n.body })))
-    }
-    noted.current = new Set(family.map((n) => n.id))
-  }, [notes.data])  // add is a fresh function each render; only new notes matter
-
-  async function say(words: string) {
-    const clean = words.trim()
-    if (!clean || !token || busy) return
-    setText('')
-    add({ from: 'me', text: clean })
-    setBusy(true)
-    try {
-      const replies = await wechatSay(token, clean, lang)
-      add(...replies.map((reply) => ({ from: 'bank' as const, reply })))
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'NOT_LINKED') {
-        drop(tokenKey); setToken(null); void qc.invalidateQueries({ queryKey: ['wechat-link'] })
-      }
-      add({ from: 'note', text: errorText(err, lang) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function linkNow(e: FormEvent) {
     e.preventDefault()
     setLinking(true); setMessage('')
     try {
       const linked = await api.linkWechat(pin)
       keep(tokenKey, linked.token); setToken(linked.token); setPin('')
-      add({ from: 'note', text: tr(`Linked to your Central Union Bank account (WeChat ID ${linked.openid}).`, `已绑定中联银行账户（微信号 ${linked.openid}）。`) })
       void qc.invalidateQueries({ queryKey: ['wechat-link'] })
     } catch (err) {
       setMessage(errorText(err, lang))
@@ -353,7 +450,6 @@ export default function Wechat() {
     try {
       await api.unlinkWechat()
       drop(tokenKey); setToken(null)
-      add({ from: 'note', text: tr('Unlinked: this WeChat can no longer reach your account.', '已解除绑定：这个微信不能再访问你的账户。') })
       void qc.invalidateQueries({ queryKey: ['wechat-link'] })
     } catch (err) {
       setMessage(errorText(err, lang))
@@ -362,124 +458,94 @@ export default function Wechat() {
     }
   }
 
-  const suggestions = [tr('How much did I spend this month?', '这个月花了多少'), tr('Any unusual charges?', '最近有没有异常交易'),
-    tr('Send Mum 200', '给妈妈转200'), tr('Send Zhou Kai 800', '给周凯转800')]
-
-  const bubble = (l: Line) => {
-    if (l.from === 'me') return <p className="keep ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-tile rounded-br-md bg-[var(--action)] px-3.5 py-2 text-body text-[var(--action-ink)]">{l.text}</p>
-    if (l.from === 'note') return <p className="mx-auto max-w-[90%] text-center text-xs text-ink2">{l.text}</p>
-    if (l.from === 'family') return (
-      <div className="flex gap-2">
-        <span className="mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--action)] text-[var(--action-ink)]"><Icon name="users" size={14} /></span>
-        <div className="card w-fit max-w-[85%] space-y-0.5 border-l-4 border-l-[var(--action)] !rounded-tile !rounded-tl-md px-3.5 py-2">
-          <p className="text-xs font-semibold text-[var(--action)]">{tr('Family guardian', '亲情守护')}</p>
-          <p className="font-semibold">{l.title}</p>
-          <p className="text-sm text-ink2">{l.text}</p>
-        </div>
-      </div>
-    )
-    const r = l.reply!
-    let body
-    if (r.kind === 'text') body = <p className="whitespace-pre-wrap">{r.text}</p>
-    else if (r.kind === 'link') body = <Link to={r.url.replace(/^\/#/, '')} className="font-semibold text-[var(--action)]">{r.text}</Link>
-    else body = (
-      <div className="space-y-2">
-        <p className="flex items-center gap-1.5 font-semibold"><Icon name="lock" size={14} />{r.text}</p>
-        <ul className="space-y-1 text-sm">{r.lines.map((x, i) => <li key={i}>· {x}</li>)}</ul>
-        <p className="flex flex-wrap items-center gap-2 text-xs text-ink2"><TierTag tier={r.tier} />{tr(`Needs ${r.needs}`, `需要：${r.needs}`)}</p>
-        <button type="button" className="btn btn-ink w-full py-2 text-sm" onClick={() => navigate(`/confirm/${r.plan_id}`)}>{tr('Open the bank app to confirm', '去银行 App 确认')}</button>
-      </div>
-    )
-    return (
-      <div className="flex gap-2">
-        <span className="mt-0.5 shrink-0"><Foxy size={26} /></span>
-        <div className="card w-fit max-w-[85%] !rounded-tile !rounded-tl-md px-3.5 py-2 text-body">{body}</div>
-      </div>
-    )
-  }
-
   return (
     <main tabIndex={-1} className="page-content wechat-page">
       <PageHead title={tr('WeChat assistant (simulated)', '微信助手（模拟）')} />
-      <Notice icon="chat" title={tr('The chat here simulates the WeChat Mini Program; the real one links under “WeChat Mini Program (real)”', '这里的聊天是模拟演示；真实的微信小程序在“微信小程序（真实）”一栏绑定')}>
+      <section aria-labelledby="family-guardian" className="mt-2">
+        <div className="card p-5 max-sm:p-4">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--action)] text-[var(--action-ink)]" aria-hidden><Icon name="users" size={20} /></span>
+            <div className="min-w-0">
+              <h2 id="family-guardian" className="text-xl font-semibold">{tr('Family guardian', '亲情守护')}</h2>
+              <p className="text-sm text-ink2">{tr('A son or daughter watches over a parent’s account from their own WeChat, with the parent’s consent.', '儿女用自己的微信守护父母的账户，一切以老人本人的同意为前提。')}</p>
+            </div>
+          </div>
+          <ol className="mt-4 grid gap-2 sm:grid-cols-3">
+            {[[tr('The parent agrees', '老人同意'), tr('In the bank app, with the PIN: bills, large-payment confirmation', '在银行 App 里用交易密码开启：看账单、大额确认')],
+              [tr('The parent pays', '老人付款'), tr('Small ones go through; large ones wait; many in a day raise an alert', '小额直接到账；大额要等；一天多笔会提醒')],
+              [tr('The family answers', '家人处理'), tr('Approve or decline, freeze the cards, pause payments', '同意或拒绝、冻结卡、暂停付款')]].map(([h, d], n) => (
+              <li key={h} className="flex gap-2.5 rounded-box bg-paper2 p-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--action)] text-xs font-semibold text-[var(--action)]" aria-hidden>{n + 1}</span>
+                <span className="min-w-0"><span className="block text-sm font-semibold">{h}</span><span className="block text-xs text-ink2">{d}</span></span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="min-w-0 space-y-8">
+            <FamilyDemoSection />
+            <GuardianSection onTry={setOffered} />
+          </div>
+          {/* the son's or daughter's phone, pinned beside the controls like a device preview */}
+          <div id="family-phone" className="mx-auto w-full max-w-[400px] scroll-mt-20 lg:sticky lg:top-[calc(var(--header-h)+16px)]">
+            <FamilyPhone userId={user?.id} offered={offered} />
+          </div>
+        </div>
+      </section>
+
+      {/* settings: linking the real chat apps, at the bottom, below the family guardian */}
+      <section aria-labelledby="wechat-settings" className="mt-12 border-t border-[var(--rule)] pt-8">
+        <h2 id="wechat-settings" className="mb-4 text-xl font-semibold">{tr('Settings', '设置')}</h2>
+        <Notice className="mb-6" icon="chat" title={tr('The real WeChat Mini Program links under “WeChat Mini Program (real)”', '真实的微信小程序在“微信小程序（真实）”一栏绑定')}>
         {tr('Ask in WeChat, confirm in the app. In the chat you can ask and start requests; anything that moves money or changes a setting is confirmed only in the bank app.',
           'IM 里说，App 里确认。在微信里可以查询、可以发起请求；任何动钱或改设置的操作，都只能回到银行 App 里确认。')}
       </Notice>
-
-      <div className="mt-6 grid items-start gap-8 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-        <div className="mx-auto w-full max-w-[400px] space-y-6">
-        <section aria-label={tr('Simulated WeChat chat', '模拟的微信聊天')} className="wechat-preview overflow-hidden rounded-[28px] border border-[var(--rule)] bg-[var(--card)] shadow-[0_12px_40px_var(--shadow)]">
-          <header className="flex items-center gap-2 border-b border-[var(--rule)] px-4 py-3">
-            <Foxy size={24} />
-            <p className="flex-1 font-semibold">{tr(`${FOXY.en}, Central Union Bank`, `${FOXY.zh}（中联银行）`)}</p>
-            <Badge tone="grey">{tr('Simulated', '模拟')}</Badge>
-          </header>
-          <div ref={log} className="h-[460px] space-y-3 overflow-y-auto bg-paper2 px-3 py-4" aria-live="polite">
-            {!ready && <p className="mx-auto max-w-[90%] text-center text-xs text-ink2">{tr('Link your bank account first, under “Link WeChat” (in the bank app).', '请先在“绑定微信”里绑定银行账户（在银行 App 里完成）。')}</p>}
-            {lines.map((l) => <div key={l.id} className="msg-in">{bubble(l)}</div>)}
-            {busy && <p className="flex items-center gap-2 text-sm text-ink2" role="status"><span className="typing-dots" aria-hidden><i /><i /><i /></span>{tr('Replying…', '正在回复…')}</p>}
-          </div>
-          <div className="border-t border-[var(--rule)] p-3">
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {suggestions.map((s) => <button key={s} type="button" disabled={!ready || busy} onClick={() => void say(s)} className="btn btn-line shrink-0 px-3 py-1 text-xs">{s}</button>)}
-            </div>
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void say(text) }}>
-              <input className="field flex-1" value={text} maxLength={1000} disabled={!ready} onChange={(e) => setText(e.target.value)}
-                placeholder={ready ? tr('Message the bank…', '给银行发消息…') : tr('Not linked yet', '尚未绑定')} aria-label={tr('Message', '消息')} />
-              <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-box bg-[var(--action)] text-[var(--action-ink)] disabled:opacity-40" disabled={!ready || busy || !text.trim()} aria-label={tr('Send', '发送')}><SendHorizontal size={18} /></button>
-            </form>
-          </div>
-        </section>
-        {/* 亲情守护: the second phone, a son's or daughter's, watching over the chat above */}
-        <div id="family-phone" className="scroll-mt-20"><FamilyPhone userId={user?.id} offered={offered} /></div>
-        </div>
-
-        <div className={`space-y-8 ${ready ? '' : 'max-lg:order-first'}`}>
-          <GuardianSection onTry={setOffered} />
-          <MiniProgramSection />
-          <WecomSection />
-          <Section title={tr('Link WeChat (in the bank app)', '绑定微信（在银行 App 里）')}
-            aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Linked', '已绑定') : tr('Not linked', '未绑定')}</Badge>}>
-            <div className="card space-y-3 p-5 max-sm:p-4">
-              {ready ? <>
-                <p className="text-sm">{tr(`WeChat ID ${link.data?.openid}, linked ${link.data?.linked_at?.slice(0, 10)}.`, `微信号 ${link.data?.openid}，${link.data?.linked_at?.slice(0, 10)} 绑定。`)}</p>
-                <button type="button" className="btn btn-line text-cinnabar" disabled={linking} onClick={() => void unlinkNow()}>{tr('Unlink', '解除绑定')}</button>
-              </> : <form onSubmit={linkNow} className="grid gap-2">
-                <p className="text-sm text-ink2">{link.data?.linked
-                  ? tr('Linked in another tab or on another device. Linking here replaces it.', '已在其他标签页或设备上绑定；在这里绑定会替换它。')
-                  : tr('Linking lets this WeChat ask about your account. Enter your transaction PIN to allow it.', '绑定后，这个微信可以查询你的账户。请输入交易密码确认。')}</p>
-                <input className="field num tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN', '交易密码')} />
-                {user?.demo_pin && (
-                  <p className="flex items-center justify-between gap-2 text-xs text-ink2">
-                    {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
-                    <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
-                  </p>
-                )}
-                <button className="btn btn-ink" disabled={linking || pin.length !== 6}>{linking ? tr('Linking…', '绑定中…') : tr('Link WeChat', '确认绑定')}</button>
-              </form>}
-              {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
-            </div>
-          </Section>
-
-          <Section title={tr('What the WeChat assistant can and can’t do', '微信助手能做什么、不能做什么')}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="card space-y-1.5 p-5 text-sm max-sm:p-4">
-                <p className="mb-1 font-semibold text-jade">{tr('Can', '可以')}</p>
-                <p>· {tr('Answer questions: balances, spending, unusual charges', '查询：余额、账单、异常交易')}</p>
-                <p>· {tr('Start requests: transfers, card changes, a birthday plan', '发起请求：转账、卡片设置、生日计划')}</p>
-                <p>· {tr('Ask you to choose when something is unclear', '有歧义时让你选择')}</p>
+        <div className="grid items-start gap-8 lg:grid-cols-2">
+            <MiniProgramSection />
+            <WecomSection />
+            <Section title={tr('Link WeChat (in the bank app)', '绑定微信（在银行 App 里）')}
+              aside={<Badge tone={ready ? 'green' : 'grey'}>{ready ? tr('Linked', '已绑定') : tr('Not linked', '未绑定')}</Badge>}>
+              <div className="card space-y-3 p-5 max-sm:p-4">
+                {ready ? <>
+                  <p className="text-sm">{tr(`WeChat ID ${link.data?.openid}, linked ${link.data?.linked_at?.slice(0, 10)}.`, `微信号 ${link.data?.openid}，${link.data?.linked_at?.slice(0, 10)} 绑定。`)}</p>
+                  <button type="button" className="btn btn-line text-cinnabar" disabled={linking} onClick={() => void unlinkNow()}>{tr('Unlink', '解除绑定')}</button>
+                </> : <form onSubmit={linkNow} className="grid gap-2">
+                  <p className="text-sm text-ink2">{link.data?.linked
+                    ? tr('Linked in another tab or on another device. Linking here replaces it.', '已在其他标签页或设备上绑定；在这里绑定会替换它。')
+                    : tr('Linking lets this WeChat ask about your account. Enter your transaction PIN to allow it.', '绑定后，这个微信可以查询你的账户。请输入交易密码确认。')}</p>
+                  <input className="field num tracking-[0.4em]" type="password" inputMode="numeric" maxLength={6} value={pin}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder={tr('Transaction PIN', '交易密码')} aria-label={tr('Transaction PIN', '交易密码')} />
+                  {user?.demo_pin && (
+                    <p className="flex items-center justify-between gap-2 text-xs text-ink2">
+                      {tr(`Demo account: the PIN is ${user.demo_pin}`, `演示账户：交易密码是 ${user.demo_pin}`)}
+                      <button type="button" className="min-h-10 px-2 font-semibold text-[var(--action)]" onClick={() => setPin(user.demo_pin ?? '')}>{tr('Fill it in', '填入')}</button>
+                    </p>
+                  )}
+                  <button className="btn btn-ink" disabled={linking || pin.length !== 6}>{linking ? tr('Linking…', '绑定中…') : tr('Link WeChat', '确认绑定')}</button>
+                </form>}
+                {message && <p role="alert" className="text-sm text-cinnabar">{message}</p>}
               </div>
-              <div className="card space-y-1.5 p-5 text-sm max-sm:p-4">
-                <p className="mb-1 font-semibold text-cinnabar">{tr('Can’t', '不可以')}</p>
-                <p>· {tr('Approve anything: every yes is given in the bank app, with your PIN and an SMS code when the rules say so', '确认任何操作：都要回到银行 App，按规则输入交易密码和短信验证码')}</p>
-                <p>· {tr('Show full card or phone numbers: they are masked in the chat', '显示完整卡号和手机号：聊天里一律脱敏')}</p>
-                <p>· {tr('Work while the safety lock is on, or after you unlink', '安全锁开启或解除绑定后继续使用')}</p>
+            </Section>
+
+            <div className="lg:col-span-2"><Section title={tr('What the WeChat assistant can and can’t do', '微信助手能做什么、不能做什么')}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="card space-y-1.5 p-5 text-sm max-sm:p-4">
+                  <p className="mb-1 font-semibold text-jade">{tr('Can', '可以')}</p>
+                  <p>· {tr('Answer questions: balances, spending, unusual charges', '查询：余额、账单、异常交易')}</p>
+                  <p>· {tr('Start requests: transfers, card changes, a birthday plan', '发起请求：转账、卡片设置、生日计划')}</p>
+                  <p>· {tr('Ask you to choose when something is unclear', '有歧义时让你选择')}</p>
+                </div>
+                <div className="card space-y-1.5 p-5 text-sm max-sm:p-4">
+                  <p className="mb-1 font-semibold text-cinnabar">{tr('Can’t', '不可以')}</p>
+                  <p>· {tr('Approve anything: every yes is given in the bank app, with your PIN and an SMS code when the rules say so', '确认任何操作：都要回到银行 App，按规则输入交易密码和短信验证码')}</p>
+                  <p>· {tr('Show full card or phone numbers: they are masked in the chat', '显示完整卡号和手机号：聊天里一律脱敏')}</p>
+                  <p>· {tr('Work while the safety lock is on, or after you unlink', '安全锁开启或解除绑定后继续使用')}</p>
+                </div>
               </div>
-            </div>
-          </Section>
+            </Section></div>
         </div>
-      </div>
+      </section>
     </main>
   )
 }

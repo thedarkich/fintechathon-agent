@@ -31,7 +31,20 @@
 .btn.amber { background: var(--amber-line); color: #ffffff; }
 
 .alert { border-left: 10rpx solid var(--amber-line); }
-.alert.scam, .alert.photo_scam, .alert.delayed_transfer { border-left-color: var(--red); }
+.alert.scam, .alert.photo_scam, .alert.delayed_transfer, .alert.confirm_request { border-left-color: var(--red); }
+.alert.consent { border-left-color: var(--green); }
+.deadline { margin-top: 14rpx; color: var(--red); font-weight: 600; font-size: 26rpx; }
+.answer { display: flex; gap: 16rpx; margin-top: 20rpx; }
+.answer .btn { flex: 1; min-height: 96rpx; font-size: 32rpx; }
+.bills-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12rpx; }
+.bills-month { font-weight: 700; }
+.bills-nav { display: flex; gap: 24rpx; }
+.bills-total { margin-bottom: 12rpx; }
+.strong { font-weight: 700; }
+.bills-row { display: flex; justify-content: space-between; gap: 16rpx; padding: 8rpx 0; font-size: 26rpx; }
+.bills-list { border-top: 1rpx solid var(--rule); margin: 12rpx 0; }
+.bills-who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in { color: var(--green); }
 .alert.handled { border-left-color: var(--green); }
 .alert-head { display: flex; gap: 14rpx; align-items: center; }
 .alert-mark { font-size: 36rpx; }

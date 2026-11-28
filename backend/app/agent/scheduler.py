@@ -254,6 +254,9 @@ def reminders(ctx: Ctx) -> None:
 
 
 def tick(session: Session, user: UserAccount, lang: str = "zh") -> None:
+    from app.agent import guardian
+
+    guardian.expire(session, user.id)  # a large payment no guardian answered in time is cancelled, nothing debited
     ctx = Ctx(session=session, user=user, now=clock.now(session, user.id), lang=lang)
     for plan in session.exec(select(Plan).where(Plan.user_id == user.id, Plan.status == "scheduled")).all():
         ctx.plan = plan
@@ -272,4 +275,5 @@ def tick(session: Session, user: UserAccount, lang: str = "zh") -> None:
     funds.run_due(ctx)
     collections(ctx)
     reminders(ctx)
+    guardian.daily_check(session, user.id)  # many payments today: the family who may see the bills is told once
     session.commit()

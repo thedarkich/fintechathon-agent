@@ -10,7 +10,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app import clock
-from app.agent import audit, locks, policy, screening, verify
+from app.agent import audit, guardian, locks, policy, screening, verify
 from app.agent.actions.queries import card_view, matching, txn_view
 from app.agent.actions.stocks import portfolio_run
 from app.agent.actions.subscriptions import subscriptions_run
@@ -338,6 +338,9 @@ async def plans(request: Request, lang: Lang = "zh", limit: int = Query(50, ge=1
                 "fen": sum((s.get("resolved") or {}).get("fen") or 0 for s in p.steps if s["action"] in PAYMENT_ACTIONS) or None,
                 "reason": (failed["error"]["zh"] if lang == "zh" else failed["error"]["en"]) if failed else outcome_text,
                 "outcome": outcome,
+                # a large payment waiting for a family guardian's yes: Home's 待办 says who and until when
+                "guardian": guardian.request_view(session, guardian.pending_request(session, p.id), lang)
+                if p.status == "awaiting_guardian" else None,
             })
         return {"items": items}
 

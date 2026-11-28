@@ -323,6 +323,11 @@ Page({
     if (!item) return
     this.checking = true
     api.plan(item.plan_id).then((plan) => {
+      // verified in the app, now with the family guardian: the card says so and keeps waiting for their answer
+      if (plan.waiting && plan.status === 'awaiting_guardian') {
+        if (item.family !== plan.text) this.patch(item.id, { family: plan.text })
+        return
+      }
       if (plan.waiting) return
       const good = plan.status === 'done' && plan.outcome !== 'returned' && plan.outcome !== 'cancelled'
       this.patch(item.id, { closed: true, good, result: plan.text, lines: plan.lines && plan.lines.length ? plan.lines : item.lines })
