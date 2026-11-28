@@ -25,8 +25,8 @@ ASSETS = OUT / "assets"
 COMMIT = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 DOCS = [  # source, language, short name for the footer, file name
-    ("README.zh.md", "zh", "项目说明（README）", "中联银行-项目说明-README"),
-    ("README.md", "en", "Project overview (README)", "Central-Union-Bank-README"),
+    ("README.md", "zh", "项目说明（README）", "中联银行-项目说明-README"),
+    ("README.en.md", "en", "Project overview (README)", "Central-Union-Bank-README"),
     ("docs/ARCHITECTURE.zh.md", "zh", "技术文档", "中联银行-技术文档"),
     ("docs/ARCHITECTURE.md", "en", "Technical documentation", "Central-Union-Bank-technical-documentation"),
     ("docs/SECURITY.zh.md", "zh", "安全设计与安全自评", "中联银行-安全设计与安全自评"),

@@ -1,34 +1,31 @@
-# FinTechathon finals · Team Callisto
+# 决赛材料 · 中联银行小狐
 
-[中文现场版](decks/foxy-zh-live.pdf) · [中文提交版](decks/foxy-zh-submission.pdf) · [English pitch](decks/foxy-en-live.pdf) · [Presenter guide](../docs/PITCH.md)
+Callisto 团队参加 FinTechathon 2026 国内 AI 赛道的路演与技术材料。
 
-Materials for the finals presentation and technical review.
+## 路演与答辩
 
-| Required | Where |
+| 材料 | 用途 |
 |---|---|
-| 技术文档: architecture diagram, algorithms, security design | [docs/ARCHITECTURE.zh.md](../docs/ARCHITECTURE.zh.md) ([English](../docs/ARCHITECTURE.md)) with [docs/img/architecture.svg](../docs/img/architecture.svg); [docs/SECURITY.zh.md](../docs/SECURITY.zh.md) |
-| 答辩 PPT: a talk of at most 10 minutes | [slides/](slides): `zh-submission` (more text, for reading), `zh-live` (for presenting), `en-live`; 17 slides each, with presenter notes |
-| 源代码: README, repository, deployment guide, tests | [README.zh.md](../README.zh.md) / [README.md](../README.md), [deploy/](../deploy), [backend/tests](../backend/tests), [evals/](../evals) |
-| 安全自评: permission tiers, known risks | [docs/SECURITY.zh.md](../docs/SECURITY.zh.md) §2.1 (tiers) and §四 (known risks) |
-| 演示视频 (optional): at most 5 minutes | script: [docs/DEMO.md](../docs/DEMO.md); two narrated explainers, phone (3:37) and PC (3:54), are made from [video/](video) (recorders, captions, narration, music, edit) |
+| **[中文现场版（PDF）](decks/foxy-zh-live.pdf)** | 现场投屏，配合小狐的旅行储蓄规划和投资分析演示。 |
+| **[中文提交版（PDF）](decks/foxy-zh-submission.pdf)** | 供评委独立阅读，含架构、安全设计和验证结果。 |
+| [英文现场版（PDF）](decks/foxy-en-live.pdf) | 英文路演。 |
+| [中文答辩问答](../docs/QA.zh.md) · [演示指南](../docs/DEMO_DAY.md) | 准备提问，排练现场流程。 |
 
-## Build the PDFs
+## 技术与验证
+
+- [项目首页](../README.md) · [English README](../README.en.md) · [项目简介](../docs/BRIEF.md)
+- [中文技术文档](../docs/ARCHITECTURE.zh.md) · [架构图](../docs/img/architecture.svg) · [中文安全自评](../docs/SECURITY.zh.md)
+- [后端测试](../backend/tests) · [评测用例](../evals) · [评测报告](../docs/eval)
+- [视频脚本](../docs/DEMO.md) · [视频制作文件](video) · [部署配置](../deploy)
+
+## 重新导出 PDF
+
+三套演示文稿各有 17 页。[幻灯片源文件](slides)中，每套的 `deck.json` 定义顺序和字体，每页对应一个 HTML 文件；`<aside>` 中的演讲备注不进入 PDF。[图片索引](slides/images.json)记录共享素材。
 
 ```bash
 cd backend && uv sync
-uv run python ../submission/build_slides.py   # the three decks, one slide per page, and a contact sheet each -> submission/pdf/
-uv run python ../submission/build_docs.py     # README, 技术文档, 安全自评, Chinese and English -> submission/pdf/docs/
+uv run python ../submission/build_slides.py
+uv run python ../submission/build_docs.py
 ```
 
-Both need Chrome or Chromium (set `CHROME` to its path if they don't find one). Fonts come from Google Fonts: each line
-the scripts print says which fonts loaded. The Chinese PDFs need **Noto Sans SC** in that list (the English deck DM
-Sans); without it Chinese falls back to whatever the machine has, or to empty boxes. `submission/pdf/` is git-ignored.
-
-The reviewed PDFs in `decks/` are the editions linked from the project homepage. After checking a new export, copy the English live, Chinese live and Chinese submission PDFs to their corresponding `foxy-*.pdf` filenames there.
-
-## The slide files
-
-Each edition has a `deck.json` for the slide order and fonts, and one HTML file per slide. Presenter notes live in each slide’s `<aside>` and are excluded from the PDF. Shared images are indexed in [images.json](slides/images.json).
-
-The team, Callisto, and its four members with their roles and schools are on the cover, team and closing slides of all
-three decks. The 200-character project brief for the registration system is [docs/BRIEF.md](../docs/BRIEF.md).
+导出工具使用 Chrome 或 Chromium，可通过 `CHROME` 指定浏览器路径。导出后检查字体加载结果：中文使用 Noto Sans SC，英文使用 DM Sans。幻灯片 PDF 和拼图在 `submission/pdf/`，技术文档 PDF 在 `submission/pdf/docs/`。检查版面后，将三份演示文稿分别更新到 [decks/](decks) 下的对应文件。
