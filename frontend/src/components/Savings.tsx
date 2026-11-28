@@ -95,10 +95,10 @@ type SavingsOption = {
   action: { product: string; amount_yuan: number; name?: string; need_months: number } | null
 }
 type PlanCard = {
-  scenario?: { hypothetical: boolean; extra_spending_fen: number; spend_fen: number; surplus_fen: number } | null
+  scenario?: { hypothetical: boolean; extra_spending_fen: number; spend_fen: number; surplus_fen: number; available_monthly_fen?: number } | null
   interpretation?: { recommendation: 'FL01' | 'FD01' | 'neither'; takeaway: string; reason: string; watch: string }
   options?: SavingsOption[]
-  account?: { income_fen: number; spend_fen: number; surplus_fen: number; checking_fen: number; savings_fen: number; months: number }
+  account?: { income_fen: number; spend_fen: number; surplus_fen: number; available_monthly_fen?: number; commitments_fen?: number; checking_fen: number; savings_fen: number; months: number }
   needed_monthly_fen?: number; capacity_fen?: number
 
   intent: 'goal' | 'idle' | 'struggle'; kind: string; goal?: string; target_fen?: number; months?: number; monthly_fen?: number
@@ -152,10 +152,10 @@ export function SavingsPlanCard({ card, explanation, contextShown = false }: { c
       <p className="text-xs font-semibold text-ink2">{tr('Savings plan · read-only, nothing is opened', '存钱计划 · 只读，不会开立或扣款')}</p>
       {card.scenario && <section className="mt-3 rounded-xl bg-[var(--field)] p-3" aria-label={tr('What-if comparison', '假设对比')}>
         <p className="text-sm font-semibold">{tr(`What if spending rises ${yuan(card.scenario.extra_spending_fen)}/month?`, `假设每月多花 ${yuan(card.scenario.extra_spending_fen)}`)}</p>
-        {[{ label: tr('Recorded surplus', '历史月结余'), value: card.account?.surplus_fen ?? 0 },
-          { label: tr('Hypothetical surplus', '假设月结余'), value: card.scenario.surplus_fen }].map(row => <div key={row.label} className="mt-2">
+        {[{ label: tr('Available after existing plans', '扣除已有计划后可安排'), value: card.account?.available_monthly_fen ?? card.account?.surplus_fen ?? 0 },
+          { label: tr('With higher spending', '假设增加开销后'), value: card.scenario.available_monthly_fen ?? card.scenario.surplus_fen }].map(row => <div key={row.label} className="mt-2">
           <div className="flex justify-between gap-2 text-xs"><span>{row.label}</span><span>{yuan(row.value)}</span></div>
-          <div className="mt-1 h-2 rounded bg-[var(--rule)]"><div className="h-2 rounded bg-[var(--action)]" style={{width: `${Math.max(0, Math.min(100, row.value / Math.max(1, card.account?.surplus_fen ?? 1) * 100))}%`}} /></div>
+          <div className="mt-1 h-2 rounded bg-[var(--rule)]"><div className="h-2 rounded bg-[var(--action)]" style={{width: `${Math.max(0, Math.min(100, row.value / Math.max(1, card.account?.available_monthly_fen ?? card.account?.surplus_fen ?? 1) * 100))}%`}} /></div>
         </div>)}
         <p className="mt-2 text-xs text-ink2">{tr('A scenario only; your account records have not changed.', '仅为假设，账户流水未改变。')}</p>
       </section>}
@@ -165,7 +165,7 @@ export function SavingsPlanCard({ card, explanation, contextShown = false }: { c
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-rule bg-rule md:grid-cols-4">
           {figure(tr('Monthly income', '每月收入'), yuan(card.account.income_fen))}
           {figure(tr('Average spending', '平均开销'), yuan(card.account.spend_fen), tr(`Last ${card.account.months} full months`, `最近 ${card.account.months} 个完整月`))}
-          {figure(tr('Monthly surplus', '每月结余'), yuan(card.account.surplus_fen))}
+          {figure(tr('After existing plans', '扣除已有计划后'), yuan(card.account.available_monthly_fen ?? card.account.surplus_fen), tr(`Plans ${yuan(card.account.commitments_fen ?? 0)}/month`, `已有计划 ${yuan(card.account.commitments_fen ?? 0)}/月`))}
           {figure(tr('Current account', '活期余额'), yuan(card.account.checking_fen), tr(`Savings ${yuan(card.account.savings_fen)}`, `储蓄 ${yuan(card.account.savings_fen)}`))}
         </div>
       </section>}

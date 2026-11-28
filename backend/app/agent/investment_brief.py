@@ -72,6 +72,11 @@ async def interpret(planner, card: dict, question: str, lang: str) -> dict | Non
         result = await asyncio.wait_for(gateway.json_response(model=model, system=PROMPT,
                                   user=json.dumps(payload, ensure_ascii=False), schema=Brief), timeout=45)
         brief = result if isinstance(result, Brief) else Brief.model_validate(result)
+        if re.search(r'\d', ' '.join((brief.takeaway, brief.reason, brief.watch))):
+            result = await asyncio.wait_for(gateway.json_response(model=model,
+                system=PROMPT + '\nProse correction: omit all digits, amounts, percentages and numeric risk labels. Explain the supplied facts qualitatively; the chart shows exact figures.',
+                user=json.dumps(payload, ensure_ascii=False), schema=Brief), timeout=35)
+            brief = result if isinstance(result, Brief) else Brief.model_validate(result)
         texts = [brief.takeaway, brief.reason, brief.watch]
         joined = " ".join(texts)
         failures = {"evidence": any(k not in facts for k in brief.evidence), "numbers": bool(re.search(r"\d", joined)),

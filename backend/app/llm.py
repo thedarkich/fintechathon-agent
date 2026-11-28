@@ -13,6 +13,7 @@ from typing import TypeVar
 from openai import APIError, APIStatusError, APITimeoutError, AsyncOpenAI
 from pydantic import BaseModel, ValidationError
 
+from app.assistant_guidance import GUIDANCE
 from app.model_budget import BudgetExhausted
 
 Model = TypeVar("Model", bound=BaseModel)
@@ -166,7 +167,7 @@ class ModelGateway:
                 }
             )
         prompt = (
-            system
+            GUIDANCE + "\n" + system
             + "\nReturn only JSON matching this schema:\n"
             + json.dumps(schema.model_json_schema())
         )

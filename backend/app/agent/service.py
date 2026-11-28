@@ -755,6 +755,11 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
     session.commit()  # model call-budget writes must never compete with a held read transaction
     special = next((c for c in cards if c.get('type') == 'market_analysis' or
                     (c.get('type') == 'savings_plan' and c.get('options'))), None)
+    symbols = {c.get('symbol') for c in cards if c.get('type') == 'market_analysis'}
+    symbols.update(q['symbol'] for c in cards if c.get('type') in ('market', 'market_analysis') for q in c.get('items', []))
+    symbols.discard(None)
+    if special and special['type'] == 'market_analysis' and len(symbols) > 1:
+        special = None  # One comparison call receives all instruments, never only the first analysis.
     if special:
         enriched = {**special, 'wallet': facts}
         reader = savings_brief if special['type'] == 'savings_plan' else investment_brief
@@ -767,11 +772,11 @@ async def handle(session: Session, user: UserAccount, planner: Planner, text: st
         brief = await wallet.interpret(planner, facts, cards, operations, clean, language)
         status = 'done' if brief else 'unavailable'
         from app import charts
-        focus = next((charts.for_card(c, language) for c in cards if c.get('type') in ('report', 'spending', 'analysis', 'holdings', 'market', 'gold')), None)
+        focus = next((charts.for_card(c, language) for c in cards if c.get('type') in ('report', 'spending', 'analysis', 'holdings', 'market', 'gold', 'market_analysis')), None)
         insertion = next((i for i, c in enumerate(cards) if c.get('type') == 'source'), len(cards))
         cards.insert(insertion, {'type': 'wallet_insight', 'wallet': facts, 'interpretation': brief,
                          'interpretation_status': status, 'operations': operations, 'focus_chart': focus,
-                         'presentation': 'market' if any(c.get('type') in ('market', 'gold') for c in cards) else
+                         'presentation': 'market' if any(c.get('type') in ('market', 'gold', 'market_analysis') for c in cards) else
                                          'compact' if plan and plan.status == 'awaiting_approval' else 'wallet'})
         kind = 'wallet_interpretation'
     message.cards = cards

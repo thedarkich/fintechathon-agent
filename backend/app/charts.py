@@ -600,9 +600,11 @@ def savings_plan_chart(card: dict, lang: str) -> dict:
                            [{"mark": "·", "text": brief[k]} for k in ("takeaway", "reason", "watch")]))
     if card.get('scenario'):
         scenario, actual = card['scenario'], card['account']
-        parts.append(bars(t(lang, '假设对比 · 月结余', 'What-if comparison · monthly surplus'), [
-            {'label': t(lang, '账户记录', 'Recorded'), 'value': max(0, actual['surplus_fen']), 'show': money(actual['surplus_fen']), 'color': GREEN},
-            {'label': t(lang, '开销增加后', 'With higher spending'), 'value': max(0, scenario['surplus_fen']), 'show': money(scenario['surplus_fen']), 'color': AMBER}]))
+        available = actual.get('available_monthly_fen', actual['surplus_fen'])
+        projected = scenario.get('available_monthly_fen', scenario['surplus_fen'])
+        parts.append(bars(t(lang, '假设对比 · 扣除已有计划后', 'What-if comparison · after existing plans'), [
+            {'label': t(lang, '账户记录', 'Recorded'), 'value': max(0, available), 'show': money(available), 'color': GREEN},
+            {'label': t(lang, '开销增加后', 'With higher spending'), 'value': max(0, projected), 'show': money(projected), 'color': AMBER}]))
     if rows:
         points = [[t(lang, "现在", "Now"), card.get("have_fen") or 0]]
         points += [[t(lang, f"第 {r['month']} 月", f"Month {r['month']}"), r["balance_fen"]] for r in rows]
