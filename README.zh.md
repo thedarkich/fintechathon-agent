@@ -88,9 +88,9 @@
 
 ## 本地运行
 
-**一键启动**：Windows 双击 `一键启动-Windows.bat`，macOS 双击 `一键启动-Mac.command`，Linux 运行 `bash scripts/start.sh`。它会建好 `.env`、构建网页、启动服务并打开浏览器，同时打印两个地址：电脑打开 `http://localhost:8000`，手机（连同一个 Wi-Fi）打开窗口里显示的 `http://192.168.x.x:8000`。手机上用短信验证码，通行密钥只在电脑上可用。需要 [uv](https://docs.astral.sh/uv/)（没有时脚本会询问是否安装）和 Node.js 20（只在第一次构建网页时用到）。可选参数：`--local`（只给本机用）、`--port 8100`、`--rebuild`。按 Ctrl+C 或关闭窗口即可停止。
+**一键启动**：Windows 双击 `一键启动-Windows.bat`，macOS 双击 `一键启动-Mac.command`，Linux 运行 `bash scripts/start.sh`。它会建好 `.env`、构建网页、启动服务并打开浏览器，同时打印两个地址：电脑打开 `http://localhost:8000`，手机（连同一个 Wi-Fi）打开窗口里显示的 `http://192.168.x.x:8000`。手机上用短信验证码，通行密钥只在电脑上可用。需要 [uv](https://docs.astral.sh/uv/)（没有时脚本会询问是否安装）和 Node.js 20.19+ / 22.12+（只在第一次构建网页时用到）。可选参数：`--local`（只给本机用）、`--port 8100`、`--rebuild`。按 Ctrl+C 或关闭窗口即可停止。
 
-手动启动：需要 Python 3.11 和 [uv](https://docs.astral.sh/uv/)，Node.js 20。
+手动启动：需要 Python 3.11 和 [uv](https://docs.astral.sh/uv/)，Node.js 20.19+ / 22.12+。
 
 ```bash
 cd frontend && npm ci && npm run build

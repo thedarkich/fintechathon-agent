@@ -15,9 +15,10 @@ CUSTOMER = {"name": "Li Ming", "email": "li.ming@example.com", "password": "corr
 
 
 def settings(tmp_path, **overrides):
+    defaults = {"cooling_off_seconds": 0, "market_data_enabled": False, "env_path": tmp_path / ".env"}
     return Settings(_env_file=None, data_dir=tmp_path, static_dir=tmp_path / "static", admin_token="t" * 40,
                     ip_hash_salt="s" * 40, public_base_url="http://testserver", passkey_rp_id="testserver",
-                    llm_enabled=False, **({"cooling_off_seconds": 0, "env_path": tmp_path / ".env"} | overrides))
+                    llm_enabled=False, **(defaults | overrides))
 
 
 class Bank:

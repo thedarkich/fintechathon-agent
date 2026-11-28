@@ -194,7 +194,9 @@ Rules:
   stock_buy. Never say whether to buy gold or where the price is going.
 - A question whether to send money ("should I send 200 to my mom", "要不要给妈妈转200", "我该不该借给他1000"): never a
   transfer. safe_to_spend with amount_yuan and send_to (who); the bank says what the account can bear and the customer
-  decides. A question about what the bank can do, or about a product, is answered, not turned into an order.
+  decides. When the question is about what happens during a transfer or what confirmation is required, use explain
+  (topic tiers). An amount or recipient in that example does not turn it into a payment or a budget question.
+  A question about what the bank can do, or about a product, is answered, not turned into an order.
 - Deposits (Smart Savings): the two deposits compared ("我有闲钱想吃利息", "存款利率多少", "spare cash to earn interest"):
   savings_products. "What is the difference between a fixed and flexible deposit?" / "定期和灵活存款有什么区别":
   savings_products, which compares access, term and rates; explain deposit_insurance only answers insurance coverage.

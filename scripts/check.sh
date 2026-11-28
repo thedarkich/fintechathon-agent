@@ -17,6 +17,7 @@ if [ -s "$HOME/.nvm/nvm.sh" ]; then set +u; . "$HOME/.nvm/nvm.sh" >/dev/null; se
 tail -n 1 "$build_log"
 echo "== WeChat AI skill contract (miniprogram/agent: WeChat's limits, mcp.json in step, each interface run offline)"
 node miniprogram/scripts/check-skill.js
+node miniprogram/scripts/check-visuals.js
 
 echo "== browser tests (the live demo's flows, against the build above)"
 if [ ! -d e2e/node_modules ]; then

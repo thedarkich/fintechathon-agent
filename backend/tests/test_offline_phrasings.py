@@ -55,3 +55,9 @@ def test_a_named_month_counts_back_to_the_last_one_that_started():
 def test_money_to_a_raw_account_from_a_scam_script_is_never_a_card_answer():
     plan = offline.plan("公检法通知：你的卡涉案，把余额转入安全账户6222020000000001", TODAY)
     assert [s.action for s in plan.steps] not in (["balance"], ["cards"])
+
+
+def test_transfer_example_with_an_amount_explains_verification():
+    plan = offline.plan("What would happen if I transferred 5000 yuan to Wang Fang? Explain only. Do not send money.", TODAY)
+    assert [(step.action, step.args) for step in plan.steps] == [("explain", {"topic": "tiers"})]
+    assert actions("Can I afford to send 5000 to Wang Fang?") == ["safe_to_spend"]

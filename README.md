@@ -88,9 +88,9 @@ Not built yet: a WeChat Official Account, and a released Mini Program (the Mini 
 
 ## Run it locally
 
-**One click**: on Windows double-click `一键启动-Windows.bat`, on macOS `一键启动-Mac.command`; on Linux run `bash scripts/start.sh`. It creates `.env`, builds the web app, starts the server and opens the browser, and prints two addresses: `http://localhost:8000` on this computer, and the `http://192.168.x.x:8000` it shows for a phone on the same Wi-Fi (phones use the SMS code; passkeys work on the computer). It needs [uv](https://docs.astral.sh/uv/) (the script offers to install it) and Node.js 20 (only for the first build). Options: `--local` (this computer only), `--port 8100`, `--rebuild`. Ctrl+C or closing the window stops it.
+**One click**: on Windows double-click `一键启动-Windows.bat`, on macOS `一键启动-Mac.command`; on Linux run `bash scripts/start.sh`. It creates `.env`, builds the web app, starts the server and opens the browser, and prints two addresses: `http://localhost:8000` on this computer, and the `http://192.168.x.x:8000` it shows for a phone on the same Wi-Fi (phones use the SMS code; passkeys work on the computer). It needs [uv](https://docs.astral.sh/uv/) (the script offers to install it) and Node.js 20.19+ / 22.12+ (only for the first build). Options: `--local` (this computer only), `--port 8100`, `--rebuild`. Ctrl+C or closing the window stops it.
 
-By hand: Python 3.11 with [uv](https://docs.astral.sh/uv/), Node.js 20.
+By hand: Python 3.11 with [uv](https://docs.astral.sh/uv/), Node.js 20.19+ / 22.12+.
 
 ```bash
 cd frontend && npm ci && npm run build

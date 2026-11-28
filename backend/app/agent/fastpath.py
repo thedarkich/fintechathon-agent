@@ -115,6 +115,8 @@ def match(text: str) -> tuple[str, set[str]] | None:
 
     if CLOSING.fullmatch(text.strip()):
         return "closing", set()  # answered by the rules at once: no model call for 'thanks'
+    if knowledge.TRANSFER_PROCEDURE.fullmatch(text.strip()):
+        return "how it works", {"explain"}
     said = normal(text)
     if not said or len(said) > 40:
         return None

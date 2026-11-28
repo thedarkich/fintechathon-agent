@@ -59,3 +59,9 @@ def test_the_fast_path_never_changes_an_evaluated_answer():
         if "actions" in case["expect"]:  # the others check what happens next ('转100给小张' asks which 小张)
             assert [s.action for s in plan.steps] == case["expect"]["actions"], case["id"]
     assert taken >= 35  # about one everyday request in six
+
+
+def test_explicit_transfer_example_is_an_explanation_in_model_mode():
+    example = "What would happen if I transferred 5000 yuan to Wang Fang? Explain only. Do not send money."
+    assert fastpath.match(example) == ("how it works", {"explain"})
+    assert fastpath.match(example + " Also show my balance.") is None

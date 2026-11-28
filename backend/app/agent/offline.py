@@ -1365,6 +1365,8 @@ def _plan(text: str, today: date, pending_field: str | None) -> PlanOut:
     if bad := impossible_date(text, today):
         return ask(f"“{bad}”这个日期不存在，请问是哪一天？", f"“{bad}” isn't a real date. Which day did you mean?")
     # a share, fund or index by name ('英伟达股价多少', '买10股AMD'), before an amount reads as a transfer
+    if knowledge.TRANSFER_PROCEDURE.fullmatch(text.strip()):
+        return one("explain", {"topic": "tiers"})
     if (asked := transfer_question(text, money)) is not None:
         return asked
     if (selection := stock_selection(text)) is not None:

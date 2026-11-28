@@ -35,7 +35,7 @@ jobs:
         run: uv run pytest -q
 
   frontend:
-    name: Web app (type check and build)
+    name: Web app (build and browser scenarios)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -45,11 +45,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --quiet uv
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm test
+        working-directory: e2e
 
   miniprogram:
     name: WeChat AI skill contract
@@ -61,3 +73,4 @@ jobs:
         with:
           node-version: 20
       - run: node miniprogram/scripts/check-skill.js
+      - run: node miniprogram/scripts/check-visuals.js

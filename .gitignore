@@ -26,3 +26,17 @@ submission/pdf/
 
 # the demo video's recordings, clips and renders (submission/video/video.sh)
 submission/video/work/
+
+# Local keys and database copies outside the usual data paths.
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.db.bak*
+*.sqlite.bak*
+*.sqlite3.bak*

@@ -12,6 +12,14 @@ from dataclasses import dataclass, field
 
 from app.agent.guard import HOTLINE, WARNINGS
 
+# A transfer used only as an example in a question about the bank's confirmation process.
+TRANSFER_PROCEDURE = re.compile(
+    r"what (?:would|will) happen if i (?:sent|send|transferred|transfer) (?:[¥￥]\s*)?"
+    r"[\d,]+(?:\.\d{1,2})?(?: (?:yuan|rmb|cny))?(?: to (?:my )?[a-z]+(?: [a-z]+){0,2})?"
+    r"[?., ]+(?:explain only[., ]*)?(?:do not|don't) (?:send|transfer)(?: (?:money|it|anything))?[.! ]*",
+    re.IGNORECASE,
+)
+
 
 @dataclass(frozen=True)
 class Source:
