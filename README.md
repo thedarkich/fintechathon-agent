@@ -3,6 +3,8 @@
 <p align="center">Team Callisto · FinTechathon 2026 · 国内 AI 赛道</p>
 <p align="center">根据客户的收入、开销和目标规划储蓄，解释投资选择，并在客户确认后办理业务。</p>
 
+**[▶ 观看小狐宣传片（48 秒）](https://thedarkich.github.io/fintechathon-agent/)**　从一句「明年去日本，帮我存一万」，看到小狐如何规划储蓄、核对转账并请家人确认。
+
 ## 决赛路演
 
 | 材料 | 适合何时打开 |
