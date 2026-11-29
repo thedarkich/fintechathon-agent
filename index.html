@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小狐 · 48 秒宣传片</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0a1711; color: #eff9f3; font: 1rem/1.6 system-ui, sans-serif; display: grid; place-items: center; }
+  main { width: min(100%, 72rem); padding: clamp(1rem, 4vw, 3rem); }
+  h1 { font-size: clamp(1.25rem, 3vw, 2rem); margin: 0 0 .7em; }
+  video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; }
+  a { color: #a2ebb9; }
+</style>
+<main>
+  <h1>小狐 · 48 秒宣传片</h1>
+  <video controls playsinline preload="metadata" poster="foxy-poster.jpg" aria-label="小狐宣传片">
+    <source src="foxy-48s.mp4" type="video/mp4">
+  </video>
+  <p><a href="foxy-48s.mp4" download>下载宣传片（MP4）</a> · <a href="https://github.com/thedarkich/fintechathon-agent">返回项目</a></p>
+</main>
+</html>
