@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="516" viewBox="0 0 1200 516"
+     role="img" aria-labelledby="ar-t-en-dark ar-d-en-dark">
+  <title id="ar-t-en-dark">Foxy Two-Zone Trust Boundary Architecture</title>
+  <desc id="ar-d-en-dark">Bezier signal diagram showing untrusted LLM screening, routing, and strict PlanOut proposals crossing a deterministic trust boundary into 3-tier policy enforcement, integer-fen ledger, SHA-256 audit chain, and circuit-breaker locks.</desc>
+
+  <defs>
+    <pattern id="dot-pat-en-dark" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#2ea043" opacity="0.16"/>
+    </pattern>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="514" rx="16" fill="#0d1117" stroke="#2b3440" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="40" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="17" font-weight="700" fill="#3fb950">FIG 2. EXECUTION BOUNDARY · UNTRUSTED LLM → DETERMINISTIC KERNEL</text>
+  <text x="1160" y="42" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" fill="#8b949e">81 ACTIONS · ZERO FLOATS · SHA-256 CHAIN</text>
+  <line x1="40" y1="58" x2="1160" y2="58" stroke="#1f2833" stroke-width="1.5"/>
+
+  <!-- Left Zone: Untrusted -->
+  <rect x="40" y="78" width="430" height="410" rx="12" fill="#121820" stroke="#2b3440" stroke-width="1.4"/>
+  <text x="60" y="106" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="600" fill="#8b949e">UNTRUSTED // PROBABILISTIC LAYER (PROPOSES ONLY)</text>
+
+  <!-- Left Cards -->
+  <g transform="translate(60 122)">
+    <rect width="390" height="66" rx="9" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="16" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#f0f6fc">Web Bank App · WeChat Mini Program</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#8b949e">frontend / miniprogram</text>
+
+    <path d="M 195 66 L 195 86 M 190 80 L 195 86 L 200 80" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect y="90" width="390" height="66" rx="9" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="16" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#f0f6fc">Pre-Planner Screening</text>
+    <text x="16" y="141" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#8b949e">screening.py · 5 guards</text>
+
+    <path d="M 195 156 L 195 176 M 190 170 L 195 176 L 200 170" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect y="180" width="390" height="66" rx="9" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="16" y="208" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#f0f6fc">Deterministic Dual-Model Router</text>
+    <text x="16" y="231" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#8b949e">router.py · qwen3.8 / offline</text>
+
+    <path d="M 195 246 L 195 266 M 190 260 L 195 266 L 200 260" fill="none" stroke="#3fb950" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect y="270" width="390" height="72" rx="9" fill="#161d26" stroke="#3fb950" stroke-width="1.6"/>
+    <text x="16" y="300" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#f0f6fc">Strict PlanOut Graph</text>
+    <text x="16" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#3fb950">extra=&quot;forbid&quot; · 81 actions</text>
+  </g>
+
+  <!-- Vertical Trust Firewall + Smooth Bezier Crossing -->
+  <line x1="506" y1="80" x2="506" y2="486" stroke="#3fb950" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M 450 428 C 516 428, 502 158, 566 158" fill="none" stroke="#3fb950" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M 559 152 L 567 158 L 559 164" fill="none" stroke="#3fb950" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="488" y="218" width="36" height="148" rx="6" fill="#0f2b1e" stroke="#3fb950" stroke-width="1.3"/>
+  <text x="506" y="292" text-anchor="middle" transform="rotate(-90 506 292)" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1" fill="#3fb950">TRUST BOUNDARY</text>
+
+  <!-- Right Zone: Trusted Kernel with subtle dot-matrix texture -->
+  <rect x="546" y="78" width="614" height="410" rx="12" fill="#121820" stroke="#2ea043" stroke-width="1.8"/>
+  <rect x="548" y="80" width="610" height="406" rx="11" fill="url(#dot-pat-en-dark)"/>
+  <text x="568" y="106" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#3fb950">TRUSTED // DETERMINISTIC BANK KERNEL (DECIDES &amp; EXECUTES)</text>
+
+  <!-- Policy Engine Node -->
+  <rect x="568" y="122" width="570" height="68" rx="9" fill="#161d26" stroke="#3fb950" stroke-width="1.5"/>
+  <text x="586" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="700" fill="#f0f6fc">policy.py · 6 Deterministic Risk Signals</text>
+  <text x="586" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="14.5" fill="#8b949e">¥1,000/day · &gt;¥500 new payee · name mismatch · scam signals</text>
+
+  <!-- 3 Semantic Lanes -->
+  <rect x="568" y="206" width="570" height="48" rx="8" fill="#0f2b1e" stroke="#2ea043" stroke-width="1.2"/>
+  <rect x="580" y="217" width="76" height="26" rx="5" fill="#2ea043"/>
+  <text x="618" y="235" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">GREEN</text>
+  <text x="672" y="236" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#f0f6fc">Read-only queries &amp; charts → direct execution</text>
+
+  <rect x="568" y="264" width="570" height="48" rx="8" fill="#2b200c" stroke="#d29922" stroke-width="1.2"/>
+  <rect x="580" y="275" width="76" height="26" rx="5" fill="#d29922"/>
+  <text x="618" y="293" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">YELLOW</text>
+  <text x="672" y="294" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#f0f6fc">Routine writes → 64-char SHA-256 approval_hash slip</text>
+
+  <rect x="568" y="322" width="570" height="48" rx="8" fill="#2c1416" stroke="#f85149" stroke-width="1.2"/>
+  <rect x="580" y="333" width="76" height="26" rx="5" fill="#da3633"/>
+  <text x="618" y="351" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">RED</text>
+  <text x="672" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#f0f6fc">High risk → PIN + SMS/Passkey · 15s cool-off · Guardian</text>
+
+  <!-- 4 Kernel Primitives -->
+  <g transform="translate(568 390)">
+    <rect x="0" y="0" width="134" height="74" rx="8" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="67" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#f0f6fc">Int-Fen Ledger</text>
+    <text x="67" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#8b949e">money.py · rollback</text>
+
+    <rect x="145" y="0" width="134" height="74" rx="8" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="212" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#f0f6fc">SHA-256 Audit</text>
+    <text x="212" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#8b949e">audit.py · /verify</text>
+
+    <rect x="290" y="0" width="134" height="74" rx="8" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="357" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#f0f6fc">4 Safety Locks</text>
+    <text x="357" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#8b949e">locks.py · breakers</text>
+
+    <rect x="435" y="0" width="135" height="74" rx="8" fill="#161d26" stroke="#2b3440" stroke-width="1.2"/>
+    <text x="502" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#f0f6fc">AST Sandbox</text>
+    <text x="502" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#8b949e">sandbox/guard.py</text>
+  </g>
+</svg>

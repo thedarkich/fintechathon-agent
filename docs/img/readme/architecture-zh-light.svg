@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="516" viewBox="0 0 1200 516"
+     role="img" aria-labelledby="ar-t-zh-light ar-d-zh-light">
+  <title id="ar-t-zh-light">小狐两区信任边界架构图</title>
+  <desc id="ar-d-zh-light">展示非信任概率模型区如何通过严格 PlanOut 协议跨越确定性信任边界，进入三级风控、分精度账本、SHA-256 审计链与四重熔断锁。</desc>
+
+  <defs>
+    <pattern id="dot-pat-zh-light" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1a7f4f" opacity="0.12"/>
+    </pattern>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="514" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="40" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="17" font-weight="700" fill="#1a7f4f">FIG 2. 执行边界 · 非信任概率模型 → 确定性银行内核</text>
+  <text x="1160" y="42" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" fill="#57606a">81 操作 · 零浮点 · SHA-256 哈希链</text>
+  <line x1="40" y1="58" x2="1160" y2="58" stroke="#e6ebf0" stroke-width="1.5"/>
+
+  <!-- Left Zone: Untrusted -->
+  <rect x="40" y="78" width="430" height="410" rx="12" fill="#f7f9fb" stroke="#d0d7de" stroke-width="1.4"/>
+  <text x="60" y="106" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="600" fill="#57606a">UNTRUSTED // 概率理解层（只提议，不可动账）</text>
+
+  <!-- Left Cards -->
+  <g transform="translate(60 122)">
+    <rect width="390" height="66" rx="9" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="16" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#1f2328">Web 银行 App · 微信小程序</text>
+    <text x="16" y="51" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#57606a">frontend / miniprogram</text>
+
+    <path d="M 195 66 L 195 86 M 190 80 L 195 86 L 200 80" fill="none" stroke="#57606a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect y="90" width="390" height="66" rx="9" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="16" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#1f2328">预筛查与注入拦截</text>
+    <text x="16" y="141" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#57606a">screening.py · 5 guards</text>
+
+    <path d="M 195 156 L 195 176 M 190 170 L 195 176 L 200 170" fill="none" stroke="#57606a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect y="180" width="390" height="66" rx="9" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="16" y="208" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#1f2328">确定性双模型路由</text>
+    <text x="16" y="231" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#57606a">router.py · qwen3.8 / offline</text>
+
+    <path d="M 195 246 L 195 266 M 190 260 L 195 266 L 200 260" fill="none" stroke="#1a7f4f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <rect y="270" width="390" height="72" rx="9" fill="#ffffff" stroke="#1a7f4f" stroke-width="1.6"/>
+    <text x="16" y="300" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#1f2328">PlanOut 结构化计划</text>
+    <text x="16" y="324" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#1a7f4f">extra=&quot;forbid&quot; · 81 actions</text>
+  </g>
+
+  <!-- Vertical Trust Firewall + Smooth Bezier Crossing -->
+  <line x1="506" y1="80" x2="506" y2="486" stroke="#1a7f4f" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M 450 428 C 516 428, 502 158, 566 158" fill="none" stroke="#1a7f4f" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M 559 152 L 567 158 L 559 164" fill="none" stroke="#1a7f4f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="488" y="218" width="36" height="148" rx="6" fill="#e8f5ee" stroke="#1a7f4f" stroke-width="1.3"/>
+  <text x="506" y="292" text-anchor="middle" transform="rotate(-90 506 292)" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1" fill="#1a7f4f">TRUST BOUNDARY</text>
+
+  <!-- Right Zone: Trusted Kernel with subtle dot-matrix texture -->
+  <rect x="546" y="78" width="614" height="410" rx="12" fill="#f7f9fb" stroke="#1a7f4f" stroke-width="1.8"/>
+  <rect x="548" y="80" width="610" height="406" rx="11" fill="url(#dot-pat-zh-light)"/>
+  <text x="568" y="106" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#1a7f4f">TRUSTED // 确定性银行内核（定级 · 验签 · 提交）</text>
+
+  <!-- Policy Engine Node -->
+  <rect x="568" y="122" width="570" height="68" rx="9" fill="#ffffff" stroke="#1a7f4f" stroke-width="1.5"/>
+  <text x="586" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="700" fill="#1f2328">policy.py · 6 项确定性风险信号</text>
+  <text x="586" y="175" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="14.5" fill="#57606a">日限 ¥1,000 · 新收款人 &gt;¥500 · 户名核验 · 涉诈信号</text>
+
+  <!-- 3 Semantic Lanes -->
+  <rect x="568" y="206" width="570" height="48" rx="8" fill="#e8f5ee" stroke="#1a7f4f" stroke-width="1.2"/>
+  <rect x="580" y="217" width="76" height="26" rx="5" fill="#1a7f4f"/>
+  <text x="618" y="235" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">绿灯</text>
+  <text x="672" y="236" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#1f2328">只读查账 / AST 分析 → 直接执行</text>
+
+  <rect x="568" y="264" width="570" height="48" rx="8" fill="#fff6e5" stroke="#9a6700" stroke-width="1.2"/>
+  <rect x="580" y="275" width="76" height="26" rx="5" fill="#9a6700"/>
+  <text x="618" y="293" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">黄灯</text>
+  <text x="672" y="294" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="600" fill="#1f2328">常规写操作 → 64 位 SHA-256 审批单一键确认</text>
+
+  <rect x="568" y="322" width="570" height="48" rx="8" fill="#fdecec" stroke="#cf222e" stroke-width="1.2"/>
+  <rect x="580" y="333" width="76" height="26" rx="5" fill="#cf222e"/>
+  <text x="618" y="351" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">红灯</text>
+  <text x="672" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2328">高风险/异常 → 密码+短信/通行密钥 · 15s 冷静期 · 家属守护</text>
+
+  <!-- 4 Kernel Primitives -->
+  <g transform="translate(568 390)">
+    <rect x="0" y="0" width="134" height="74" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="67" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">分精度账本</text>
+    <text x="67" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#57606a">money.py · int fen</text>
+
+    <rect x="145" y="0" width="134" height="74" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="212" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">SHA-256 审计链</text>
+    <text x="212" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#57606a">audit.py · /verify</text>
+
+    <rect x="290" y="0" width="134" height="74" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="357" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">4 重熔断锁</text>
+    <text x="357" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#57606a">locks.py · auto-pause</text>
+
+    <rect x="435" y="0" width="135" height="74" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.2"/>
+    <text x="502" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">AST 沙箱</text>
+    <text x="502" y="55" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#57606a">sandbox/guard.py</text>
+  </g>
+</svg>

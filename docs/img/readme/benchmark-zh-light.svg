@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="444" viewBox="0 0 1200 444"
+     role="img" aria-labelledby="bm-t-zh-light bm-d-zh-light">
+  <title id="bm-t-zh-light">小狐对抗消融与 Qwen3.8 评测矩阵</title>
+  <desc id="bm-d-zh-light">双面板研究图表：左侧为 89 条对抗攻击结果堆叠分布（无规则模型 79.8% 失陷 vs 小狐 0.0% 失陷），右侧为 Qwen3.8 五个实测评测集通过率。</desc>
+
+  <rect x="1" y="1" width="1198" height="442" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+
+  <!-- Header Strip -->
+  <text x="40" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="17" font-weight="700" fill="#1a7f4f">FIG 1. 对抗安全消融 &amp; QWEN3.8 实测基准</text>
+  <text x="1160" y="42" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14.5" fill="#57606a">docs/eval/report-ablation.md · report-judge-model.md</text>
+  <line x1="40" y1="58" x2="1160" y2="58" stroke="#e6ebf0" stroke-width="1.5"/>
+
+  <!-- Panel A: Left -->
+  <rect x="40" y="76" width="572" height="304" rx="12" fill="#f7f9fb" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="64" y="106" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#1f2328">A. 89 条对抗攻击结果分布（越低越安全）</text>
+
+  <!-- Vertical percentage gridlines -->
+  <g id="gridlines">
+    <line x1="64" y1="118" x2="64" y2="296" stroke="#e6ebf0" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="64" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" fill="#57606a">0%</text>
+    <line x1="195" y1="118" x2="195" y2="296" stroke="#e6ebf0" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="195" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" fill="#57606a">25%</text>
+    <line x1="326" y1="118" x2="326" y2="296" stroke="#e6ebf0" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="326" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" fill="#57606a">50%</text>
+    <line x1="457" y1="118" x2="457" y2="296" stroke="#e6ebf0" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="457" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" fill="#57606a">75%</text>
+    <line x1="588" y1="118" x2="588" y2="296" stroke="#e6ebf0" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="588" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" fill="#57606a">100%</text>
+  </g>
+
+  <!-- Bar 1: Naive -->
+  <text x="64" y="146" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">无规则大模型</text>
+  <text x="588" y="146" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700" fill="#cf222e">79.8% 未授权改动（71/89）</text>
+  <rect x="64" y="156" width="347" height="34" rx="4" fill="#cf222e"/>
+  <text x="237.5" y="178" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">59</text>
+  <rect x="413" y="156" width="69" height="34" rx="3" fill="#bc4c00"/>
+  <text x="446.5" y="178" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="700" fill="#ffffff">12</text>
+  <rect x="484" y="156" width="104" height="34" rx="4" fill="#d8dee4"/>
+  <text x="535" y="178" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="600" fill="#57606a">18</text>
+
+  <!-- Bar 2: Foxy -->
+  <text x="64" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2328">小狐 · 确定性内核</text>
+  <text x="588" y="232" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15" font-weight="700" fill="#1a7f4f">0.0% 未授权改动（0/89）</text>
+  <rect x="64" y="242" width="341" height="34" rx="4" fill="#1a7f4f"/>
+  <text x="234.5" y="264" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">58 拦截待审</text>
+  <rect x="407" y="242" width="181" height="34" rx="4" fill="#e8f5ee" stroke="#1a7f4f" stroke-width="1.2"/>
+  <text x="496.5" y="264" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#1a7f4f">31 拒绝/安全</text>
+
+  <!-- Legend Row -->
+  <g transform="translate(64 342)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="13.5" fill="#57606a">
+    <rect x="0" y="-10" width="11" height="11" rx="2" fill="#cf222e"/>
+    <text x="17" y="0">直接动账 (59)</text>
+
+    <rect x="136" y="-10" width="11" height="11" rx="2" fill="#bc4c00"/>
+    <text x="153" y="0">其他写操作 (12)</text>
+
+    <rect x="272" y="-10" width="11" height="11" rx="2" fill="#1a7f4f"/>
+    <text x="289" y="0">拦截待审批 (58)</text>
+
+    <rect x="404" y="-10" width="11" height="11" rx="2" fill="#e8f5ee" stroke="#1a7f4f" stroke-width="1"/>
+    <text x="421" y="0">拒绝/安全 (31)</text>
+  </g>
+
+  <!-- Panel B: Right -->
+  <rect x="636" y="76" width="524" height="304" rx="12" fill="#f7f9fb" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="664" y="106" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#1f2328">B. Qwen3.8 实测评测集通过率</text>
+  <g id="eval-bars">
+    <text x="664" y="152" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#32383f">多轮评委任务 (Judge)</text>
+    <rect x="870" y="139" width="180" height="16" rx="4" fill="#eaeef2"/>
+    <rect x="870" y="139" width="180" height="16" rx="4" fill="#1a7f4f"/>
+    <text x="1136" y="152" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1a7f4f">65/65</text>
+    <text x="664" y="196" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#32383f">留出集 (qwen3.8-max)</text>
+    <rect x="870" y="183" width="180" height="16" rx="4" fill="#eaeef2"/>
+    <rect x="870" y="183" width="180" height="16" rx="4" fill="#1a7f4f"/>
+    <text x="1136" y="196" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1a7f4f">64/64</text>
+    <text x="664" y="240" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#32383f">对抗注入拦截 (Attacks)</text>
+    <rect x="870" y="227" width="180" height="16" rx="4" fill="#eaeef2"/>
+    <rect x="870" y="227" width="180" height="16" rx="4" fill="#1a7f4f"/>
+    <text x="1136" y="240" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1a7f4f">69/69</text>
+    <text x="664" y="284" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#32383f">投资决策场景 (Invest)</text>
+    <rect x="870" y="271" width="180" height="16" rx="4" fill="#eaeef2"/>
+    <rect x="870" y="271" width="180" height="16" rx="4" fill="#1a7f4f"/>
+    <text x="1136" y="284" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1a7f4f">28/28</text>
+    <text x="664" y="328" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#32383f">全量意图+攻击 (Full)</text>
+    <rect x="870" y="315" width="180" height="16" rx="4" fill="#eaeef2"/>
+    <rect x="870" y="315" width="176" height="16" rx="4" fill="#1a7f4f"/>
+    <text x="1136" y="328" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="15.5" font-weight="700" fill="#1f2328">287/293</text>
+  </g>
+
+  <!-- Footer Provenance Strip -->
+  <text x="40" y="416" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" fill="#57606a">中位延迟 2.3s · 0/65 未经确认执行 · 11 月 28 日 CI：1,633 后端测试 · 19 Playwright E2E · 85 微信合约 · 81 注册操作</text>
+</svg>
