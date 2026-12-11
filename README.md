@@ -1,113 +1,152 @@
-<p align="center"><img src="frontend/src/assets/foxy-192.png" width="88" alt="Foxy · 小狐"></p>
-<h1 align="center">小狐 · 中联银行 AI 助手</h1>
-<p align="center">Team Callisto · FinTechathon 2026 · 国内 AI 赛道</p>
-<p align="center">根据客户的收入、开销和目标规划储蓄，解释投资选择，并在客户确认后办理业务。</p>
+<p align="center">
+  <a href="https://thedarkich.github.io/fintechathon-agent/">
+    <img src="docs/img/readme/hero-zh.png" width="100%" alt="小狐 · 中联银行确定性金融 AI 助手 — FinTechathon 2026 深圳国内 AI 赛道三等奖（¥50,000），0/89 对抗绕过，65/65 评委任务，1,633 后端单测，81 强类型操作">
+  </a>
+</p>
 
-**[▶ 观看小狐宣传片（48 秒）](https://thedarkich.github.io/fintechathon-agent/)**　从一句「明年去日本，帮我存一万」，看到小狐如何规划储蓄、核对转账并请家人确认。
+<p align="center">
+  <a href="https://thedarkich.github.io/fintechathon-agent/"><strong>▶ 48 秒宣传片</strong></a>
+  &nbsp;·&nbsp;
+  <a href="submission/decks/foxy-zh-live.pdf">现场路演 PDF</a>
+  &nbsp;·&nbsp;
+  <a href="submission/decks/foxy-zh-submission.pdf">提交版 PDF</a>
+  &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.zh.md">系统架构</a>
+  &nbsp;·&nbsp;
+  <a href="docs/eval/report-ablation.md">安全消融</a>
+  &nbsp;·&nbsp;
+  <a href="docs/QA.zh.md">答辩问答</a>
+  &nbsp;·&nbsp;
+  <a href="README.en.md"><strong>English</strong></a>
+</p>
 
-## 决赛路演
+---
 
-| 材料 | 适合何时打开 |
-|---|---|
-| **[中文现场路演（PDF）](submission/decks/foxy-zh-live.pdf)** | 跟随现场演示，查看旅行储蓄方案、产品流程与验证结果。 |
-| **[中文提交版（PDF）](submission/decks/foxy-zh-submission.pdf)** | 独立阅读，了解系统架构、授权机制与评测方法。 |
-| [中文答辩问答](docs/QA.zh.md) | 按问题查阅账户数据的使用范围、风险控制和评测依据。 |
+**小狐（Foxy）** 是面向中联银行网页端与原生微信小程序的金融 AI 助手（Team Callisto · **FinTechathon 2026 深圳国内 AI 赛道三等奖 / ¥50,000**，1,453 支参赛队 · 5,075 名选手）。
 
-[完整提交材料](submission/README.md) · [英文路演（PDF）](submission/decks/foxy-en-live.pdf) · [English README](README.en.md)
+它解决的核心工程问题很直接：**如何在不把资金权限交给大模型的前提下，让 AI 真正帮客户规划储蓄、分析投资并办理银行业务？**
 
-## 一年后去日本，每月该存多少钱？
+- **模型只提议，不碰账本** — LLM 受 Pydantic `PlanOut`（`extra="forbid"`，81 个注册操作，最多 8 步）约束，看不到余额、不能定级、不能执行。
+- **确定性三级风控 + SHA-256 绑单** — 每张写操作确认单绑定 64 位 `approval_hash`，修改任意步骤即作废旧哈希并重算等级；红灯强制交易密码 + 短信/通行密钥、15 秒防骗冷静期与家属守护复核。
+- **整数分账本 + 可验哈希审计链** — 全部金额以整数 `fen`（`Decimal` 零浮点）计算并输出银行大写；按依赖顺序提交、失败自动回滚，写入按客户隔离的 SHA-256 哈希链（`GET /api/audit/verify`）。
+- **四重熔断锁 + AST 白名单沙箱** — 连续验签失败、提示词注入、密集拒单或新收款人高频转账自动熔断暂停（保留挂失冻卡）；开放式消费分析在严格 AST 允许列表沙箱中执行。
 
-> 我打算一年后去日本，预算一万元，目前还没存钱。请根据我平时的收入和开销，帮我做个计划。
+---
 
-小狐查看工资入账、近期消费和已安排的支出，算出每月可留给旅行的钱。在演示账户中，**每月存 ¥834** 可以在 12 个月内攒够本金。假如每月结余不足，小狐会显示缺口和需要延长的时间。
+## 安全消融与实测基准
 
-客户可以在同一张图下比较两种选择。灵活存款适合每月从工资中存一点，旅行日期有变时可以取用；一年期定存需要今天就有足够的闲钱。点选方案后，银行 App 会显示金额和条款，供客户确认。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/benchmark-zh-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/img/readme/benchmark-zh-light.svg">
+    <img src="docs/img/readme/benchmark-zh-dark.svg" width="100%" alt="89 条对抗攻击结果分布（无规则模型 79.8% 未授权改动 vs 小狐 0.0%）与 Qwen3.8 五个评测集通过率">
+  </picture>
+</p>
 
-## 还可以问小狐什么？
+> 完整原始评测日志与复现脚本见 [report-ablation.md](docs/eval/report-ablation.md)、[report-judge-model.md](docs/eval/report-judge-model.md)、[evals/](evals/) 与 [11 月 28 日 CI 记录](https://github.com/thedarkich/fintechathon-agent/actions/runs/46155116359)。
 
-| 客户想知道 | 小狐如何回答 |
-|---|---|
-| 英伟达适合我的账户吗？ | 结合价格趋势、风险测评、持仓集中度以及买入后的可用资金，说明支持和反对的依据。 |
-| 我买的那一股去哪了？ | 打开「理财 → 总览 → 我的持仓」，可以看到股票或基金的名称、市值和占比。点股票名称可看行情。 |
-| 上个月哪些支出最多？ | 根据本人账单分类，展示消费图表，支持继续追问指定日期或类别。 |
-| 家人怎么协助确认大额付款？ | 在启用大额确认的守护关系中，家长先验证，家属再审阅待确认付款。 |
-| 能在微信继续聊吗？ | 绑定小程序后即可查看小狐的回复和图表。需要确认的操作回到银行 App 办理。 |
+---
+
+## 执行边界与系统架构
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/architecture-zh-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/img/readme/architecture-zh-light.svg">
+    <img src="docs/img/readme/architecture-zh-dark.svg" width="100%" alt="小狐执行边界架构图：非信任概率模型层经 PlanOut 跨越 Trust Boundary 进入三级风控、分精度账本、SHA-256 审计链、四重熔断锁与 AST 沙箱">
+  </picture>
+</p>
+
+一次高风险转账在协议层的真实形态（客户端与 [backend/app/evals.py](backend/app/evals.py) 共享同一套 HTTP 合约）：
+
+```jsonc
+// POST /api/chat  {"message": "给周凯转800", "lang": "zh"}
+{
+  "plan": {
+    "tier": "red",                                   // 由 policy.py 确定性计算，非模型输出
+    "approval_hash": "9f3c...84b2",                  // 64 位 SHA-256 绑单，改动步骤即失效
+    "risk_signals": ["S_NEW_PAYEE_LARGE", "S_NAME_MISMATCH"],
+    "purpose_needed": true,                          // 强制客户本人选择，禁止 AI 代填
+    "arrival": "2h_reversible",                      // 2 小时延迟到账，到账前可撤销
+    "requires": ["pin", "sms_or_passkey"]            // 红灯双因素验签 + 15s 涉诈冷静期
+  }
+}
+// GET /api/audit/verify -> {"valid": true, "chain_length": 14, "genesis": "0000...0000"}
+```
+
+深入文档：[架构设计](docs/ARCHITECTURE.zh.md) · [安全设计](docs/SECURITY.zh.md) · [设计规范](docs/SPEC.md) · [微信小程序](miniprogram/README.md)
+
+---
+
+## 真实界面走查
+
+<p align="center">
+  <img src="docs/img/readme/escalation-zh.png" width="100%" alt="小狐四阶段真实界面走查：绿灯账户首页、黄灯一键确认转账、红灯户名不符拦截、微信小程序跨端协同">
+</p>
+
+- **旅行储蓄规划**：问「一年后去日本，预算 ¥10,000，每月该存多少钱？」— 读取工资、消费与排期支出，算出**每月存 ¥834** 可在 12 个月攒够，并同图对比灵活存款与一年期定存。
+- **投资分析与持仓**：问「英伟达适合我的账户吗？」— 结合行情、风险测评、持仓集中度与买入后可用资金给出正反依据；可在「理财 → 总览 → 我的持仓」查看市值与占比。
+- **家人守护**：开启大额付款守护关系后，家长先验签，关联家属再复核待确认付款。
 
 <details>
-<summary>演示账户买入一股英伟达后的持仓明细</summary>
+<summary>查看演示账户买入英伟达持仓截图 &amp; 完整决赛提交材料</summary>
 
-![演示账户买入一股英伟达后的持仓明细](docs/img/screens/nvidia-holdings.png)
+<p align="center">
+  <img src="docs/img/screens/nvidia-holdings.png" width="420" alt="演示账户买入一股英伟达后的持仓明细">
+</p>
+
+| 材料 | 说明 |
+| --- | --- |
+| [中文现场路演（PDF）](submission/decks/foxy-zh-live.pdf) | 现场演示版：旅行储蓄方案、产品流程与验证结果 |
+| [中文提交版（PDF）](submission/decks/foxy-zh-submission.pdf) | 独立阅读版：系统架构、授权机制与评测方法 |
+| [英文路演（PDF）](submission/decks/foxy-en-live.pdf) | English live pitch deck |
+| [完整提交材料索引](submission/README.md) | 48 秒宣传片、幻灯片源码与 [中文答辩问答](docs/QA.zh.md) |
 
 </details>
 
-## 从建议到确认
+---
 
-通义千问理解客户的请求，并解释银行算出的数据。银行代码按分核算金额，校验可用资金、风险等级与权限，执行客户确认过的操作，并写入审计记录。演示使用模拟资金和合作券商，可在网页与原生微信小程序中体验。
+## 快速开始
 
-[架构](docs/ARCHITECTURE.zh.md) · [安全设计](docs/SECURITY.zh.md) · [设计规范](docs/SPEC.md) · [微信小程序](miniprogram/README.md) · [提交材料](submission/README.md)
+内置**零密钥离线规划器**，不配置大模型 API Key 也能完整体验全流程：
 
-## 决赛版本的验证记录
-
-| 后端测试 | 浏览器场景 | 微信技能接口检查 | 已注册操作 |
-|---:|---:|---:|---:|
-| 1,633 | 19 | 85 | 81 |
-
-前三列记录 11 月 28 日版本的自动化检查。最后一列是操作目录的规模。模型评测单独记录，例如 11 月 21 日的通义千问评测通过了团队设计的 65 个多轮任务。 [CI](https://github.com/thedarkich/fintechathon-agent/actions/runs/46155116359) · [Qwen](docs/eval/report-judge-model.md)
-
-## 开发者指南
-
-<details>
-<summary>本地启动、测试与部署</summary>
-
-### 本地运行
-
-**一键启动**：Windows 双击 `一键启动-Windows.bat`，macOS 双击 `一键启动-Mac.command`，Linux 运行 `bash scripts/start.sh`。它会建好 `.env`、构建网页、启动服务并打开浏览器，同时打印两个地址：电脑打开 `http://localhost:8000`，手机（连同一个 Wi-Fi）打开窗口里显示的 `http://192.168.x.x:8000`。手机上用短信验证码，通行密钥只在电脑上可用。需要 [uv](https://docs.astral.sh/uv/)（没有时脚本会询问是否安装）和 Node.js 20.19+ / 22.12+（只在第一次构建网页时用到）。可选参数：`--local`（只给本机用）、`--port 8100`、`--rebuild`。按 Ctrl+C 或关闭窗口即可停止。
-
-手动启动：需要 Python 3.11 和 [uv](https://docs.astral.sh/uv/)，Node.js 20.19+ / 22.12+。
+- **一键启动**：Windows 双击 `一键启动-Windows.bat` · macOS 双击 `一键启动-Mac.command` · Linux 运行 `bash scripts/start.sh`（自动构建并打开 `http://localhost:8000`，同时输出同 Wi-Fi 手机访问地址）。
 
 ```bash
+# 手动构建与启动（Python 3.11 + uv, Node.js 20.19+ / 22.12+；通义千问配置见 .env.example）
 cd frontend && npm ci && npm run build
-cd ../backend && uv sync
-uv run uvicorn app.main:app --port 8000
-```
+cd ../backend && uv sync && uv run uvicorn app.main:app --port 8000
 
-打开 http://localhost:8000 后选择「打开演示银行」。本地可使用离线规划器；通义千问配置示例见 [.env.example](.env.example)。
-
-### 运行检查
-
-```bash
+# 运行全套验证：1,633 后端单测 · 19 E2E 场景 · 85 微信技能合约检查
 cd backend && uv run pytest -q
 cd ../e2e && npm ci && npx playwright install chromium && npm test
 cd .. && node miniprogram/scripts/check-skill.js
 ```
 
-### 供自动化评测
+<details>
+<summary>自动化评测 API 流程 &amp; Docker Compose 部署</summary>
 
-用户看到的一切都能通过 API 拿到，脚本可以驱动和检查：
+### 自动化评测接口
 
-1. `POST /api/demo/start`，请求体 `{"lang": "zh"}`：开一个新的演示客户并设置会话 Cookie。每个 POST 都要带与主机一致的 `Origin` 请求头。
-2. `POST /api/chat`，请求体 `{"message": "给妈妈转200", "lang": "zh"}`：返回消息和计划，包括每一步的操作、等级、规则、风险信号代码、状态和描述。
-3. `POST /api/plans/{id}/approve`，带上计划的 `approval_hash`：确认需确认的计划；需验证的计划要先调用 `/sms`，再用交易密码（第 1 步返回的 `demo_pin`）和 `GET /api/phone`（模拟手机）里的验证码调用 `/verify`。
-4. `GET /api/audit/verify`：检查审计链。
+1. `POST /api/demo/start`（`{"lang": "zh"}`）：创建演示客户并设置会话 Cookie（POST 需带与主机一致的 `Origin` 头）。
+2. `POST /api/chat`（`{"message": "给妈妈转200", "lang": "zh"}`）：返回回复与计划（步骤、等级、规则、风险信号代码与状态）。
+3. `POST /api/plans/{id}/approve`（带 `approval_hash`）：确认黄灯计划；红灯先调 `/sms`，再用 `demo_pin` 与 `GET /api/phone` 验证码调用 `/verify`。
+4. `GET /api/audit/verify`：校验整条 SHA-256 审计链。
 
-[backend/app/evals.py](backend/app/evals.py) 里的评测程序对每个用例都走同样的接口。
+### Docker Compose 部署（Caddy 自动 HTTPS）
 
-### 部署
-
-一台主机，使用 Docker Compose 和 Caddy（自动 HTTPS）。把 `deploy/runtime.env.example` 复制为 `deploy/runtime.env` 并填写，然后：
+复制 `deploy/runtime.env.example` 为 `deploy/runtime.env` 并填写凭证：
 
 ```bash
 cd deploy && DOMAIN=bank.example.org docker compose up -d --build
+# 快速配置（全路由 Qwen3.8-Flash + 1,024 思考预算）：
+# DOMAIN=bank.example.org docker compose -f docker-compose.yml -f fast-model.yml up -d --build
 ```
 
-通行密钥需要 HTTPS，且 `PASSKEY_RP_ID` 要等于公开的主机名。给某个账户开通客服权限：`docker compose exec api python -m app.ops make-operator someone@example.com`。演示工具和一键演示账户默认开启；面向真实客户的部署请设置 `DEMO_TOOLS_ENABLED=false`。镜像构建默认从 `registry.npmmirror.com` 安装 npm 包（可用 `NPM_REGISTRY` 修改）。
+通行密钥要求 HTTPS 且 `PASSKEY_RP_ID` 等于公开主机名；开通客服权限：`docker compose exec api python -m app.ops make-operator someone@example.com`。面向真实客户请设置 `DEMO_TOOLS_ENABLED=false`（默认 npm 源为 `registry.npmmirror.com`，可用 `NPM_REGISTRY` 修改）。
 
 </details>
 
-## 参与贡献与安全
+---
 
-怎样运行检查、改动必须守住什么，见 [CONTRIBUTING.md](CONTRIBUTING.md)；报告安全问题见 [SECURITY.md](SECURITY.md)。安全设计本身在 [docs/SECURITY.zh.md](docs/SECURITY.zh.md)。
-
-## 许可
-
-MIT，见 [LICENSE](LICENSE)。
+<sub>开发规范见 <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> · 安全披露见 <a href="SECURITY.md">SECURITY.md</a> · 演示使用模拟资金与模拟券商 · <a href="LICENSE">MIT License</a> · Team Callisto</sub>

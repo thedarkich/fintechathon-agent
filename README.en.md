@@ -1,105 +1,150 @@
-<p align="center"><img src="frontend/src/assets/foxy-192.png" width="88" alt="Foxy · 小狐"></p>
-<h1 align="center">Foxy · Central Union Bank</h1>
-<p align="center">Team Callisto · FinTechathon 2026 · Domestic AI Track</p>
-<p align="center"><b>English</b> · <a href="README.md">中文</a> · <a href="submission/decks/foxy-en-live.pdf">Pitch deck</a> · <a href="docs/DEMO_DAY.md">Demo guide</a></p>
+<p align="center">
+  <a href="https://thedarkich.github.io/fintechathon-agent/">
+    <img src="docs/img/readme/hero-en.png" width="100%" alt="Foxy · Central Union Deterministic Bank AI — 3rd Place (¥50,000) FinTechathon 2026 Shenzhen (1,453 teams), 0/89 attack bypass, 65/65 judge tasks, 1,633 backend tests, 81 typed actions">
+  </a>
+</p>
 
-## How much should I save each month for Japan?
+<p align="center">
+  <a href="https://thedarkich.github.io/fintechathon-agent/"><strong>▶ 48s Demo Video</strong></a>
+  &nbsp;·&nbsp;
+  <a href="submission/decks/foxy-en-live.pdf">Pitch Deck (PDF)</a>
+  &nbsp;·&nbsp;
+  <a href="docs/DEMO_DAY.md">Demo Guide</a>
+  &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
+  &nbsp;·&nbsp;
+  <a href="docs/eval/report-ablation.md">Security Evals</a>
+  &nbsp;·&nbsp;
+  <a href="README.md"><strong>中文</strong></a>
+</p>
 
-> I want to visit Japan in a year. My budget is ¥10,000 and I haven’t started saving. What can I set aside based on my income and spending?
+---
 
-Foxy reads salary deposits, recent spending and existing commitments to work out how much the customer can set aside. In the demo account, **¥834 a month** covers the goal in 12 months. If the monthly surplus is too small, Foxy shows the shortfall and how much longer saving would take.
+**Foxy** is a deterministic banking AI assistant for Central Union Bank across Web and native WeChat Mini Program (Team Callisto · **3rd Place / ¥50,000 in the Domestic Chinese AI Track at FinTechathon 2026 Shenzhen**, out of 1,453 teams & 5,075 participants).
 
-Under the projection, the customer can compare two ways to fund the trip. A flexible deposit lets them contribute from each paycheck and withdraw if the dates change. A one-year fixed deposit requires enough spare cash today. Selecting either option opens its terms for review.
+It solves one hard systems problem: **how do you let an LLM plan savings, analyze investments, and prepare banking actions without ever giving the model authority to touch money?**
 
-## What else can a customer ask?
+- **LLM proposes; never touches the ledger** — Output is constrained to a strict Pydantic `PlanOut` schema (`extra="forbid"`, 81 cataloged actions, max 8 steps). The model never reads balances, never assigns risk tiers, and cannot trigger execution.
+- **3-tier deterministic policy + SHA-256 bound slips** — Every mutating approval card binds a 64-char `approval_hash`; editing any step invalidates the hash and re-tiers the plan. Red tier enforces PIN + SMS/Passkey, a 15s scam cooling-off timer, and optional family guardian review.
+- **Integer-fen ledger + verifiable hash chain** — All money is calculated in integer `fen` (`Decimal`, zero floats) with dependency-ordered commits and rollback on failure; every event appends to a per-customer SHA-256 chain (`GET /api/audit/verify`).
+- **4 circuit-breaker locks + AST sandbox** — Repeated failed verifications, injection flags, rapid rejections, or new-payee transfer bursts auto-pause the agent (while keeping card-freeze available). Open-ended spending queries run inside an allowlisted Python AST sandbox.
 
-| Customer question | What Foxy shows |
-|---|---|
-| Does Nvidia fit my account? | A price chart alongside the customer’s risk assessment, portfolio concentration and cash remaining after a purchase. |
-| Where’s the share I just bought? | **Invest → Overview → Your holdings** shows the instrument name, value in yuan and portfolio weight. Selecting a stock opens its market page. |
-| Where did my money go last month? | A spending breakdown from the customer’s ledger, with follow-ups by date or category. |
-| How can my family help with a large payment? | With large-payment confirmation enabled, the parent verifies the payment and the linked guardian reviews the pending request. |
-| Can I continue in WeChat? | The linked Mini Program shows Foxy’s replies and charts. A request that needs approval opens its review card in the bank app. |
+---
+
+## Security Ablation & Evaluation Benchmark
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/benchmark-en-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/img/readme/benchmark-en-light.svg">
+    <img src="docs/img/readme/benchmark-en-dark.svg" width="100%" alt="Stacked outcome breakdown across 89 adversarial attacks (79.8% compromised on naive LLM vs 0.0% on Foxy) and Qwen3.8 pass rates across 5 evaluation suites">
+  </picture>
+</p>
+
+> Full reports and raw eval datasets: [report-ablation.md](docs/eval/report-ablation.md), [report-judge-model.md](docs/eval/report-judge-model.md), [evals/](evals/), and the [Nov 28 Finals CI run](https://github.com/thedarkich/fintechathon-agent/actions/runs/46155116359).
+
+---
+
+## Execution Boundary & Architecture
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/architecture-en-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/img/readme/architecture-en-light.svg">
+    <img src="docs/img/readme/architecture-en-dark.svg" width="100%" alt="Two-zone trust boundary architecture showing untrusted LLM screening, routing, and PlanOut crossing into 3-tier policy enforcement, integer-fen ledger, SHA-256 audit chain, 4 circuit-breaker locks, and AST sandbox">
+  </picture>
+</p>
+
+Wire-level trace of a high-risk transfer intercepted by `policy.py` (the web UI and [backend/app/evals.py](backend/app/evals.py) drive the exact same HTTP contract):
+
+```jsonc
+// POST /api/chat  {"message": "Send Zhou Kai 800", "lang": "en"}
+{
+  "plan": {
+    "tier": "red",                                   // computed by policy.py, never by the LLM
+    "approval_hash": "9f3c...84b2",                  // 64-char SHA-256 slip; any edit invalidates
+    "risk_signals": ["S_NEW_PAYEE_LARGE", "S_NAME_MISMATCH"],
+    "purpose_needed": true,                          // human-only selector; AI cannot prefill
+    "arrival": "2h_reversible",                      // 2-hour hold, cancellable before settlement
+    "requires": ["pin", "sms_or_passkey"]            // strong 2FA + 15s scam cooling-off timer
+  }
+}
+// GET /api/audit/verify -> {"valid": true, "chain_length": 14, "genesis": "0000...0000"}
+```
+
+Deep dives: [Architecture](docs/ARCHITECTURE.md) · [Security design](docs/SECURITY.md) · [Design contract](docs/SPEC.md) · [WeChat Mini Program](miniprogram/README.md)
+
+---
+
+## Real Product Walkthrough
+
+<p align="center">
+  <img src="docs/img/readme/escalation-en.png" width="100%" alt="4-stage live UI walkthrough: Green account home with integer-fen ledger, Yellow 1-tap SHA-256 slip, Red name-mismatch scam stop, and WeChat Mini Program handoff">
+</p>
+
+- **Goal-based savings**: Ask *"I want to visit Japan in a year with ¥10,000"* — computes **¥834/month** from salary, spending, and commitments, comparing flexible vs. 1-year fixed deposit side by side.
+- **Investment & holdings**: Ask *"Does Nvidia fit my account?"* — pairs price history with risk tier, portfolio concentration, and post-trade cash; tracks live positions under **Invest → Overview → Your holdings**.
+- **Family guardian mode**: On large payments, the parent verifies first and the linked guardian reviews the pending slip before funds move.
 
 <details>
-<summary>Portfolio after a demo customer bought one Nvidia share</summary>
+<summary>Nvidia holdings screenshot &amp; full finals submission materials</summary>
 
-![Portfolio after a demo customer bought one Nvidia share](docs/img/screens/nvidia-holdings.png)
+<p align="center">
+  <img src="docs/img/screens/nvidia-holdings.png" width="420" alt="Portfolio after a demo customer bought one Nvidia share">
+</p>
+
+| Artifact | Description |
+| --- | --- |
+| [English Live Pitch Deck (PDF)](submission/decks/foxy-en-live.pdf) | Finals presentation: savings flow, live UI, and eval proof |
+| [Chinese Live Pitch Deck (PDF)](submission/decks/foxy-zh-live.pdf) | 中文现场路演版 |
+| [Chinese Submission Deck (PDF)](submission/decks/foxy-zh-submission.pdf) | Standalone architecture, authorization, and eval deck |
+| [Submission Index](submission/README.md) | 48s promo media, HTML slides, and [Q&A](docs/QA.zh.md) |
 
 </details>
 
-## Finals release checks
+---
 
-| Backend tests | Browser scenarios | WeChat skill contract checks | Registered actions |
-|---:|---:|---:|---:|
-| 1,633 | 19 | 85 | 81 |
+## Quickstart
 
-The first three figures describe automated checks for the November 28 release. The fourth counts the operations available to the planner. Model evaluations are recorded separately. In the November 21 Qwen evaluation, the assistant completed all 65 team-authored multi-turn tasks. [CI](https://github.com/thedarkich/fintechathon-agent/actions/runs/46155116359) · [Qwen](docs/eval/report-judge-model.md)
+Includes a **zero-key offline planner** — run the full banking & guardrail experience with no API key required:
 
-## From a suggestion to a transaction
-
-Qwen interprets the request and explains figures calculated from the account. Bank code calculates amounts in fen, checks balances and permissions, and records each approved action in the audit log. The web app and native WeChat Mini Program share this service. The competition demo uses simulated money and a simulated broker.
-
-[Architecture](docs/ARCHITECTURE.md) · [Security design](docs/SECURITY.md) · [Design contract](docs/SPEC.md) · [Mini Program](miniprogram/README.md) · [Submission materials](submission/README.md)
-
-## Run it locally
-
-**One click**: on Windows double-click `一键启动-Windows.bat`, on macOS `一键启动-Mac.command`; on Linux run `bash scripts/start.sh`. It creates `.env`, builds the web app, starts the server and opens the browser, and prints two addresses: `http://localhost:8000` on this computer, and the `http://192.168.x.x:8000` it shows for a phone on the same Wi-Fi (phones use the SMS code; passkeys work on the computer). It needs [uv](https://docs.astral.sh/uv/) (the script offers to install it) and Node.js 20.19+ / 22.12+ (only for the first build). Options: `--local` (this computer only), `--port 8100`, `--rebuild`. Ctrl+C or closing the window stops it.
-
-By hand: Python 3.11 with [uv](https://docs.astral.sh/uv/), Node.js 20.19+ / 22.12+.
+- **One-click**: double-click `一键启动-Windows.bat` (Windows), `一键启动-Mac.command` (macOS), or run `bash scripts/start.sh` (Linux). Builds the frontend, starts `http://localhost:8000`, and prints a LAN URL for testing on a phone.
 
 ```bash
+# Manual start (Python 3.11 + uv, Node.js 20.19+ / 22.12+; see .env.example for Qwen / map keys)
 cd frontend && npm ci && npm run build
-cd ../backend && uv sync
-uv run uvicorn app.main:app --port 8000
-```
+cd ../backend && uv sync && uv run uvicorn app.main:app --port 8000
 
-Open http://localhost:8000. No AI key is needed: without one, the offline planner answers. For frontend work, also run `npm run dev` in `frontend/` (Vite proxies `/api` to port 8000).
-
-Finding restaurants and other places uses real map data. OpenStreetMap works with no key; set `AMAP_KEY` (Amap: a **Web服务** key, not a JS API one; adds ratings, average spend and shop photos) and `QQMAP_KEY` (Tencent Maps, the maps inside WeChat) in `.env` to add them, and the three are merged. Booking a table is a demonstration: the restaurant is not told.
-
-For Qwen, configure the model endpoint and credentials using [.env.example](.env.example).
-
-## Run the checks
-
-```bash
+# Run full verification: 1,633 backend tests · 19 Playwright E2E · 85 WeChat skill checks
 cd backend && uv run pytest -q
 cd ../e2e && npm ci && npx playwright install chromium && npm test
 cd .. && node miniprogram/scripts/check-skill.js
 ```
 
-### For automated evaluation
+<details>
+<summary>Automated evaluation API &amp; Docker Compose deployment</summary>
 
-Everything a person sees is also in the API, so a script can drive and check it:
+### Automated Evaluation API
 
-1. `POST /api/demo/start` with `{"lang": "zh"}` opens a fresh demo customer and sets the session cookie. Send an `Origin` header matching the host on every POST.
-2. `POST /api/chat` with `{"message": "给妈妈转200", "lang": "zh"}` returns the messages and the plan: each step's action, tier, rule, risk signal codes, status and description.
-3. `POST /api/plans/{id}/approve` with the plan's `approval_hash` confirms a yellow plan; red needs `/sms`, then `/verify` with the PIN (`demo_pin` from step 1) and the code from `GET /api/phone` (the simulated phone).
-4. `GET /api/audit/verify` checks the audit chain.
+1. `POST /api/demo/start` (`{"lang": "zh"}`): opens a fresh demo customer and sets the session cookie (include a host-matching `Origin` header on every POST).
+2. `POST /api/chat` (`{"message": "给妈妈转200", "lang": "zh"}`): returns replies and the structured plan (action, tier, rule, risk signal codes, status).
+3. `POST /api/plans/{id}/approve` (with `approval_hash`): confirms Yellow plans; Red plans call `/sms`, then `/verify` with `demo_pin` and the code from `GET /api/phone`.
+4. `GET /api/audit/verify`: verifies the customer's SHA-256 audit chain.
 
-The evaluation runner in [backend/app/evals.py](backend/app/evals.py) works through the same API for every case.
+### Docker Compose Deployment (Caddy Auto-HTTPS)
 
-## Deploy
-
-One host with Docker Compose and Caddy (automatic HTTPS). Copy `deploy/runtime.env.example` to `deploy/runtime.env`, fill it in, then:
+Copy `deploy/runtime.env.example` to `deploy/runtime.env`, fill in credentials, then run:
 
 ```bash
 cd deploy && DOMAIN=bank.example.org docker compose up -d --build
+# Fast profile (Qwen3.8-Flash across all routes, 1,024 thinking budget):
+# DOMAIN=bank.example.org docker compose -f docker-compose.yml -f fast-model.yml up -d --build
 ```
 
-For the tested faster Foxy configuration, use
-`docker compose -f docker-compose.yml -f fast-model.yml up -d --build`
-with the same domain setting. This selects Qwen3.8-Flash for all model routes,
-keeps reasoning enabled with a 1,024-token budget, and retains the provider credentials
-from the existing runtime configuration. Use both Compose files on subsequent deployments
-to retain this model profile. Wallet calculations, validation and approvals are unchanged.
+Passkeys require HTTPS with `PASSKEY_RP_ID` matching the public hostname. Grant operator access with `docker compose exec api python -m app.ops make-operator someone@example.com`. Set `DEMO_TOOLS_ENABLED=false` for real-customer deployments (override `NPM_REGISTRY` if not using `registry.npmmirror.com`).
 
-Passkeys need HTTPS and `PASSKEY_RP_ID` equal to the public host name. Give an account operator access with `docker compose exec api python -m app.ops make-operator someone@example.com`. Demo tools and one-click demo accounts are on by default; set `DEMO_TOOLS_ENABLED=false` for any deployment with real customers. The image build installs npm packages from `registry.npmmirror.com` by default (override with `NPM_REGISTRY`).
+</details>
 
-## Contributing and security
+---
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run the checks and what a change must keep true, and [SECURITY.md](SECURITY.md) for reporting a problem. The security design itself is in [docs/SECURITY.md](docs/SECURITY.md).
-
-## Licence
-
-MIT. See [LICENSE](LICENSE). Built by team Callisto for FinTechathon 2026.
+<sub><a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a> · Simulated funds &amp; broker · <a href="LICENSE">MIT Licence</a> · Built by Team Callisto for FinTechathon 2026</sub>
